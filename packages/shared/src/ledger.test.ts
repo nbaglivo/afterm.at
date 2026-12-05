@@ -58,6 +58,38 @@ describe('resolveLedger', () => {
     expect(item.history).toHaveLength(1);
   });
 
+  it('drops records another writer made inconsistent', () => {
+    const good = expense(1, 900, 'EUR', a, [a, b]);
+    const badAbsolute = expense(2, 900, 'EUR', a, [a, b]);
+    (badAbsolute.record as any).split = {
+      $type: 'at.afterm.expense#absolute',
+      shares: [{ member: a, amount: 100 }]
+    };
+    const zeroPercent = expense(3, 900, 'EUR', a, [a, b]);
+    (zeroPercent.record as any).split = {
+      $type: 'at.afterm.expense#percent',
+      shares: [{ member: a, basisPoints: 0 }]
+    };
+    const selfPay = payment(4, 100, 'EUR', a, a);
+    expect(resolveLedger([good, badAbsolute, zeroPercent, selfPay]).map((i) => i.uri)).toEqual([good.uri]);
+  });
+
+  it('ignores an inconsistent update revision', () => {
+    const e = expense(1, 900, 'EUR', a, [a, b]);
+    const bad = revise(2, e, 'update', b, {
+      ...(e.record as any),
+      split: { $type: 'at.afterm.expense#absolute', shares: [{ member: a, amount: 1 }] }
+    });
+    expect(resolveLedger([e, bad])[0]!.current).toEqual(e.record);
+  });
+
+  it('ignores revisions dated in the future, which would pin the state', () => {
+    const e = expense(1, 900, 'EUR', a, [a, b]);
+    const future = revise(1, e, 'delete', b);
+    (future.record as any).createdAt = '2099-01-01T00:00:00.000Z';
+    expect(resolveLedger([e, future], { now: '2026-12-05T12:00:00.000Z' })[0]!.deleted).toBe(false);
+  });
+
   it('breaks createdAt ties by revision URI so all readers agree', () => {
     const e = expense(1, 900, 'EUR', a, [a, b]);
     const x = revise(5, e, 'update', a, { ...(e.record as any), amount: 100 });

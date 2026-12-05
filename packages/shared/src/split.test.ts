@@ -115,6 +115,21 @@ describe('validateExpense', () => {
     );
   });
 
+  it('rejects text over the lexicon byte limits even when graphemes fit', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+    const v = (patch: object) => validateExpense({ ...draft, paidBy: a, ...patch }, members);
+    expect(v({ title: family.repeat(60) })).toContainEqual(expect.objectContaining({ field: 'title' }));
+    expect(
+      validatePayment({ from: a, to: b, amount: 1, currency: 'EUR', note: family.repeat(250) }, members)
+    ).toContainEqual(expect.objectContaining({ field: 'note' }));
+  });
+
+  it('rejects amounts above the safe ceiling', () => {
+    expect(validateExpense({ ...draft, paidBy: a, amount: 1e13 }, members)).toContainEqual(
+      expect.objectContaining({ field: 'amount' })
+    );
+  });
+
   it('rejects an empty split', () => {
     expect(validateExpense({ ...draft, paidBy: a, split: equal() }, members)).toContainEqual(
       expect.objectContaining({ field: 'split' })

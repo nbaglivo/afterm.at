@@ -10,6 +10,12 @@ export type FieldError = { field: string; message: string };
 
 export const BASIS_POINTS_TOTAL = 10_000;
 export const LIMITS = { title: 100, description: 2000, note: 500 } as const;
+/** The lexicons' UTF-8 byte caps, beside their grapheme caps. */
+export const BYTE_LIMITS = { title: 1000, description: 20000, note: 5000 } as const;
+/** Keeps amount × basis points within exact float integers. */
+export const MAX_AMOUNT = 1_000_000_000_000;
+const encoder = new TextEncoder();
+const bytes = (text: string) => encoder.encode(text).length;
 
 const segmenter = new Intl.Segmenter();
 export function graphemes(text: string): number {
@@ -103,12 +109,15 @@ export function validateExpense(
   const errors: FieldError[] = [];
   const title = draft.title?.trim() ?? '';
   if (!title) errors.push({ field: 'title', message: 'A title is required' });
-  else if (graphemes(title) > LIMITS.title)
+  else if (graphemes(title) > LIMITS.title || bytes(title) > BYTE_LIMITS.title)
     errors.push({ field: 'title', message: `At most ${LIMITS.title} characters` });
-  if (draft.description && graphemes(draft.description) > LIMITS.description)
+  if (
+    draft.description &&
+    (graphemes(draft.description) > LIMITS.description || bytes(draft.description) > BYTE_LIMITS.description)
+  )
     errors.push({ field: 'description', message: `At most ${LIMITS.description} characters` });
-  const amountOk = isMinor(draft.amount) && draft.amount > 0;
-  if (!amountOk) errors.push({ field: 'amount', message: 'The amount must be more than zero' });
+  const amountOk = isMinor(draft.amount) && draft.amount > 0 && draft.amount <= MAX_AMOUNT;
+  if (!amountOk) errors.push({ field: 'amount', message: 'The amount must be more than zero and not huge' });
   if (!isCurrency(draft.currency))
     errors.push({ field: 'currency', message: 'Unknown ISO 4217 currency code' });
   if (!members.includes(draft.paidBy))
@@ -134,11 +143,11 @@ export function validatePayment(
   if (!members.includes(draft.to)) errors.push({ field: 'to', message: 'The recipient must be a member' });
   else if (draft.to === draft.from)
     errors.push({ field: 'to', message: 'The recipient must differ from the payer' });
-  if (!isMinor(draft.amount) || draft.amount <= 0)
-    errors.push({ field: 'amount', message: 'The amount must be more than zero' });
+  if (!isMinor(draft.amount) || draft.amount <= 0 || draft.amount > MAX_AMOUNT)
+    errors.push({ field: 'amount', message: 'The amount must be more than zero and not huge' });
   if (!isCurrency(draft.currency))
     errors.push({ field: 'currency', message: 'Unknown ISO 4217 currency code' });
-  if (draft.note && graphemes(draft.note) > LIMITS.note)
+  if (draft.note && (graphemes(draft.note) > LIMITS.note || bytes(draft.note) > BYTE_LIMITS.note))
     errors.push({ field: 'note', message: `At most ${LIMITS.note} characters` });
   return errors;
 }
@@ -181,4 +190,17 @@ export function buildPayment(draft: PaymentDraft, author: Author): Built<Payment
   };
   if (full.note) record.note = full.note;
   return { ok: true, record };
+}
+
+/**
+ * The cross-field rules on a stored record, without the roster (people may
+ * have left since). Records from another writer that fail are not counted.
+ */
+export function isConsistent(record: Expense | Payment): boolean {
+  if (record.$type === 'at.afterm.expense') {
+    if (!record.split || !Array.isArray((record.split as any).participants ?? (record.split as any).shares)) return false;
+    const people = [record.paidBy, ...splitMembers(record.split)];
+    return validateExpense(record, people).length === 0;
+  }
+  return validatePayment(record, [record.from, record.to]).length === 0;
 }

@@ -1,5 +1,5 @@
 import type { at } from './lexicon/index.ts';
-import type { Did, Expense, Payment } from './split.ts';
+import { type Did, type Expense, type Payment, isConsistent } from './split.ts';
 
 export type Revision = at.afterm.revision.Main;
 export type LedgerRecord = Expense | Payment | Revision;
@@ -40,15 +40,22 @@ const byTime = (x: { createdAt: string; uri: string }, y: { createdAt: string; u
 /**
  * Resolves each expense and payment's current state from its revisions. The
  * latest revision by createdAt wins; a delete hides the item. Revisions of
- * unknown subjects, of another kind, or updates without content are ignored.
+ * unknown subjects, of another kind, updates without content or breaking the
+ * cross-field rules, and revisions dated in the future are ignored; so are
+ * originals breaking those rules (another writer may have made them).
  * Newest item first.
  */
-export function resolveLedger(entries: readonly LedgerEntry[]): LedgerItem[] {
+/** Revisions dated further ahead than this are ignored: they would pin an item's state. */
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date().toISOString() } = {}): LedgerItem[] {
+  const latest = new Date(Date.parse(now) + CLOCK_SKEW_MS).toISOString();
   const items = new Map<string, LedgerItem>();
   for (const { uri, cid, record } of entries) {
     const kind = kindOf(record);
     if (!kind) continue;
     const r = record as Expense | Payment;
+    if (!isConsistent(r)) continue;
     items.set(uri, {
       kind,
       uri,
@@ -68,12 +75,13 @@ export function resolveLedger(entries: readonly LedgerEntry[]): LedgerItem[] {
     if (record.$type !== 'at.afterm.revision') continue;
     const item = items.get(record.subject.uri);
     if (!item) continue;
+    if (record.createdAt > latest) continue;
     const action = record.action;
     if (action !== 'update' && action !== 'delete') continue;
     let content: Expense | Payment | null = null;
     if (action === 'update') {
       const next = record.record as Expense | Payment | undefined;
-      if (!next || kindOf(next) !== item.kind) continue;
+      if (!next || kindOf(next) !== item.kind || !isConsistent(next)) continue;
       content = next;
     }
     const step: HistoryStep = {
