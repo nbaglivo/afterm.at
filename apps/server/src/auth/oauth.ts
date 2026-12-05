@@ -1,0 +1,230 @@
+import { JoseKey } from '@atproto/jwk-jose';
+import {
+  NodeOAuthClient,
+  type NodeOAuthClientOptions,
+  type NodeSavedSession,
+  type NodeSavedState,
+  buildAtprotoLoopbackClientMetadata,
+  requestLocalLock
+} from '@atproto/oauth-client-node';
+import type { Config } from '../config.ts';
+import { type Names, namesFor } from '../storage/names.ts';
+import type { Agent } from '../storage/types.ts';
+import { groupScope, personalScope } from './scopes.ts';
+import { type AppState, checkApprover, decodeState, encodeState } from './state.ts';
+import { type Store, prefixed } from './store.ts';
+
+export type Stores = { state: Store<NodeSavedState>; sessions: Store<NodeSavedSession> };
+
+export const CALLBACK_PATH = '/oauth/callback';
+export const GROUP_CALLBACK_PATH = '/oauth/group-callback';
+
+/** What routes need from auth; faked in route tests. */
+export interface AuthService {
+  readonly clientMetadata: object;
+  readonly jwks: object;
+  loginUrl(handle: string): Promise<string>;
+  createGroupUrl(user: string): Promise<string>;
+  connectGroupUrl(user: string, group: string): Promise<string>;
+  finishLogin(params: URLSearchParams): Promise<string>;
+  finishGroup(user: string, params: URLSearchParams): Promise<{ group: string; created: boolean }>;
+  personalAgent(user: string): Promise<Agent | null>;
+  groupAgent(user: string, group: string): Promise<Agent | null>;
+  groupsOf(user: string): Promise<string[]>;
+  logout(user: string): Promise<void>;
+  resolveHandle(handle: string): Promise<string>;
+  handleOf(did: string): Promise<string | undefined>;
+}
+
+/**
+ * Per-user sessions only: a personal session with the user's PDS, and one
+ * group session per group with the group host, each approved by that user.
+ */
+export class Auth implements AuthService {
+  readonly names: Names;
+  private readonly personal: NodeOAuthClient;
+  private readonly groupClients = new Map<string, { client: NodeOAuthClient; approvers: Map<string, string> }>();
+
+  private constructor(
+    private readonly config: Config,
+    private readonly stores: Stores,
+    private readonly options: Omit<NodeOAuthClientOptions, 'stateStore' | 'sessionStore'>,
+    readonly clientMetadata: object,
+    readonly jwks: object
+  ) {
+    this.names = namesFor(config.groupNamespace);
+    this.personal = new NodeOAuthClient({
+      ...options,
+      stateStore: stores.state,
+      sessionStore: prefixed(stores.sessions, 'personal:')
+    });
+  }
+
+  static async create(config: Config, stores: Stores): Promise<Auth> {
+    const names = namesFor(config.groupNamespace);
+    const scope = [...new Set(`${personalScope(names)} ${groupScope(names)}`.split(' '))].join(' ');
+    const redirects = [CALLBACK_PATH, GROUP_CALLBACK_PATH].map((p) => `${config.publicUrl}${p}`) as [
+      string,
+      ...string[]
+    ];
+    const allowHttp = config.plcDirectoryUrl.startsWith('http:');
+    const base = {
+      requestLock: requestLocalLock,
+      plcDirectoryUrl: config.plcDirectoryUrl,
+      allowHttp,
+      ...(config.handleResolver ? { handleResolver: config.handleResolver } : {})
+    };
+    if (config.publicUrl.startsWith('https:')) {
+      const key = await JoseKey.fromImportable(config.privateKeyJwk!, 'key1');
+      const clientMetadata = {
+        client_id: `${config.publicUrl}/oauth-client-metadata.json`,
+        client_name: 'Afterm.at',
+        client_uri: config.webUrl,
+        redirect_uris: redirects,
+        scope,
+        grant_types: ['authorization_code', 'refresh_token'] as ['authorization_code', 'refresh_token'],
+        response_types: ['code'] as ['code'],
+        application_type: 'web' as const,
+        token_endpoint_auth_method: 'private_key_jwt' as const,
+        token_endpoint_auth_signing_alg: 'ES256',
+        dpop_bound_access_tokens: true,
+        jwks_uri: `${config.publicUrl}/jwks.json`
+      } satisfies NodeOAuthClientOptions['clientMetadata'];
+      const keyset = [key];
+      return new Auth(
+        config,
+        stores,
+        { ...base, clientMetadata, keyset },
+        clientMetadata,
+        { keys: [key.publicJwk] }
+      );
+    }
+    // Local development: atproto takes only https client ids, except the
+    // loopback client `http://localhost`, a public client.
+    const clientMetadata = buildAtprotoLoopbackClientMetadata({ scope, redirect_uris: redirects });
+    return new Auth(config, stores, { ...base, clientMetadata }, clientMetadata, { keys: [] });
+  }
+
+  // One OAuth client per user for group sessions: the library keys sessions
+  // by `sub`, the group's DID, which every member's session shares.
+  private groupClient(user: string) {
+    let entry = this.groupClients.get(user);
+    if (!entry) {
+      const approvers = new Map<string, string>();
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        const res = await globalThis.fetch(input, init);
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (url.pathname === '/oauth/token' && res.ok) {
+          const body = await res.clone().json().catch(() => null);
+          if (body?.sub && body?.member) approvers.set(body.sub, body.member);
+        }
+        return res;
+      };
+      const client = new NodeOAuthClient({
+        ...this.options,
+        fetch,
+        stateStore: this.stores.state,
+        sessionStore: prefixed(this.stores.sessions, `group:${user}:`)
+      });
+      entry = { client, approvers };
+      this.groupClients.set(user, entry);
+    }
+    return entry;
+  }
+
+  private redirect(path: string) {
+    return `${this.config.publicUrl}${path}`;
+  }
+
+  async loginUrl(handle: string) {
+    const url = await this.personal.authorize(handle, {
+      scope: personalScope(this.names),
+      state: encodeState({ kind: 'login' }),
+      redirect_uri: this.redirect(CALLBACK_PATH) as never
+    });
+    return url.toString();
+  }
+
+  private async groupUrl(user: string, input: string, state: AppState, prompt?: 'create') {
+    const url = await this.groupClient(user).client.authorize(input, {
+      scope: groupScope(this.names),
+      state: encodeState(state),
+      redirect_uri: this.redirect(GROUP_CALLBACK_PATH) as never,
+      ...(prompt ? { prompt } : {})
+    });
+    return url.toString();
+  }
+
+  createGroupUrl(user: string) {
+    return this.groupUrl(user, this.config.groupHostUrl, { kind: 'create', user }, 'create');
+  }
+
+  connectGroupUrl(user: string, group: string) {
+    return this.groupUrl(user, group, { kind: 'connect', user });
+  }
+
+  async finishLogin(params: URLSearchParams) {
+    const { session, state } = await this.personal.callback(params, {
+      redirect_uri: this.redirect(CALLBACK_PATH) as never
+    });
+    if (decodeState(state).kind !== 'login') throw new Error('Unexpected OAuth state');
+    return session.did;
+  }
+
+  async finishGroup(user: string, params: URLSearchParams) {
+    const { client, approvers } = this.groupClient(user);
+    const { session, state } = await client.callback(params, {
+      redirect_uri: this.redirect(GROUP_CALLBACK_PATH) as never
+    });
+    const app = decodeState(state);
+    try {
+      if (app.kind === 'login' || app.user !== user) throw new Error('OAuth state is for another user');
+      checkApprover(user, approvers.get(session.did));
+    } catch (e) {
+      await session.signOut().catch(() => {});
+      throw e;
+    }
+    return { group: session.did, created: app.kind === 'create' };
+  }
+
+  async personalAgent(user: string): Promise<Agent | null> {
+    try {
+      return await this.personal.restore(user);
+    } catch {
+      return null;
+    }
+  }
+
+  async groupAgent(user: string, group: string): Promise<Agent | null> {
+    try {
+      return await this.groupClient(user).client.restore(group);
+    } catch {
+      return null;
+    }
+  }
+
+  async groupsOf(user: string) {
+    return prefixed(this.stores.sessions, `group:${user}:`).keys();
+  }
+
+  async logout(user: string) {
+    for (const group of await this.groupsOf(user)) {
+      await this.groupClient(user).client.revoke(group).catch(() => {});
+    }
+    await this.personal.revoke(user).catch(() => {});
+  }
+
+  async resolveHandle(handle: string) {
+    const { did } = await this.personal.identityResolver.resolve(handle.replace(/^@/, ''));
+    return did;
+  }
+
+  async handleOf(did: string) {
+    try {
+      const { handle } = await this.personal.identityResolver.resolve(did);
+      return handle === 'handle.invalid' ? undefined : handle;
+    } catch {
+      return undefined;
+    }
+  }
+}

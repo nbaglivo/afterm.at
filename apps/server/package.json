@@ -9,8 +9,11 @@
   },
   "dependencies": {
     "@aftermath/shared": "*",
+    "@atproto/jwk-jose": "0.0.0-spaces-alpha-20261124235736",
     "@atproto/lex": "0.0.0-spaces-alpha-20261124235736",
     "@atproto/lex-space": "0.0.0-spaces-alpha-20261124235736",
-    "@atproto/oauth-client-node": "0.0.0-spaces-alpha-20261124235736"
+    "@atproto/oauth-client-node": "0.0.0-spaces-alpha-20261124235736",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
   }
 }

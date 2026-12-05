@@ -1,0 +1,54 @@
+import type { Expense, LedgerEntry, Payment, Revision } from '@aftermath/shared';
+
+/** A session the storage module calls XRPC through (an OAuthSession is one). */
+export type Agent = {
+  did: string;
+  fetchHandler(pathname: string, init?: RequestInit): Promise<Response>;
+};
+
+/** A member's own group session, with the member it belongs to. */
+export type GroupSession = { agent: Agent; group: string; user: string };
+
+/** A person's own session with their PDS. */
+export type PersonalSession = { agent: Agent; user: string };
+
+export type Member = { did: string; roles: string[] };
+export type GroupInfo = { did: string; handle?: string; displayName?: string };
+export type PendingInvite = {
+  group: GroupInfo;
+  message?: string;
+  createdAt: string;
+  /** The invite record in the person's inbox, when it could be read. */
+  uri?: string;
+};
+
+/** Ledger content as a member submits it: createdBy/createdAt are set by storage. */
+export type LedgerWrite =
+  | Omit<Expense, 'createdBy' | 'createdAt'>
+  | Omit<Payment, 'createdBy' | 'createdAt'>
+  | {
+      $type: 'at.afterm.revision';
+      subject: Revision['subject'];
+      action: 'update' | 'delete';
+      record?: Omit<Expense, 'createdBy' | 'createdAt'> | Omit<Payment, 'createdBy' | 'createdAt'>;
+    };
+
+/** The only way the backend touches Spaces/Groups. */
+export interface GroupStorage {
+  /** After `prompt=create`: join policy `invite`, then the ledger space and its policy. */
+  setupGroup(s: GroupSession): Promise<void>;
+  groupInfo(s: GroupSession): Promise<GroupInfo>;
+  /** The caller's membership record, or null. Only membership grants access. */
+  membership(s: GroupSession): Promise<Member | null>;
+  members(s: GroupSession): Promise<Member[]>;
+  /** Admin only, enforced by the host: an invite in the invitee's inbox. */
+  invite(s: GroupSession, invitee: string, message?: string): Promise<{ uri: string }>;
+  /** Written as the group in the ledger space; createdBy comes from the session. */
+  writeLedger(s: GroupSession, record: LedgerWrite): Promise<{ uri: string; cid: string }>;
+  listLedger(s: GroupSession): Promise<LedgerEntry[]>;
+
+  pendingInvites(p: PersonalSession): Promise<PendingInvite[]>;
+  /** requestJoin with the invite, then the member's confirmation. */
+  acceptInvite(p: PersonalSession, group: string, invite?: string): Promise<void>;
+  leaveGroup(p: PersonalSession, group: string): Promise<void>;
+}

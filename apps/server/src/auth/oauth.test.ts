@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import type { Config } from '../config.ts';
+import { Auth } from './oauth.ts';
+import { MemoryStore } from './store.ts';
+
+const config: Config = {
+  publicUrl: 'http://127.0.0.1:3000',
+  webUrl: 'http://127.0.0.1:5173',
+  groupHostUrl: 'http://localhost:2600',
+  plcDirectoryUrl: 'http://localhost:2582',
+  cookieSecret: 'x'.repeat(32),
+  dataDir: '.data',
+  groupNamespace: 'org.atgrp',
+  port: 3000
+};
+
+describe('Auth', () => {
+  it('builds a loopback client in local development with both callbacks and all scopes', async () => {
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() });
+    const meta = auth.clientMetadata as { client_id: string; redirect_uris: string[]; scope: string };
+    expect(meta.client_id).toMatch(/^http:\/\/localhost/);
+    expect(meta.redirect_uris).toEqual([
+      'http://127.0.0.1:3000/oauth/callback',
+      'http://127.0.0.1:3000/oauth/group-callback'
+    ]);
+    expect(meta.scope).toContain('rpc:org.atgrp.requestJoin?aud=*');
+    expect(meta.scope).toContain(
+      'space:at.afterm.ledger?collection=at.afterm.expense&collection=at.afterm.payment&collection=at.afterm.revision&action=create'
+    );
+  });
+
+  it('lists only the groups a user holds a session for', async () => {
+    const sessions = new MemoryStore<any>();
+    await sessions.set('group:did:plc:alice:did:plc:g1', {});
+    await sessions.set('group:did:plc:bob:did:plc:g2', {});
+    await sessions.set('personal:did:plc:alice', {});
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions });
+    expect(await auth.groupsOf('did:plc:alice')).toEqual(['did:plc:g1']);
+  });
+});
