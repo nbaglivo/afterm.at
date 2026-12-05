@@ -98,6 +98,20 @@ describe('HostStorage as the group', () => {
     });
   });
 
+  it('refuses to write a record its own lexicon would reject on read', async () => {
+    const { agent, calls } = fakeAgent(group);
+    const write = storage().writeLedger({ agent, group, user: alice }, {
+      $type: 'at.afterm.payment',
+      from: alice,
+      to: bob,
+      amount: 5,
+      currency: 'EUR',
+      note: 'x'.repeat(6000)
+    } as any);
+    await expect(write).rejects.toMatchObject({ status: 400, error: 'InvalidRecord' });
+    expect(calls).toHaveLength(0);
+  });
+
   it('stamps the inner record of an update revision too', async () => {
     const { agent, calls } = fakeAgent(group, {
       'com.atproto.space.createRecord': { json: { uri: 'x', cid } }

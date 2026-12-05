@@ -150,6 +150,10 @@ export class HostStorage implements GroupStorage {
     const stamp = { createdBy: user, createdAt: this.now() };
     const record: Record<string, unknown> = { ...write, ...stamp };
     if (write.$type === 'at.afterm.revision' && write.record) record.record = { ...write.record, ...stamp };
+    // Listing drops what fails the lexicon, so never write it.
+    if (!recordParsers[write.$type]?.(record).success) {
+      throw new StorageError(400, 'InvalidRecord', 'The record does not match its lexicon');
+    }
     const { uri, cid } = await xrpc(agent, 'com.atproto.space.createRecord', {
       body: { space: this.ledger(group), repo: group, collection: write.$type, record, validate: false }
     });
