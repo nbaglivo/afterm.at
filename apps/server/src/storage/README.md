@@ -106,3 +106,12 @@ them:
   plain `member` when the space exists;
 - the exact `com.atproto.space.listRecords` response shape for the group's
   session.
+
+## How the adapter reads invites
+
+Pending invites come from the host's `org.atgrp.internal.getActorInvites`,
+proxied through the person's PDS. That answer has no invite URI, so
+`requestJoin` is sent with `invite` only when the caller has one; the host
+admits a person with a waiting invite either way. Reading the invite records
+out of the person's `org.atgrp.inbox` needs the space-credential flow
+(`@atproto/lex-space`'s `SpaceClient`), which is not wired in yet.
