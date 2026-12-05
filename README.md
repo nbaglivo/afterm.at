@@ -1,0 +1,57 @@
+# Afterm.at
+
+Share expenses with a group of friends, on top of
+[Atmosphere Groups](https://www.atmospheregroups.org). Each group is a group
+account; its ledger is a private `at.afterm.ledger` space in the group's own repo.
+
+```
+apps/web        React SPA (Vite), talks only to the backend
+apps/server     Node backend: OAuth sessions, REST API, storage adapter
+packages/shared Money logic: currencies, splits, ledger revisions, balances, settlements
+lexicons        at.afterm.* Lexicons (codegen: npm run lex)
+```
+
+## Run it
+
+Needs Node 24+ (runs TypeScript directly) and a group host. v1 targets the
+reference host, [bluesky-social/group-host](https://github.com/bluesky-social/group-host),
+started locally with `just dev` (its own PDS, PLC directory and test accounts
+`alice.test`, `bob.test`, `harbor.test`, password `password`).
+
+```sh
+npm install
+COOKIE_SECRET=$(openssl rand -hex 32) \
+GROUP_HOST_URL=<the host just dev prints> \
+PLC_URL=<the PLC directory just dev prints> \
+HANDLE_RESOLVER=<the host> \
+npm run dev:server        # http://127.0.0.1:3000
+npm run dev:web           # http://127.0.0.1:5173
+```
+
+Over http the backend is atproto's loopback OAuth client. With an https
+`PUBLIC_URL` it is a confidential client and needs `PRIVATE_KEY_JWK` (an ES256
+private JWK); its metadata is at `/oauth-client-metadata.json`.
+
+| Variable | Default |
+| --- | --- |
+| `PORT` | `3000` |
+| `PUBLIC_URL` | `http://127.0.0.1:$PORT` |
+| `WEB_URL` | `http://127.0.0.1:5173` |
+| `GROUP_HOST_URL` | `http://localhost:2600` |
+| `PLC_URL` | `https://plc.directory` |
+| `HANDLE_RESOLVER` | none |
+| `COOKIE_SECRET` | required, 32+ chars |
+| `PRIVATE_KEY_JWK` | required for https |
+| `DATA_DIR` | `.data` (OAuth session state only) |
+| `GROUP_NAMESPACE` | `org.atgrp` (or `fyi.opensocial`) |
+
+## Test
+
+```sh
+npm test          # vitest, all workspaces
+npm run typecheck
+```
+
+`apps/server/src/storage/README.md` records what was checked about the group
+host, and what still needs a live host. `docs/e2e.md` is the end-to-end check
+to run against `just dev`.
