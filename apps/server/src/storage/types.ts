@@ -47,6 +47,8 @@ export interface GroupStorage {
   writeLedger(s: GroupSession, record: LedgerWrite): Promise<{ uri: string; cid: string }>;
   listLedger(s: GroupSession): Promise<LedgerEntry[]>;
 
+  /** The groups on the host the person is in. */
+  myGroups(p: PersonalSession): Promise<GroupInfo[]>;
   pendingInvites(p: PersonalSession): Promise<PendingInvite[]>;
   /** requestJoin with the invite, then the member's confirmation. */
   acceptInvite(p: PersonalSession, group: string, invite?: string): Promise<void>;

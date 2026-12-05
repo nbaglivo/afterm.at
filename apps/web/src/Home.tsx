@@ -49,6 +49,7 @@ export function Home() {
                 >
                   {groupName(g)}
                 </a>
+                {g.connected === false && <span className="muted">connect to open</span>}
               </li>
             ))}
           </ul>

@@ -27,7 +27,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return json as T;
 }
 
-export type GroupInfo = { did: string; handle?: string; displayName?: string };
+export type GroupInfo = { did: string; handle?: string; displayName?: string; connected?: boolean };
 export type Member = { did: string; roles: string[] };
 export type Invite = { group: GroupInfo; message?: string; createdAt: string; uri?: string };
 export type GroupView = {

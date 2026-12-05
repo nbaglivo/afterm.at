@@ -245,6 +245,21 @@ describe('HostStorage as the person', () => {
     expect(calls[0]!.headers.get('atproto-proxy')).toBe(`${hostDid}#atgrp`);
   });
 
+  it('lists the person groups from the host, across pages', async () => {
+    const { agent, calls } = fakeAgent(bob, {
+      'org.atgrp.internal.getActorGroups': (c) =>
+        c.params.cursor
+          ? { json: { groups: [{ did: 'did:plc:g2', handle: 'b.groups.test' }] } }
+          : { json: { cursor: 'n', groups: [{ did: group, handle: 'a.groups.test', displayName: 'A' }] } }
+    });
+    expect(await storage().myGroups({ agent, user: bob })).toEqual([
+      { did: group, handle: 'a.groups.test', displayName: 'A' },
+      { did: 'did:plc:g2', handle: 'b.groups.test' }
+    ]);
+    expect(calls[0]!.params).toMatchObject({ actor: bob });
+    expect(calls[0]!.headers.get('atproto-proxy')).toBe(`${hostDid}#atgrp`);
+  });
+
   it('leaves with leaveGroup, then removes the confirmation', async () => {
     const { agent, calls } = fakeAgent(bob);
     await storage().leaveGroup({ agent, user: bob }, group);

@@ -16,7 +16,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import type { AuthService } from '../auth/oauth.ts';
 import { StorageError } from '../storage/errors.ts';
-import type { GroupSession, GroupStorage, LedgerWrite, Member } from '../storage/types.ts';
+import type { GroupInfo, GroupSession, GroupStorage, LedgerWrite, Member } from '../storage/types.ts';
 
 export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
 type Deps = { auth: AuthService; storage: GroupStorage; config: AppConfig };
@@ -142,13 +142,20 @@ export function createApp({ auth, storage, config }: Deps) {
     return c.json({ ok: true });
   });
 
+  // The groups the host says the person is in, plus any they hold a group
+  // session for; `connected` says whether the ledger can be opened yet.
   app.get('/api/groups', async (c) => {
     const user = c.get('user');
+    const personal = await auth.personalAgent(user);
+    const listed: GroupInfo[] = personal ? await storage.myGroups({ agent: personal, user }).catch(() => []) : [];
+    const sessions = new Set(await auth.groupsOf(user));
     const groups = [];
-    for (const group of await auth.groupsOf(user)) {
-      const agent = await auth.groupAgent(user, group);
-      if (!agent) continue;
-      groups.push(await storage.groupInfo({ agent, group, user }).catch(() => ({ did: group })));
+    for (const did of new Set([...listed.map((g) => g.did), ...sessions])) {
+      const agent = sessions.has(did) ? await auth.groupAgent(user, did) : null;
+      const info = agent
+        ? await storage.groupInfo({ agent, group: did, user }).catch(() => listed.find((g) => g.did === did) ?? { did })
+        : (listed.find((g) => g.did === did) ?? { did });
+      groups.push({ ...info, connected: Boolean(agent) });
     }
     return c.json({ groups });
   });

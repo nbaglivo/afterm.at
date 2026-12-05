@@ -14,7 +14,8 @@ export function personalScope(n: Names): string {
     `space:${n.members}?authority=*&collection=${n.confirmation}&action=create&action=delete`,
     `rpc:${n.requestJoin}?aud=*`,
     `rpc:${n.leaveGroup}?aud=*`,
-    `rpc:${n.getActorInvites}?aud=*`
+    `rpc:${n.getActorInvites}?aud=*`,
+    `rpc:${n.getActorGroups}?aud=*`
   ].join(' ');
 }
 

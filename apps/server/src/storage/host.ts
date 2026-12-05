@@ -167,6 +167,20 @@ export class HostStorage implements GroupStorage {
     return out;
   }
 
+  async myGroups({ agent, user }: PersonalSession): Promise<GroupInfo[]> {
+    const out: GroupInfo[] = [];
+    const proxy = await this.proxy();
+    let cursor: string | undefined;
+    do {
+      const page = await xrpc(agent, this.n.getActorGroups, { params: { actor: user, limit: '100', cursor }, proxy });
+      for (const g of page.groups ?? []) {
+        out.push({ did: g.did, handle: g.handle, ...(g.displayName ? { displayName: g.displayName } : {}) });
+      }
+      cursor = page.groups?.length ? page.cursor : undefined;
+    } while (cursor);
+    return out;
+  }
+
   async pendingInvites({ agent }: PersonalSession): Promise<PendingInvite[]> {
     const res = await xrpc(agent, this.n.getActorInvites, { proxy: await this.proxy() });
     return (res.invites ?? []).map((i: any) => {

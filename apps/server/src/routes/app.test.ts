@@ -97,9 +97,15 @@ describe('groups', () => {
     expect(storage.setUp).toEqual(['did:plc:newgroup00000000000000000']);
   });
 
-  it('lists the groups the user holds a session for', async () => {
+  it('lists the groups the user is in, marking those with a group session', async () => {
     const body = await (await as(bob).get('/api/groups')).json();
-    expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip' }]);
+    expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip', connected: true }]);
+  });
+
+  it('still lists a group after signing out and back in, to reconnect', async () => {
+    await as(bob).post('/api/logout');
+    const body = await (await as(bob).get('/api/groups')).json();
+    expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', connected: false }]);
   });
 });
 

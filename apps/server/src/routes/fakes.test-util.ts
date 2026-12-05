@@ -65,6 +65,9 @@ export class MemoryStorage implements GroupStorage {
     if (!(await this.membership(s))) throw new StorageError(403, 'NotAuthorized');
     return [...(this.ledgers.get(s.group) ?? [])];
   }
+  async myGroups(p: PersonalSession): Promise<GroupInfo[]> {
+    return [...this.memberships].filter(([, m]) => m.has(p.user)).map(([did]) => ({ did, handle: 'trip.groups.test' }));
+  }
   async pendingInvites(p: PersonalSession): Promise<PendingInvite[]> {
     return (this.invites.get(p.user) ?? []).map((i) => ({
       group: { did: i.group, handle: 'trip.groups.test' },

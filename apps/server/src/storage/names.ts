@@ -15,6 +15,7 @@ export type Names = {
   requestJoin: string;
   leaveGroup: string;
   getActorInvites: string;
+  getActorGroups: string;
 };
 
 export function namesFor(ns: Namespace): Names {
@@ -30,7 +31,8 @@ export function namesFor(ns: Namespace): Names {
     policy: ns === 'fyi.opensocial' ? 'fyi.opensocial.access' : 'org.atgrp.policy',
     requestJoin: `${ns}.requestJoin`,
     leaveGroup: `${ns}.leaveGroup`,
-    getActorInvites: `${ns}.internal.getActorInvites`
+    getActorInvites: `${ns}.internal.getActorInvites`,
+    getActorGroups: `${ns}.internal.getActorGroups`
   };
 }
 
