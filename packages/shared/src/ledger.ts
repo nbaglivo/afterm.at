@@ -1,0 +1,105 @@
+import type { at } from './lexicon/index.ts';
+import type { Did, Expense, Payment } from './split.ts';
+
+export type Revision = at.afterm.revision.Main;
+export type LedgerRecord = Expense | Payment | Revision;
+
+/** A ledger record as read from the space: its URI, CID and value. */
+export type LedgerEntry = { uri: string; cid: string; record: LedgerRecord };
+
+export type HistoryStep = {
+  uri: string;
+  action: 'create' | 'update' | 'delete';
+  createdBy: Did;
+  createdAt: string;
+  record: Expense | Payment | null;
+};
+
+export type LedgerItem = {
+  kind: 'expense' | 'payment';
+  uri: string;
+  cid: string;
+  /** The content now: the latest revision's, or null when that's a delete. */
+  current: Expense | Payment | null;
+  deleted: boolean;
+  createdBy: Did;
+  createdAt: string;
+  updatedAt: string;
+  /** Oldest first: the original, then each revision. */
+  history: HistoryStep[];
+};
+
+const kindOf = (r: LedgerRecord) =>
+  r.$type === 'at.afterm.expense' ? 'expense' : r.$type === 'at.afterm.payment' ? 'payment' : null;
+
+// Later createdAt wins; equal times fall back to the URI (a TID key), so
+// every reader picks the same one.
+const byTime = (x: { createdAt: string; uri: string }, y: { createdAt: string; uri: string }) =>
+  x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : x.uri < y.uri ? -1 : x.uri > y.uri ? 1 : 0;
+
+/**
+ * Resolves each expense and payment's current state from its revisions. The
+ * latest revision by createdAt wins; a delete hides the item. Revisions of
+ * unknown subjects, of another kind, or updates without content are ignored.
+ * Newest item first.
+ */
+export function resolveLedger(entries: readonly LedgerEntry[]): LedgerItem[] {
+  const items = new Map<string, LedgerItem>();
+  for (const { uri, cid, record } of entries) {
+    const kind = kindOf(record);
+    if (!kind) continue;
+    const r = record as Expense | Payment;
+    items.set(uri, {
+      kind,
+      uri,
+      cid,
+      current: r,
+      deleted: false,
+      createdBy: r.createdBy,
+      createdAt: r.createdAt,
+      updatedAt: r.createdAt,
+      history: [{ uri, action: 'create', createdBy: r.createdBy, createdAt: r.createdAt, record: r }]
+    });
+  }
+
+  const revisions: HistoryStep[] = [];
+  const subjects = new Map<HistoryStep, LedgerItem>();
+  for (const { uri, record } of entries) {
+    if (record.$type !== 'at.afterm.revision') continue;
+    const item = items.get(record.subject.uri);
+    if (!item) continue;
+    const action = record.action;
+    if (action !== 'update' && action !== 'delete') continue;
+    let content: Expense | Payment | null = null;
+    if (action === 'update') {
+      const next = record.record as Expense | Payment | undefined;
+      if (!next || kindOf(next) !== item.kind) continue;
+      content = next;
+    }
+    const step: HistoryStep = {
+      uri,
+      action: action as 'update' | 'delete',
+      createdBy: record.createdBy,
+      createdAt: record.createdAt,
+      record: content
+    };
+    revisions.push(step);
+    subjects.set(step, item);
+  }
+
+  revisions.sort(byTime);
+  for (const step of revisions) {
+    const item = subjects.get(step)!;
+    item.history.push(step);
+    item.current = step.record;
+    item.deleted = step.action === 'delete';
+    item.updatedAt = step.createdAt;
+  }
+
+  return [...items.values()].sort((x, y) => byTime(y, x));
+}
+
+/** The items that count now: not deleted. */
+export function liveItems(items: readonly LedgerItem[]): LedgerItem[] {
+  return items.filter((i) => !i.deleted && i.current);
+}
