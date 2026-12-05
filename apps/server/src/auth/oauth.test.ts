@@ -25,7 +25,7 @@ describe('Auth', () => {
     ]);
     expect(meta.scope).toContain('rpc:org.atgrp.requestJoin?aud=*');
     expect(meta.scope).toContain(
-      'space:at.afterm.ledger?collection=at.afterm.expense&collection=at.afterm.payment&collection=at.afterm.revision&action=create'
+      'space:at.afterm.ledger?skey=self&collection=at.afterm.expense&collection=at.afterm.payment&collection=at.afterm.revision&action=create'
     );
   });
 
@@ -36,5 +36,13 @@ describe('Auth', () => {
     await sessions.set('personal:did:plc:alice', {});
     const auth = await Auth.create(config, { state: new MemoryStore(), sessions });
     expect(await auth.groupsOf('did:plc:alice')).toEqual(['did:plc:g1']);
+  });
+});
+
+describe('group scope', () => {
+  it('asks for exactly the skey=self ledger write the policy grants', async () => {
+    const { groupScope, ledgerWritePermission } = await import('./scopes.ts');
+    const { namesFor } = await import('../storage/names.ts');
+    expect(groupScope(namesFor('org.atgrp')).split(' ')).toContain(ledgerWritePermission);
   });
 });

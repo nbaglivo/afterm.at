@@ -27,7 +27,7 @@ export function personalScope(n: Names): string {
 export function groupScope(n: Names): string {
   return [
     'atproto',
-    `space:${LEDGER_SPACE_TYPE}?${collections}&action=create`,
+    ledgerWritePermission,
     `space:${LEDGER_SPACE_TYPE}?action=read`,
     `space:${LEDGER_SPACE_TYPE}?manage=create`,
     `space:${n.meta}?action=read`,
