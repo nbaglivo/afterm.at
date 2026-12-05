@@ -1,5 +1,5 @@
 export type AppState =
-  | { kind: 'login' }
+  | { kind: 'login'; nonce: string }
   | { kind: 'create'; user: string }
   | { kind: 'connect'; user: string };
 
@@ -9,7 +9,7 @@ export function encodeState(state: AppState): string {
 
 export function decodeState(raw: string | null | undefined): AppState {
   const parsed = raw ? JSON.parse(raw) : null;
-  if (parsed?.kind === 'login') return { kind: 'login' };
+  if (parsed?.kind === 'login' && typeof parsed.nonce === 'string') return { kind: 'login', nonce: parsed.nonce };
   if ((parsed?.kind === 'create' || parsed?.kind === 'connect') && typeof parsed.user === 'string') {
     return { kind: parsed.kind, user: parsed.user };
   }

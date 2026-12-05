@@ -23,10 +23,12 @@ export const GROUP_CALLBACK_PATH = '/oauth/group-callback';
 export interface AuthService {
   readonly clientMetadata: object;
   readonly jwks: object;
-  loginUrl(handle: string): Promise<string>;
+  /** `nonce` is also kept in a cookie of the browser that starts the login. */
+  loginUrl(handle: string, nonce: string): Promise<string>;
   createGroupUrl(user: string): Promise<string>;
   connectGroupUrl(user: string, group: string): Promise<string>;
-  finishLogin(params: URLSearchParams): Promise<string>;
+  /** Fails unless the callback's state carries `nonce`, the browser's cookie. */
+  finishLogin(params: URLSearchParams, nonce: string | undefined): Promise<string>;
   finishGroup(user: string, params: URLSearchParams): Promise<{ group: string; created: boolean }>;
   personalAgent(user: string): Promise<Agent | null>;
   groupAgent(user: string, group: string): Promise<Agent | null>;
@@ -147,10 +149,10 @@ export class Auth implements AuthService {
     return `${this.config.publicUrl}${path}`;
   }
 
-  async loginUrl(handle: string) {
+  async loginUrl(handle: string, nonce: string) {
     const url = await this.personal.authorize(handle, {
       scope: personalScope(this.names),
-      state: encodeState({ kind: 'login' }),
+      state: encodeState({ kind: 'login', nonce }),
       redirect_uri: this.redirect(CALLBACK_PATH) as never
     });
     return url.toString();
@@ -174,11 +176,18 @@ export class Auth implements AuthService {
     return this.groupUrl(user, group, { kind: 'connect', user });
   }
 
-  async finishLogin(params: URLSearchParams) {
+  async finishLogin(params: URLSearchParams, nonce: string | undefined) {
     const { session, state } = await this.personal.callback(params, {
       redirect_uri: this.redirect(CALLBACK_PATH) as never
     });
-    if (decodeState(state).kind !== 'login') throw new Error('Unexpected OAuth state');
+    try {
+      const app = decodeState(state);
+      // A callback link from another browser (login CSRF) has no matching cookie.
+      if (app.kind !== 'login' || !nonce || app.nonce !== nonce) throw new Error('Login started elsewhere');
+    } catch (e) {
+      await session.signOut().catch(() => {});
+      throw e;
+    }
     return session.did;
   }
 

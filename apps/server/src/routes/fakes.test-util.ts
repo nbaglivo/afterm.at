@@ -99,7 +99,9 @@ export class FakeAuth implements AuthService {
     if (!this.groupSessions.has(user)) this.groupSessions.set(user, new Set());
     this.groupSessions.get(user)!.add(group);
   }
-  async loginUrl(handle: string) {
+  loginNonce = '';
+  async loginUrl(handle: string, nonce: string) {
+    this.loginNonce = nonce;
     return `https://pds.test/authorize?login_hint=${handle}`;
   }
   async createGroupUrl(user: string) {
@@ -108,7 +110,8 @@ export class FakeAuth implements AuthService {
   async connectGroupUrl(user: string, group: string) {
     return `https://host.test/authorize?group=${group}&user=${user}`;
   }
-  async finishLogin() {
+  async finishLogin(_params: URLSearchParams, nonce: string | undefined) {
+    if (!nonce || nonce !== this.loginNonce) throw new Error('Login started elsewhere');
     return this.nextLogin;
   }
   async finishGroup(user: string) {

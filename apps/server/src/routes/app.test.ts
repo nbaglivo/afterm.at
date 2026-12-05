@@ -65,11 +65,20 @@ describe('sessions', () => {
   it('starts login at the user PDS and sets the cookie on callback', async () => {
     const res = await as(null).post('/api/login', { handle: 'alice.test' });
     expect(await res.json()).toEqual({ url: 'https://pds.test/authorize?login_hint=alice.test' });
+    const nonce = /afterm_login=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1];
+    expect(nonce).toBeTruthy();
     auth.nextLogin = alice;
-    const cb = await app.request('/oauth/callback?code=x&state=y');
+    const cb = await app.request('/oauth/callback?code=x&state=y', { headers: { cookie: `afterm_login=${nonce}` } });
     expect(cb.status).toBe(302);
     expect(cb.headers.get('location')).toBe('http://web.test/');
     expect(cb.headers.get('set-cookie')).toMatch(/afterm_session=.*HttpOnly/);
+  });
+
+  it('refuses a login callback started in another browser', async () => {
+    auth.nextLogin = alice;
+    const cb = await app.request('/oauth/callback?code=x&state=y');
+    expect(cb.headers.get('location')).toBe('http://web.test/?error=login');
+    expect(cb.headers.get('set-cookie') ?? '').not.toMatch(/afterm_session=[^;]+\./);
   });
 
   it('refuses mutations that are not JSON', async () => {

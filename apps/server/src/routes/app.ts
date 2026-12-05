@@ -10,6 +10,7 @@ import {
   settle,
   splitMembers
 } from '@aftermath/shared';
+import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -20,6 +21,7 @@ import type { GroupInfo, GroupSession, GroupStorage, LedgerWrite, Member } from 
 
 export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
 type Deps = { auth: AuthService; storage: GroupStorage; config: AppConfig };
+const LOGIN_COOKIE = 'afterm_login';
 type Env = { Variables: { user: string; session: GroupSession; member: Member } };
 
 const isDid = (v: unknown): v is string => typeof v === 'string' && /^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(v);
@@ -84,7 +86,10 @@ export function createApp({ auth, storage, config }: Deps) {
     const { handle } = await body(c);
     if (typeof handle !== 'string' || !handle.trim()) return c.json({ error: 'InvalidHandle' }, 400);
     try {
-      return c.json({ url: await auth.loginUrl(handle.trim()) });
+      const nonce = randomBytes(16).toString('base64url');
+      const url = await auth.loginUrl(handle.trim(), nonce);
+      setCookie(c, LOGIN_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/oauth', maxAge: 600 });
+      return c.json({ url });
     } catch {
       return c.json({ error: 'InvalidHandle', message: 'Could not find that account' }, 400);
     }
@@ -92,7 +97,9 @@ export function createApp({ auth, storage, config }: Deps) {
 
   app.get('/oauth/callback', async (c) => {
     try {
-      const user = await auth.finishLogin(new URL(c.req.url).searchParams);
+      const nonce = getCookie(c, LOGIN_COOKIE);
+      deleteCookie(c, LOGIN_COOKIE, { path: '/oauth' });
+      const user = await auth.finishLogin(new URL(c.req.url).searchParams, nonce);
       setCookie(c, SESSION_COOKIE, signSession(user, config.cookieSecret), {
         httpOnly: true,
         secure,

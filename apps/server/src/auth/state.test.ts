@@ -12,6 +12,7 @@ describe('OAuth app state', () => {
   it('rejects malformed state', () => {
     expect(() => decodeState(undefined)).toThrow();
     expect(() => decodeState('{"kind":"evil"}')).toThrow();
+    expect(() => decodeState('{"kind":"login"}')).toThrow();
   });
 });
 
