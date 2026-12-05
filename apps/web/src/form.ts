@@ -76,9 +76,9 @@ export function expenseFromForm(
       errors.push({ field: 'amount', message: (e as Error).message });
     }
   }
-  const people = [...members, ...form.participants.filter((p) => !members.includes(p))].filter((m) =>
-    form.participants.includes(m)
-  ) as Did[];
+  // List order decides who gets leftover units: keep the form's order, so
+  // re-saving an expense never moves a cent.
+  const people = form.participants.filter((p, i, all) => all.indexOf(p) === i) as Did[];
 
   let split: Expense['split'];
   if (form.splitType === 'equal') {

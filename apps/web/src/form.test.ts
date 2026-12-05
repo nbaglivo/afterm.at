@@ -70,6 +70,21 @@ describe('expenseFromForm', () => {
     });
   });
 
+  it('keeps an existing expense participant order when editing', () => {
+    const original = {
+      $type: 'at.afterm.expense',
+      title: 'Old',
+      amount: 1000,
+      currency: 'EUR',
+      paidBy: a,
+      split: { $type: 'at.afterm.expense#equal', participants: [c, a, b] },
+      createdBy: a,
+      createdAt: ''
+    } as any;
+    const form = { ...expenseToForm(original, members), title: 'Old, renamed' };
+    expect(expenseFromForm(form, members).draft?.split).toEqual(original.split);
+  });
+
   it('round-trips an existing expense for editing', () => {
     const form = {
       ...emptyExpenseForm(a, members),
