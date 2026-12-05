@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "at.afterm.ledger",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "A group's private ledger of shared expenses and payments, under the group's DID. Records are written as the group, append-only.",
+      "key": "literal:self",
+      "title": "Shared expenses",
+      "collections": ["at.afterm.expense", "at.afterm.payment", "at.afterm.revision"]
+    }
+  }
+}

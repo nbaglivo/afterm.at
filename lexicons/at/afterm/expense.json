@@ -1,0 +1,65 @@
+{
+  "lexicon": 1,
+  "id": "at.afterm.expense",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "An expense paid by one member and split among some or all members. Written as the group.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["title", "amount", "currency", "paidBy", "split", "createdBy", "createdAt"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 1000, "maxGraphemes": 100 },
+          "description": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
+          "amount": { "type": "integer", "minimum": 1, "description": "Total, in the currency's minor unit." },
+          "currency": { "type": "string", "minLength": 3, "maxLength": 3, "description": "ISO 4217 code, three uppercase letters." },
+          "paidBy": { "type": "string", "format": "did" },
+          "split": { "type": "union", "refs": ["#equal", "#percent", "#absolute"], "closed": true },
+          "createdBy": { "type": "string", "format": "did", "description": "The member who wrote it, set by the backend from the session." },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "equal": {
+      "type": "object",
+      "description": "Equal parts. List order decides who gets leftover minor units.",
+      "required": ["participants"],
+      "properties": {
+        "participants": { "type": "array", "minLength": 1, "maxLength": 100, "items": { "type": "string", "format": "did" } }
+      }
+    },
+    "percent": {
+      "type": "object",
+      "description": "Shares in basis points, adding up to 10000.",
+      "required": ["shares"],
+      "properties": {
+        "shares": { "type": "array", "minLength": 1, "maxLength": 100, "items": { "type": "ref", "ref": "#percentShare" } }
+      }
+    },
+    "percentShare": {
+      "type": "object",
+      "required": ["member", "basisPoints"],
+      "properties": {
+        "member": { "type": "string", "format": "did" },
+        "basisPoints": { "type": "integer", "minimum": 0, "maximum": 10000 }
+      }
+    },
+    "absolute": {
+      "type": "object",
+      "description": "Shares in minor units, adding up to the expense's amount.",
+      "required": ["shares"],
+      "properties": {
+        "shares": { "type": "array", "minLength": 1, "maxLength": 100, "items": { "type": "ref", "ref": "#absoluteShare" } }
+      }
+    },
+    "absoluteShare": {
+      "type": "object",
+      "required": ["member", "amount"],
+      "properties": {
+        "member": { "type": "string", "format": "did" },
+        "amount": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

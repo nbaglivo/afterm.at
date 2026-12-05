@@ -1,0 +1,24 @@
+{
+  "lexicon": 1,
+  "id": "at.afterm.payment",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Money paid from one member to another. Applied at once. Written as the group.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["from", "to", "amount", "currency", "createdBy", "createdAt"],
+        "properties": {
+          "from": { "type": "string", "format": "did", "description": "The payer. Defaults to createdBy." },
+          "to": { "type": "string", "format": "did", "description": "The recipient, different from the payer." },
+          "amount": { "type": "integer", "minimum": 1, "description": "In the currency's minor unit." },
+          "currency": { "type": "string", "minLength": 3, "maxLength": 3, "description": "ISO 4217 code, three uppercase letters." },
+          "note": { "type": "string", "maxLength": 5000, "maxGraphemes": 500 },
+          "createdBy": { "type": "string", "format": "did", "description": "The member who wrote it, set by the backend from the session." },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

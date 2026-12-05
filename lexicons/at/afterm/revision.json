@@ -1,0 +1,26 @@
+{
+  "lexicon": 1,
+  "id": "at.afterm.revision",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "An edit or delete of an expense or payment. Records are never changed in place; the latest revision by createdAt is the current state.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["subject", "action", "createdBy", "createdAt"],
+        "properties": {
+          "subject": { "type": "ref", "ref": "com.atproto.repo.strongRef", "description": "The original expense or payment." },
+          "action": { "type": "string", "knownValues": ["update", "delete"] },
+          "record": {
+            "type": "union",
+            "refs": ["at.afterm.expense", "at.afterm.payment"],
+            "description": "The full new content, required for update."
+          },
+          "createdBy": { "type": "string", "format": "did", "description": "The member who wrote it, set by the backend from the session." },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}
