@@ -1,0 +1,70 @@
+import type { Balances } from '@aftermath/shared/balances';
+import type { LedgerItem } from '@aftermath/shared/ledger';
+import type { Transfer } from '@aftermath/shared/settle';
+import type { FieldError } from '@aftermath/shared/split';
+
+export class ApiError extends Error {
+  status: number;
+  error: string;
+  errors: FieldError[];
+  constructor(status: number, body: { error?: string; message?: string; errors?: FieldError[] }) {
+    super(body.message ?? body.errors?.map((e) => e.message).join('. ') ?? body.error ?? `HTTP ${status}`);
+    this.status = status;
+    this.error = body.error ?? (body.errors ? 'InvalidInput' : 'Error');
+    this.errors = body.errors ?? [];
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: method === 'GET' ? {} : { 'content-type': 'application/json' },
+    ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, json);
+  return json as T;
+}
+
+export type GroupInfo = { did: string; handle?: string; displayName?: string };
+export type Member = { did: string; roles: string[] };
+export type Invite = { group: GroupInfo; message?: string; createdAt: string; uri?: string };
+export type GroupView = {
+  group: GroupInfo;
+  me: { did: string; roles: string[]; isAdmin: boolean };
+  members: Member[];
+  people: Record<string, string | null>;
+  items: LedgerItem[];
+  balances: Balances;
+  transfers: Transfer[];
+};
+export type Me = { did: string; handle?: string };
+
+const g = (group: string) => `/api/groups/${encodeURIComponent(group)}`;
+
+export const api = {
+  me: () => request<Me>('GET', '/api/me'),
+  login: (handle: string) => request<{ url: string }>('POST', '/api/login', { handle }),
+  logout: () => request('POST', '/api/logout'),
+  groups: () => request<{ groups: GroupInfo[] }>('GET', '/api/groups'),
+  createGroup: () => request<{ url: string }>('POST', '/api/groups'),
+  connect: (group: string) => request<{ url: string }>('POST', `${g(group)}/connect`),
+  invites: () => request<{ invites: Invite[] }>('GET', '/api/invites'),
+  accept: (group: string, invite?: string) =>
+    request<{ url: string }>('POST', `/api/invites/${encodeURIComponent(group)}/accept`, invite ? { invite } : {}),
+  group: (group: string) => request<GroupView>('GET', g(group)),
+  invite: (group: string, handle: string, message?: string) =>
+    request('POST', `${g(group)}/invites`, { handle, ...(message ? { message } : {}) }),
+  addExpense: (group: string, draft: unknown) => request<{ uri: string }>('POST', `${g(group)}/expenses`, draft),
+  addPayment: (group: string, draft: unknown) => request<{ uri: string }>('POST', `${g(group)}/payments`, draft),
+  edit: (group: string, uri: string, draft: object) => request('PUT', `${g(group)}/items`, { uri, ...draft }),
+  remove: (group: string, uri: string) => request('DELETE', `${g(group)}/items`, { uri }),
+  history: (group: string, uri: string) =>
+    request<{ item: LedgerItem }>('GET', `${g(group)}/history?uri=${encodeURIComponent(uri)}`)
+};
+
+/** Leaves for an OAuth page; the backend sends the browser back. */
+export function go(url: string) {
+  location.assign(url);
+}

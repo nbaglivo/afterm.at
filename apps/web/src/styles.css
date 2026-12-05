@@ -1,0 +1,32 @@
+:root { font-family: system-ui, sans-serif; color: #1d1d1f; background: #fafaf8; }
+body { margin: 0; }
+.app header { display: flex; gap: 1rem; align-items: center; padding: .75rem 1.25rem; border-bottom: 1px solid #e5e5e0; }
+.brand { font-weight: 700; text-decoration: none; color: #2a7d4f; margin-right: auto; }
+main { max-width: 52rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+.login { max-width: 26rem; margin-top: 10vh; }
+section { margin: 1.5rem 0; }
+label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; }
+input, select, textarea { font: inherit; padding: .4rem .5rem; border: 1px solid #ccc; border-radius: 6px; }
+button { font: inherit; padding: .45rem .9rem; border-radius: 6px; border: 1px solid #2a7d4f; background: #2a7d4f; color: white; cursor: pointer; }
+button.secondary, button.link { background: transparent; color: #2a7d4f; }
+button.link { border: none; padding: 0; }
+button:disabled { opacity: .5; cursor: default; }
+form { display: grid; gap: .75rem; }
+form.inline { grid-template-columns: 1fr auto; align-items: end; }
+form.inline p { grid-column: 1 / -1; margin: 0; }
+.row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+.row > label { flex: 1; min-width: 8rem; }
+.list { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem .8rem; background: white; border: 1px solid #e5e5e0; border-radius: 8px; }
+.chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.chips li { background: #eaf7ef; border-radius: 999px; padding: .2rem .7rem; }
+.muted { color: #777; }
+.error { color: #b42318; }
+.ok { color: #2a7d4f; }
+.amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pos { color: #2a7d4f; }
+.neg { color: #b42318; }
+.deleted { opacity: .55; text-decoration: line-through; }
+fieldset { border: 1px solid #e5e5e0; border-radius: 8px; display: grid; gap: .5rem; }
+table { border-collapse: collapse; width: 100%; }
+td, th { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #eee; }

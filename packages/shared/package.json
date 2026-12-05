@@ -4,7 +4,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./lexicon": "./src/lexicon/index.ts"
+    "./lexicon": "./src/lexicon/index.ts",
+    "./money": "./src/money.ts",
+    "./split": "./src/split.ts",
+    "./ledger": "./src/ledger.ts",
+    "./balances": "./src/balances.ts",
+    "./settle": "./src/settle.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
