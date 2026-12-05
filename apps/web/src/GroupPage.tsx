@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type GroupView, api, go } from './api.ts';
+import { Balances } from './Balances.tsx';
+import { ExpenseForm } from './ExpenseForm.tsx';
 import { InviteForm } from './InviteForm.tsx';
+import { Ledger } from './Ledger.tsx';
+import { PaymentForm } from './PaymentForm.tsx';
 import { groupName, nameOf } from './names.ts';
 
-export function GroupPage({ group }: { group: string; me: string }) {
+export function GroupPage({ group, me }: { group: string; me: string }) {
   const [view, setView] = useState<GroupView | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -26,6 +30,9 @@ export function GroupPage({ group }: { group: string; me: string }) {
   if (error) return <p className="error">{error.message}</p>;
   if (!view) return <p className="muted">Loading…</p>;
 
+  const members = view.members.map((m) => m.did);
+  const lastCurrency = view.items.find((i) => i.current)?.current?.currency ?? 'EUR';
+
   return (
     <>
       <h1>{groupName(view.group)}</h1>
@@ -40,6 +47,52 @@ export function GroupPage({ group }: { group: string; me: string }) {
           ))}
         </ul>
         {view.me.isAdmin && <InviteForm group={group} />}
+      </section>
+      <Balances balances={view.balances} transfers={view.transfers} people={view.people} />
+      <section>
+        <ExpenseForm
+          title="Add an expense"
+          submitLabel="Add expense"
+          me={me}
+          members={members}
+          people={view.people}
+          defaultCurrency={lastCurrency}
+          onSubmit={async (draft) => {
+            await api.addExpense(group, draft);
+            load();
+          }}
+        />
+      </section>
+      <section>
+        <PaymentForm
+          title="Record a payment"
+          submitLabel="Record payment"
+          me={me}
+          members={members}
+          people={view.people}
+          defaultCurrency={lastCurrency}
+          onSubmit={async (draft) => {
+            await api.addPayment(group, draft);
+            load();
+          }}
+        />
+      </section>
+      <section>
+        <h2>Expenses and payments</h2>
+        <Ledger
+          items={view.items}
+          me={me}
+          members={members}
+          people={view.people}
+          onEdit={async (uri, draft) => {
+            await api.edit(group, uri, draft);
+            load();
+          }}
+          onDelete={async (uri) => {
+            await api.remove(group, uri);
+            load();
+          }}
+        />
       </section>
     </>
   );
