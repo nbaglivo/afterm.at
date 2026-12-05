@@ -1,0 +1,232 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { signSession } from '../auth/cookie.ts';
+import { createApp } from './app.ts';
+import { FakeAuth, MemoryStorage } from './fakes.test-util.ts';
+
+const secret = 'x'.repeat(32);
+const group = 'did:plc:group0000000000000000000';
+const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+const carol = 'did:plc:cccccccccccccccccccccccc';
+const mallory = 'did:plc:mmmmmmmmmmmmmmmmmmmmmmmm';
+
+let auth: FakeAuth;
+let storage: MemoryStorage;
+let app: ReturnType<typeof createApp>;
+
+const as = (user: string | null) => {
+  const headers = (extra: Record<string, string> = {}) => ({
+    ...(user ? { cookie: `afterm_session=${signSession(user, secret)}` } : {}),
+    ...extra
+  });
+  const json = (method: string) => (path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: headers({ 'content-type': 'application/json' }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    });
+  return {
+    get: (path: string) => app.request(path, { headers: headers() }),
+    post: json('POST'),
+    put: json('PUT'),
+    del: json('DELETE')
+  };
+};
+
+beforeEach(() => {
+  auth = new FakeAuth();
+  storage = new MemoryStorage();
+  app = createApp({
+    auth,
+    storage,
+    config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
+  });
+  for (const [did, handle] of [
+    [alice, 'alice.test'],
+    [bob, 'bob.test'],
+    [carol, 'carol.test'],
+    [mallory, 'mallory.test']
+  ] as const)
+    auth.handles.set(did, handle);
+  storage.addMember(group, alice, ['admin', 'member']);
+  storage.addMember(group, bob, ['member']);
+  storage.addMember(group, carol, ['member']);
+  for (const u of [alice, bob, carol]) auth.connect(u, group);
+});
+
+const taxi = { title: 'Taxi', amount: 900, currency: 'EUR', split: { $type: 'at.afterm.expense#equal', participants: [alice, bob, carol] } };
+
+describe('sessions', () => {
+  it('needs a signed-in user', async () => {
+    expect((await as(null).get('/api/me')).status).toBe(401);
+    expect((await as(null).get(`/api/groups/${group}`)).status).toBe(401);
+  });
+
+  it('starts login at the user PDS and sets the cookie on callback', async () => {
+    const res = await as(null).post('/api/login', { handle: 'alice.test' });
+    expect(await res.json()).toEqual({ url: 'https://pds.test/authorize?login_hint=alice.test' });
+    auth.nextLogin = alice;
+    const cb = await app.request('/oauth/callback?code=x&state=y');
+    expect(cb.status).toBe(302);
+    expect(cb.headers.get('location')).toBe('http://web.test/');
+    expect(cb.headers.get('set-cookie')).toMatch(/afterm_session=.*HttpOnly/);
+  });
+
+  it('refuses mutations that are not JSON', async () => {
+    const res = await app.request('/api/logout', {
+      method: 'POST',
+      headers: { cookie: `afterm_session=${signSession(alice, secret)}` }
+    });
+    expect(res.status).toBe(415);
+  });
+
+  it('answers who is signed in', async () => {
+    expect(await (await as(alice).get('/api/me')).json()).toEqual({ did: alice, handle: 'alice.test' });
+  });
+});
+
+describe('groups', () => {
+  it('creates a group with prompt=create and sets it up on callback', async () => {
+    const res = await as(alice).post('/api/groups');
+    expect((await res.json()).url).toContain('prompt=create');
+    auth.nextGroup = { group: 'did:plc:newgroup00000000000000000', created: true };
+    const cb = await app.request('/oauth/group-callback?code=x&state=y', {
+      headers: { cookie: `afterm_session=${signSession(alice, secret)}` }
+    });
+    expect(cb.status).toBe(302);
+    expect(storage.setUp).toEqual(['did:plc:newgroup00000000000000000']);
+  });
+
+  it('lists the groups the user holds a session for', async () => {
+    const body = await (await as(bob).get('/api/groups')).json();
+    expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip' }]);
+  });
+});
+
+describe('invites', () => {
+  it('lets an admin invite by handle', async () => {
+    const res = await as(alice).post(`/api/groups/${group}/invites`, { handle: 'mallory.test', message: 'hi' });
+    expect(res.status).toBe(201);
+    expect(storage.invites.get(mallory)).toEqual([{ group, message: 'hi' }]);
+  });
+
+  it('refuses a non-admin', async () => {
+    const res = await as(bob).post(`/api/groups/${group}/invites`, { handle: 'mallory.test' });
+    expect(res.status).toBe(403);
+    expect(storage.invites.get(mallory)).toBeUndefined();
+  });
+
+  it('makes an invitee a member only after they accept', async () => {
+    await as(alice).post(`/api/groups/${group}/invites`, { handle: 'mallory.test' });
+    expect(await storage.membership({ agent: null as any, group, user: mallory })).toBeNull();
+    const pending = await (await as(mallory).get('/api/invites')).json();
+    expect(pending.invites).toHaveLength(1);
+    const res = await as(mallory).post(`/api/invites/${group}/accept`);
+    expect(res.status).toBe(200);
+    expect((await res.json()).url).toContain(`group=${group}`);
+    expect((await storage.membership({ agent: null as any, group, user: mallory }))?.roles).toEqual(['member']);
+  });
+});
+
+describe('access', () => {
+  it('refuses a caller without a group session', async () => {
+    const res = await as(mallory).get(`/api/groups/${group}`);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe('NotConnected');
+  });
+
+  it('refuses a caller whose session has no membership behind it', async () => {
+    auth.connect(mallory, group);
+    const res = await as(mallory).get(`/api/groups/${group}`);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe('NotAMember');
+    expect((await as(mallory).post(`/api/groups/${group}/expenses`, taxi)).status).toBe(403);
+  });
+});
+
+describe('ledger', () => {
+  it('adds an expense paid by the caller by default, createdBy from the session', async () => {
+    const res = await as(bob).post(`/api/groups/${group}/expenses`, { ...taxi, createdBy: alice });
+    expect(res.status).toBe(201);
+    const [entry] = storage.ledgers.get(group)!;
+    expect(entry!.record).toMatchObject({ paidBy: bob, createdBy: bob });
+  });
+
+  it('rejects an invalid split with field errors', async () => {
+    const res = await as(bob).post(`/api/groups/${group}/expenses`, {
+      ...taxi,
+      split: { $type: 'at.afterm.expense#percent', shares: [{ member: alice, basisPoints: 5000 }] }
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).errors).toContainEqual(expect.objectContaining({ field: 'split' }));
+  });
+
+  it('rejects a participant who is not a member', async () => {
+    const res = await as(bob).post(`/api/groups/${group}/expenses`, {
+      ...taxi,
+      split: { $type: 'at.afterm.expense#equal', participants: [bob, mallory] }
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('records a payment between two other members', async () => {
+    const res = await as(alice).post(`/api/groups/${group}/payments`, { from: bob, to: carol, amount: 100, currency: 'EUR' });
+    expect(res.status).toBe(201);
+    expect(storage.ledgers.get(group)![0]!.record).toMatchObject({ from: bob, to: carol, createdBy: alice });
+  });
+
+  it('lets one member edit and delete another member expense, with history', async () => {
+    const { uri } = await (await as(alice).post(`/api/groups/${group}/expenses`, taxi)).json();
+    const edit = await as(bob).put(`/api/groups/${group}/items`, { uri, ...taxi, amount: 600 });
+    expect(edit.status).toBe(201);
+    let view = await (await as(carol).get(`/api/groups/${group}`)).json();
+    expect(view.items[0].current.amount).toBe(600);
+    expect(view.balances.EUR).toEqual({ [alice]: 400, [bob]: -200, [carol]: -200 });
+
+    const del = await as(bob).del(`/api/groups/${group}/items`, { uri });
+    expect(del.status).toBe(201);
+    view = await (await as(carol).get(`/api/groups/${group}`)).json();
+    expect(view.items[0].deleted).toBe(true);
+    expect(view.balances).toEqual({});
+
+    const history = await (await as(carol).get(`/api/groups/${group}/history?uri=${encodeURIComponent(uri)}`)).json();
+    expect(history.item.history.map((h: any) => [h.action, h.createdBy])).toEqual([
+      ['create', alice],
+      ['update', bob],
+      ['delete', bob]
+    ]);
+  });
+
+  it('keeps the payer of a payment edited by someone else', async () => {
+    const { uri } = await (await as(bob).post(`/api/groups/${group}/payments`, { to: alice, amount: 100, currency: 'EUR' })).json();
+    await as(carol).put(`/api/groups/${group}/items`, { uri, to: alice, amount: 150, currency: 'EUR' });
+    const view = await (await as(alice).get(`/api/groups/${group}`)).json();
+    expect(view.items[0].current).toMatchObject({ from: bob, to: alice, amount: 150, createdBy: carol });
+  });
+
+  it('refuses to edit a deleted or unknown item', async () => {
+    const { uri } = await (await as(alice).post(`/api/groups/${group}/expenses`, taxi)).json();
+    await as(bob).del(`/api/groups/${group}/items`, { uri });
+    expect((await as(bob).put(`/api/groups/${group}/items`, { uri, ...taxi })).status).toBe(409);
+    expect((await as(bob).del(`/api/groups/${group}/items`, { uri: 'at:space/nope' })).status).toBe(404);
+  });
+
+  it('keeps a departed member expenses in balances and allows editing them', async () => {
+    const res = await as(carol).post(`/api/groups/${group}/expenses`, { ...taxi, amount: 300 });
+    const { uri } = await res.json();
+    await as(carol).post(`/api/leave/${group}`);
+    expect((await storage.membership({ agent: null as any, group, user: carol }))).toBeNull();
+    const view = await (await as(alice).get(`/api/groups/${group}`)).json();
+    expect(view.balances.EUR).toEqual({ [alice]: -100, [bob]: -100, [carol]: 200 });
+    expect(view.people[carol]).toBe('carol.test');
+    expect((await as(alice).put(`/api/groups/${group}/items`, { uri, ...taxi, amount: 600 })).status).toBe(201);
+  });
+
+  it('serves balances with simplified transfers per currency', async () => {
+    await as(alice).post(`/api/groups/${group}/expenses`, taxi);
+    await as(bob).post(`/api/groups/${group}/payments`, { to: alice, amount: 300, currency: 'EUR' });
+    const view = await (await as(alice).get(`/api/groups/${group}`)).json();
+    expect(view.transfers).toEqual([{ currency: 'EUR', from: carol, to: alice, amount: 300 }]);
+    expect(view.me).toEqual({ did: alice, roles: ['admin', 'member'], isAdmin: true });
+  });
+});

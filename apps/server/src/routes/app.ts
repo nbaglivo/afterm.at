@@ -1,0 +1,342 @@
+import {
+  type Did,
+  type ExpenseDraft,
+  type LedgerItem,
+  type PaymentDraft,
+  buildExpense,
+  buildPayment,
+  computeBalances,
+  resolveLedger,
+  settle,
+  splitMembers
+} from '@aftermath/shared';
+import { Hono, type Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
+import type { AuthService } from '../auth/oauth.ts';
+import { StorageError } from '../storage/errors.ts';
+import type { GroupSession, GroupStorage, LedgerWrite, Member } from '../storage/types.ts';
+
+export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
+type Deps = { auth: AuthService; storage: GroupStorage; config: AppConfig };
+type Env = { Variables: { user: string; session: GroupSession; member: Member } };
+
+const isDid = (v: unknown): v is string => typeof v === 'string' && /^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(v);
+
+/** Only the content a member may send; createdBy and createdAt never come from the client. */
+function expenseDraft(body: any): ExpenseDraft {
+  const draft: ExpenseDraft = {
+    title: String(body?.title ?? ''),
+    amount: body?.amount,
+    currency: String(body?.currency ?? ''),
+    split: body?.split
+  };
+  if (body?.description) draft.description = String(body.description);
+  if (body?.paidBy) draft.paidBy = String(body.paidBy);
+  return draft;
+}
+
+function paymentDraft(body: any): PaymentDraft {
+  const draft: PaymentDraft = { to: String(body?.to ?? ''), amount: body?.amount, currency: String(body?.currency ?? '') };
+  if (body?.from) draft.from = String(body.from);
+  if (body?.note) draft.note = String(body.note);
+  return draft;
+}
+
+const validSplit = (split: any) =>
+  (split?.$type === 'at.afterm.expense#equal' && Array.isArray(split.participants)) ||
+  ((split?.$type === 'at.afterm.expense#percent' || split?.$type === 'at.afterm.expense#absolute') &&
+    Array.isArray(split.shares) &&
+    split.shares.every((s: any) => s && typeof s === 'object'));
+
+const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
+
+export function createApp({ auth, storage, config }: Deps) {
+  const app = new Hono<Env>();
+  const secure = config.publicUrl.startsWith('https:');
+
+  app.onError((err, c) => {
+    if (err instanceof StorageError) {
+      const status = (err.status >= 400 && err.status < 600 ? err.status : 502) as ContentfulStatusCode;
+      return c.json({ error: err.error, message: err.message }, status);
+    }
+    console.error(err);
+    return c.json({ error: 'InternalError', message: 'Something went wrong' }, 500);
+  });
+
+  // Mutations must be JSON: a cross-site form can't send that without CORS.
+  app.use('/api/*', async (c, next) => {
+    if (c.req.method !== 'GET' && !c.req.header('content-type')?.startsWith('application/json')) {
+      return c.json({ error: 'UnsupportedMediaType' }, 415);
+    }
+    await next();
+  });
+
+  const userOf = (c: Context) => verifySession(getCookie(c, SESSION_COOKIE), config.cookieSecret);
+  const body = async (c: Context) => c.req.json().catch(() => ({}));
+
+  // OAuth client metadata (confidential client in production).
+  app.get('/oauth-client-metadata.json', (c) => c.json(auth.clientMetadata));
+  app.get('/jwks.json', (c) => c.json(auth.jwks));
+
+  app.post('/api/login', async (c) => {
+    const { handle } = await body(c);
+    if (typeof handle !== 'string' || !handle.trim()) return c.json({ error: 'InvalidHandle' }, 400);
+    try {
+      return c.json({ url: await auth.loginUrl(handle.trim()) });
+    } catch {
+      return c.json({ error: 'InvalidHandle', message: 'Could not find that account' }, 400);
+    }
+  });
+
+  app.get('/oauth/callback', async (c) => {
+    try {
+      const user = await auth.finishLogin(new URL(c.req.url).searchParams);
+      setCookie(c, SESSION_COOKIE, signSession(user, config.cookieSecret), {
+        httpOnly: true,
+        secure,
+        sameSite: 'Lax',
+        path: '/',
+        maxAge: SESSION_TTL_MS / 1000
+      });
+      return c.redirect(`${config.webUrl}/`);
+    } catch {
+      return c.redirect(`${config.webUrl}/?error=login`);
+    }
+  });
+
+  app.get('/oauth/group-callback', async (c) => {
+    const user = userOf(c);
+    if (!user) return c.redirect(`${config.webUrl}/?error=login`);
+    try {
+      const { group, created } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
+      if (created) {
+        const agent = await auth.groupAgent(user, group);
+        if (agent) await storage.setupGroup({ agent, group, user });
+      }
+      return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
+    } catch (e) {
+      console.error(e);
+      return c.redirect(`${config.webUrl}/?error=group`);
+    }
+  });
+
+  // Everything below needs a signed-in user.
+  app.use('/api/*', async (c, next) => {
+    if (c.req.path === '/api/login') return next();
+    const user = userOf(c);
+    if (!user) return c.json({ error: 'AuthRequired' }, 401);
+    c.set('user', user);
+    await next();
+  });
+
+  app.get('/api/me', async (c) => {
+    const did = c.get('user');
+    return c.json({ did, handle: await auth.handleOf(did) });
+  });
+
+  app.post('/api/logout', async (c) => {
+    await auth.logout(c.get('user'));
+    deleteCookie(c, SESSION_COOKIE, { path: '/' });
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/groups', async (c) => {
+    const user = c.get('user');
+    const groups = [];
+    for (const group of await auth.groupsOf(user)) {
+      const agent = await auth.groupAgent(user, group);
+      if (!agent) continue;
+      groups.push(await storage.groupInfo({ agent, group, user }).catch(() => ({ did: group })));
+    }
+    return c.json({ groups });
+  });
+
+  app.post('/api/groups', async (c) => c.json({ url: await auth.createGroupUrl(c.get('user')) }));
+
+  app.post('/api/groups/:group/connect', async (c) =>
+    c.json({ url: await auth.connectGroupUrl(c.get('user'), c.req.param('group')) })
+  );
+
+  app.get('/api/invites', async (c) => {
+    const user = c.get('user');
+    const agent = await auth.personalAgent(user);
+    if (!agent) return c.json({ error: 'AuthRequired' }, 401);
+    return c.json({ invites: await storage.pendingInvites({ agent, user }) });
+  });
+
+  app.post('/api/invites/:group/accept', async (c) => {
+    const user = c.get('user');
+    const group = c.req.param('group');
+    if (!isDid(group)) return c.json({ error: 'InvalidRequest' }, 400);
+    const agent = await auth.personalAgent(user);
+    if (!agent) return c.json({ error: 'AuthRequired' }, 401);
+    const { invite } = await body(c);
+    await storage.acceptInvite({ agent, user }, group, typeof invite === 'string' ? invite : undefined);
+    // Now a member: they still need their own group session to use the ledger.
+    return c.json({ url: await auth.connectGroupUrl(user, group) });
+  });
+
+  app.post('/api/leave/:group', async (c) => {
+    const user = c.get('user');
+    const agent = await auth.personalAgent(user);
+    if (!agent) return c.json({ error: 'AuthRequired' }, 401);
+    await storage.leaveGroup({ agent, user }, c.req.param('group'));
+    return c.json({ ok: true });
+  });
+
+  // Group routes: the user's own group session, and a membership behind it.
+  // A confirmation is never enough.
+  app.use('/api/groups/:group/*', async (c, next) => {
+    if (c.req.path.endsWith('/connect')) return next();
+    return member(c, next);
+  });
+  app.use('/api/groups/:group', member);
+  async function member(c: Context<Env>, next: () => Promise<void>) {
+    const user = c.get('user');
+    const group = c.req.param('group')!;
+    if (!isDid(group)) return c.json({ error: 'InvalidRequest' }, 400);
+    const agent = await auth.groupAgent(user, group);
+    if (!agent) return c.json({ error: 'NotConnected', message: 'Connect this group first' }, 403);
+    const session = { agent, group, user };
+    const membership = await storage.membership(session);
+    if (!membership) return c.json({ error: 'NotAMember' }, 403);
+    c.set('session', session);
+    c.set('member', membership);
+    await next();
+  }
+
+  const memberDids = async (s: GroupSession) => (await storage.members(s)).map((m) => m.did);
+
+  async function ledgerView(s: GroupSession) {
+    const items = resolveLedger(await storage.listLedger(s));
+    const balances = computeBalances(items);
+    return { items, balances, transfers: settle(balances) };
+  }
+
+  function involved(items: LedgerItem[]): Set<string> {
+    const dids = new Set<string>();
+    for (const item of items) {
+      for (const step of item.history) {
+        dids.add(step.createdBy);
+        const r: any = step.record;
+        if (!r) continue;
+        if (r.$type === 'at.afterm.expense') [r.paidBy, ...splitMembers(r.split)].forEach((d) => dids.add(d));
+        else [r.from, r.to].forEach((d) => dids.add(d));
+      }
+    }
+    return dids;
+  }
+
+  app.get('/api/groups/:group', async (c) => {
+    const s = c.get('session');
+    const me = c.get('member');
+    const [info, members, view] = await Promise.all([storage.groupInfo(s), storage.members(s), ledgerView(s)]);
+    const dids = new Set([...members.map((m) => m.did), ...involved(view.items)]);
+    const people: Record<string, string | null> = {};
+    await Promise.all([...dids].map(async (d) => (people[d] = (await auth.handleOf(d)) ?? null)));
+    return c.json({
+      group: info,
+      me: { did: me.did, roles: me.roles, isAdmin: me.roles.includes('admin') },
+      members,
+      people,
+      ...view
+    });
+  });
+
+  app.post('/api/groups/:group/invites', async (c) => {
+    if (!c.get('member').roles.includes('admin')) return c.json({ error: 'Forbidden', message: 'Only admins invite' }, 403);
+    const { handle, message } = await body(c);
+    if (typeof handle !== 'string' || !handle.trim()) return c.json({ error: 'InvalidHandle' }, 400);
+    let invitee: string;
+    try {
+      invitee = await auth.resolveHandle(handle.trim());
+    } catch {
+      return c.json({ error: 'InvalidHandle', message: 'Could not find that account' }, 400);
+    }
+    const out = await storage.invite(c.get('session'), invitee, typeof message === 'string' ? message : undefined);
+    return c.json({ ...out, did: invitee }, 201);
+  });
+
+  const write = async (c: Context<Env>, record: LedgerWrite) => c.json(await storage.writeLedger(c.get('session'), record), 201);
+  const author = async (c: Context<Env>, extra: Iterable<string> = []) => ({
+    createdBy: c.get('user'),
+    createdAt: new Date().toISOString(),
+    members: [...new Set([...(await memberDids(c.get('session'))), ...extra])]
+  });
+
+  app.post('/api/groups/:group/expenses', async (c) => {
+    const draft = expenseDraft(await body(c));
+    if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', message: 'Invalid split' }] }, 400);
+    const built = buildExpense(draft, await author(c));
+    if (!built.ok) return c.json({ errors: built.errors }, 400);
+    return write(c, stripStamp(built.record));
+  });
+
+  app.post('/api/groups/:group/payments', async (c) => {
+    const built = buildPayment(paymentDraft(await body(c)), await author(c));
+    if (!built.ok) return c.json({ errors: built.errors }, 400);
+    return write(c, stripStamp(built.record));
+  });
+
+  async function findItem(c: Context<Env>, uri: unknown) {
+    const { items } = await ledgerView(c.get('session'));
+    return typeof uri === 'string' ? items.find((i) => i.uri === uri) : undefined;
+  }
+
+  // Edit: a revision with the full new content. People already on the item
+  // stay allowed, so an expense of someone who left can still be fixed.
+  app.put('/api/groups/:group/items', async (c) => {
+    const input = await body(c);
+    const item = await findItem(c, input.uri);
+    if (!item) return c.json({ error: 'NotFound' }, 404);
+    if (item.deleted) return c.json({ error: 'Deleted', message: 'Deleted items cannot be edited' }, 409);
+    const already = involved([item]);
+    let content;
+    // An edit keeps the item's payer unless it names another; the editor
+    // is not the payer by default.
+    if (item.kind === 'expense') {
+      const draft = expenseDraft(input);
+      draft.paidBy ||= (item.current as { paidBy: string }).paidBy;
+      if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', message: 'Invalid split' }] }, 400);
+      const built = buildExpense(draft, await author(c, already));
+      if (!built.ok) return c.json({ errors: built.errors }, 400);
+      content = stripStamp(built.record);
+    } else {
+      const draft = paymentDraft(input);
+      draft.from ||= (item.current as { from: string }).from;
+      const built = buildPayment(draft, await author(c, already));
+      if (!built.ok) return c.json({ errors: built.errors }, 400);
+      content = stripStamp(built.record);
+    }
+    return write(c, {
+      $type: 'at.afterm.revision',
+      subject: { uri: item.uri, cid: item.cid } as never,
+      action: 'update',
+      record: content
+    });
+  });
+
+  app.delete('/api/groups/:group/items', async (c) => {
+    const item = await findItem(c, (await body(c)).uri);
+    if (!item) return c.json({ error: 'NotFound' }, 404);
+    if (item.deleted) return c.json({ error: 'Deleted' }, 409);
+    return write(c, { $type: 'at.afterm.revision', subject: { uri: item.uri, cid: item.cid } as never, action: 'delete' });
+  });
+
+  app.get('/api/groups/:group/history', async (c) => {
+    const item = await findItem(c, c.req.query('uri'));
+    if (!item) return c.json({ error: 'NotFound' }, 404);
+    return c.json({ item });
+  });
+
+  app.get('/api/groups/:group/balances', async (c) => {
+    const { balances, transfers } = await ledgerView(c.get('session'));
+    return c.json({ balances, transfers });
+  });
+
+  return app;
+}
+
+export type { Did };

@@ -1,0 +1,134 @@
+import type { LedgerEntry } from '@aftermath/shared';
+import type { AuthService } from '../auth/oauth.ts';
+import { StorageError } from '../storage/errors.ts';
+import type {
+  GroupInfo,
+  GroupSession,
+  GroupStorage,
+  LedgerWrite,
+  Member,
+  PendingInvite,
+  PersonalSession
+} from '../storage/types.ts';
+
+const agent = (did: string) => ({ did, fetchHandler: async () => new Response('{}') });
+
+/** A group host in memory: memberships, invites and each group's ledger. */
+export class MemoryStorage implements GroupStorage {
+  memberships = new Map<string, Map<string, string[]>>();
+  invites = new Map<string, { group: string; message?: string }[]>();
+  ledgers = new Map<string, LedgerEntry[]>();
+  setUp: string[] = [];
+  private n = 0;
+  private now = () => '2026-12-05T10:00:00.000Z';
+
+  addMember(group: string, did: string, roles: string[]) {
+    if (!this.memberships.has(group)) this.memberships.set(group, new Map());
+    this.memberships.get(group)!.set(did, roles);
+  }
+
+  async setupGroup(s: GroupSession) {
+    this.setUp.push(s.group);
+  }
+  async groupInfo(s: GroupSession): Promise<GroupInfo> {
+    return { did: s.group, handle: 'trip.groups.test', displayName: 'Trip' };
+  }
+  async membership(s: GroupSession): Promise<Member | null> {
+    const roles = this.memberships.get(s.group)?.get(s.user);
+    return roles ? { did: s.user, roles } : null;
+  }
+  async members(s: GroupSession): Promise<Member[]> {
+    if (!(await this.membership(s))) throw new StorageError(403, 'NotAuthorized');
+    return [...(this.memberships.get(s.group) ?? new Map()).entries()].map(([did, roles]) => ({ did, roles }));
+  }
+  async invite(s: GroupSession, invitee: string, message?: string) {
+    const roles = (await this.membership(s))?.roles ?? [];
+    if (!roles.includes('admin')) throw new StorageError(403, 'Forbidden', 'Only admins invite');
+    const list = this.invites.get(invitee) ?? [];
+    list.push({ group: s.group, ...(message ? { message } : {}) });
+    this.invites.set(invitee, list);
+    return { uri: `at:space/${invitee}/org.atgrp.inbox/self/${s.group}/org.atgrp.invite/${this.n++}` };
+  }
+  async writeLedger(s: GroupSession, write: LedgerWrite) {
+    if (!(await this.membership(s))) throw new StorageError(403, 'Forbidden');
+    const stamp = { createdBy: s.user, createdAt: this.now() };
+    const record: any = { ...write, ...stamp };
+    if (write.$type === 'at.afterm.revision' && write.record) record.record = { ...write.record, ...stamp };
+    const uri = `at:space/${s.group}/at.afterm.ledger/self/${s.group}/${write.$type}/3k${String(this.n++).padStart(11, '0')}`;
+    const cid = `bafyrei${String(this.n).padStart(52, 'a')}`;
+    const list = this.ledgers.get(s.group) ?? [];
+    list.push({ uri, cid, record });
+    this.ledgers.set(s.group, list);
+    return { uri, cid };
+  }
+  async listLedger(s: GroupSession) {
+    if (!(await this.membership(s))) throw new StorageError(403, 'NotAuthorized');
+    return [...(this.ledgers.get(s.group) ?? [])];
+  }
+  async pendingInvites(p: PersonalSession): Promise<PendingInvite[]> {
+    return (this.invites.get(p.user) ?? []).map((i) => ({
+      group: { did: i.group, handle: 'trip.groups.test' },
+      createdAt: this.now(),
+      ...(i.message ? { message: i.message } : {})
+    }));
+  }
+  async acceptInvite(p: PersonalSession, group: string) {
+    const list = this.invites.get(p.user) ?? [];
+    if (!list.some((i) => i.group === group)) throw new StorageError(400, 'JoinClosed');
+    this.invites.set(p.user, list.filter((i) => i.group !== group));
+    this.addMember(group, p.user, ['member']);
+  }
+  async leaveGroup(p: PersonalSession, group: string) {
+    this.memberships.get(group)?.delete(p.user);
+  }
+}
+
+/** Sessions without OAuth: each user's personal session and group sessions. */
+export class FakeAuth implements AuthService {
+  clientMetadata = { client_id: 'http://localhost' };
+  jwks = { keys: [] };
+  groupSessions = new Map<string, Set<string>>();
+  handles = new Map<string, string>();
+  nextLogin = '';
+  nextGroup = { group: '', created: false };
+
+  connect(user: string, group: string) {
+    if (!this.groupSessions.has(user)) this.groupSessions.set(user, new Set());
+    this.groupSessions.get(user)!.add(group);
+  }
+  async loginUrl(handle: string) {
+    return `https://pds.test/authorize?login_hint=${handle}`;
+  }
+  async createGroupUrl(user: string) {
+    return `https://host.test/authorize?prompt=create&user=${user}`;
+  }
+  async connectGroupUrl(user: string, group: string) {
+    return `https://host.test/authorize?group=${group}&user=${user}`;
+  }
+  async finishLogin() {
+    return this.nextLogin;
+  }
+  async finishGroup(user: string) {
+    this.connect(user, this.nextGroup.group);
+    return this.nextGroup;
+  }
+  async personalAgent(user: string) {
+    return agent(user);
+  }
+  async groupAgent(user: string, group: string) {
+    return this.groupSessions.get(user)?.has(group) ? agent(group) : null;
+  }
+  async groupsOf(user: string) {
+    return [...(this.groupSessions.get(user) ?? [])];
+  }
+  async logout(user: string) {
+    this.groupSessions.delete(user);
+  }
+  async resolveHandle(handle: string) {
+    for (const [did, h] of this.handles) if (h === handle) return did;
+    throw new Error('Unable to resolve handle');
+  }
+  async handleOf(did: string) {
+    return this.handles.get(did);
+  }
+}

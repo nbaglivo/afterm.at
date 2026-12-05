@@ -45,13 +45,24 @@ export class Auth implements AuthService {
   private readonly personal: NodeOAuthClient;
   private readonly groupClients = new Map<string, { client: NodeOAuthClient; approvers: Map<string, string> }>();
 
+  private readonly config: Config;
+  private readonly stores: Stores;
+  private readonly options: Omit<NodeOAuthClientOptions, 'stateStore' | 'sessionStore'>;
+  readonly clientMetadata: object;
+  readonly jwks: object;
+
   private constructor(
-    private readonly config: Config,
-    private readonly stores: Stores,
-    private readonly options: Omit<NodeOAuthClientOptions, 'stateStore' | 'sessionStore'>,
-    readonly clientMetadata: object,
-    readonly jwks: object
+    config: Config,
+    stores: Stores,
+    options: Omit<NodeOAuthClientOptions, 'stateStore' | 'sessionStore'>,
+    clientMetadata: object,
+    jwks: object
   ) {
+    this.config = config;
+    this.stores = stores;
+    this.options = options;
+    this.clientMetadata = clientMetadata;
+    this.jwks = jwks;
     this.names = namesFor(config.groupNamespace);
     this.personal = new NodeOAuthClient({
       ...options,

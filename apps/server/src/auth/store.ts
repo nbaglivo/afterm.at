@@ -27,8 +27,10 @@ export class MemoryStore<T> implements Store<T> {
 
 /** OAuth session state only, kept in one JSON file, written atomically. */
 export class FileStore<T> extends MemoryStore<T> {
-  constructor(private readonly file: string) {
+  private readonly file: string;
+  constructor(file: string) {
     super();
+    this.file = file;
     try {
       this.data = new Map(Object.entries(JSON.parse(readFileSync(file, 'utf8'))));
     } catch {

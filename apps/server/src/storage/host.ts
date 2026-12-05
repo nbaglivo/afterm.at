@@ -43,12 +43,16 @@ const recordParsers: Record<string, (v: unknown) => { success: boolean }> = {
  * the names in `names`. See README.md for what was checked.
  */
 export class HostStorage implements GroupStorage {
-  constructor(
-    private readonly n: Names,
-    /** The group host's service DID, for proxying a person's calls through their PDS. */
-    private readonly hostDid: () => Promise<string>,
-    private readonly now: () => string = () => new Date().toISOString()
-  ) {}
+  private readonly n: Names;
+  /** The group host's service DID, for proxying a person's calls through their PDS. */
+  private readonly hostDid: () => Promise<string>;
+  private readonly now: () => string;
+
+  constructor(n: Names, hostDid: () => Promise<string>, now: () => string = () => new Date().toISOString()) {
+    this.n = n;
+    this.hostDid = hostDid;
+    this.now = now;
+  }
 
   private ledger(group: string) {
     return spaceRef(group, LEDGER_SPACE_TYPE);

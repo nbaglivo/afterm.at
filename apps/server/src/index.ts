@@ -1,1 +1,19 @@
-export {};
+import { join } from 'node:path';
+import { serve } from '@hono/node-server';
+import { Auth } from './auth/oauth.ts';
+import { FileStore } from './auth/store.ts';
+import { loadConfig } from './config.ts';
+import { createApp } from './routes/app.ts';
+import { HostStorage, hostDidFrom } from './storage/host.ts';
+
+const config = loadConfig();
+const auth = await Auth.create(config, {
+  state: new FileStore(join(config.dataDir, 'oauth-state.json')),
+  sessions: new FileStore(join(config.dataDir, 'oauth-sessions.json'))
+});
+const storage = new HostStorage(auth.names, hostDidFrom(config.groupHostUrl));
+const app = createApp({ auth, storage, config });
+
+serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, ({ port }) => {
+  console.log(`Afterm.at backend on http://127.0.0.1:${port} (group host ${config.groupHostUrl})`);
+});
