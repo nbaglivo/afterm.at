@@ -1,0 +1,108 @@
+# storage: what the group host was checked to support
+
+The only module that calls Spaces/Groups. Checked against the reference host,
+`bluesky-social/group-host` at commit `71a4abbfae8de45af217a2c23f1abb6a46a0fbc5`
+(2026-12-05), from its docs (`docs/reference/api.md`, `docs/design/spaces.md`,
+`docs/design/signing-in.md`) and its two TypeScript example apps
+(`examples/join-a-group`, `examples/read-a-group`). The host itself was not
+run here: see "Not yet verified live" below.
+
+## 1. Which names it serves
+
+The host serves the spec's names, `org.atgrp.*` (`org.atgrp.policy`,
+`org.atgrp.confirmation`, `org.atgrp.requestJoin`, `org.atgrp.invite`, ...).
+The `fyi.opensocial.*` names belong to the older hosted deployment at
+opensocial.fyi, which other projects call deprecated. `names.ts` keeps both
+behind one table, defaulting to `org.atgrp`; set `GROUP_NAMESPACE=fyi.opensocial`
+to target the old one.
+
+## 2. The ledger space's policy permissions
+
+A space's `org.atgrp.policy` grant has `read`, `write` and `permissions`: space
+scopes the role holds *acting as the group*, in that space only. They use
+atproto's permission grammar, as the host's own role permissions do
+(`space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create`).
+The ledger grant for `member` and `admin` is:
+
+```
+space:at.afterm.ledger?skey=self&collection=at.afterm.expense&collection=at.afterm.payment&collection=at.afterm.revision&action=create
+```
+
+Create only: records are append-only, so no role may update or delete them as
+the group. `write: true` is also set, as the plan asks; it adds the role's
+members to the writer set for records in their *own* repos, which Afterm.at
+never writes.
+
+The app's own OAuth scope for a group session asks for the same thing
+(`space:at.afterm.ledger?collection=...&action=create` plus `action=read`).
+At approval the host keeps a `space:T?...` scope if some group space of type
+T lets the approving member's roles write what's asked, and checks the roles
+again at every write (`ScopeMissing` / `Forbidden`).
+
+Creating the space needs `manage=create` in the scope and a role holding
+`space.create` (admins hold it). So the creator's group session also asks for
+`space:at.afterm.ledger?manage=create`, which the host keeps only for admins.
+
+## 3. Which alpha atproto packages to pin
+
+All at `0.0.0-spaces-alpha-20261124235736` (npm tag `alpha`, published from
+atproto's `permissioned-data-alpha` branch, commit `1f510f8e`):
+
+- `@atproto/oauth-client-node`: personal and group OAuth sessions.
+- `@atproto/lex`: XRPC client (`Client`) and `lex build` codegen.
+- `@atproto/lex-space`: `SpaceClient`, `SpaceReader`,
+  `delegationTokenProviderFor`, `memberspace.policy`.
+
+## 4. How a member lists and reads ledger records
+
+Two ways, both with the member's group session:
+
+- `org.atgrp.internal.listSpaceRecords` (host-specific, simplest): the host's
+  index of the space, filtered by `collection`, newest first, 50/page (max 100),
+  with a cursor. It checks the policy on every call.
+- Spec route: `com.atproto.space.getDelegationToken` then
+  `authorizeSpaceSync` for a credential, then `com.atproto.space.listRecords`
+  on the group's repo. `SpaceReader.openSpace(...).allRecords()` from
+  `@atproto/lex-space` does all of it.
+
+Afterm.at writes every ledger record in the group's own repo, so the
+spec-only route reads just one repo. The adapter uses `com.atproto.space.listRecords`
+on the group's repo with the group session (the session reads its own repo in
+a space when its scope reads there and its member reads the space).
+
+## Other facts the adapter relies on
+
+- Group creation: OAuth at the host with `prompt=create` is supported
+  (`prompt_values_supported: ["login", "consent", "create"]`). The host decides
+  who may found groups (founders, invite codes).
+- `org.atgrp.config.joinPolicy` lives in the meta space at key `self`.
+- Invites: the group writes `org.atgrp.invite` into the invitee's
+  `org.atgrp.inbox` space (`authority` = invitee DID, skey `self`) with
+  `com.atproto.space.createRecord`. The role needs the `invite` action, which
+  only `admin` holds by default. The host also keeps its own list of waiting
+  invites (`org.atgrp.internal.getActorInvites` for the invitee), so an invite
+  sent before the inbox exists still admits them.
+- Accepting: `org.atgrp.requestJoin { group, invite }` with the person's own
+  service auth, proxied through their PDS (`atproto-proxy: <hostDid>#atgrp`).
+  Then the member writes their `org.atgrp.confirmation` (key `self`) in their
+  own repo in the group's members space.
+- Roster: `org.atgrp.internal.listMembers` returns members and roles. Only a
+  membership grants access; a confirmation only affects the roster.
+- Leaving: `org.atgrp.leaveGroup` with personal service auth.
+- `com.atproto.space.createRecord` takes `validate: false`, since the host
+  doesn't know `at.afterm.*` lexicons.
+
+## Not yet verified live
+
+The host could not be built or run in this environment. Running it needs Rust,
+an alpha atproto dev-env build (`GROUP_HOST_DEV_ENV`), and portless's https
+proxy on port 443 (sudo). Check these against a running host before relying on
+them:
+
+- that `org.atgrp.policy` grant `permissions` accept the ledger scope above
+  as written (`createSpace` rejects "a grant whose permissions include one
+  that's no space permission");
+- that the console's approval page keeps `space:at.afterm.ledger?...` for a
+  plain `member` when the space exists;
+- the exact `com.atproto.space.listRecords` response shape for the group's
+  session.
