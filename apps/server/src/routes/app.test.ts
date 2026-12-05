@@ -97,6 +97,18 @@ describe('groups', () => {
     expect(storage.setUp).toEqual(['did:plc:newgroup00000000000000000']);
   });
 
+  it('re-runs the idempotent setup when an admin connects, so a failed setup can recover', async () => {
+    auth.nextGroup = { group, created: false };
+    const cookie = { cookie: `afterm_session=${signSession(alice, secret)}` };
+    await app.request('/oauth/group-callback?code=x&state=y', { headers: cookie });
+    expect(storage.setUp).toEqual([group]);
+    storage.setUp = [];
+    await app.request('/oauth/group-callback?code=x&state=y', {
+      headers: { cookie: `afterm_session=${signSession(bob, secret)}` }
+    });
+    expect(storage.setUp).toEqual([]);
+  });
+
   it('lists the groups the user is in, marking those with a group session', async () => {
     const body = await (await as(bob).get('/api/groups')).json();
     expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip', connected: true }]);

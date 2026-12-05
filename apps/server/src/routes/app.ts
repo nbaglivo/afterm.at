@@ -111,9 +111,14 @@ export function createApp({ auth, storage, config }: Deps) {
     if (!user) return c.redirect(`${config.webUrl}/?error=login`);
     try {
       const { group, created } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
-      if (created) {
-        const agent = await auth.groupAgent(user, group);
-        if (agent) await storage.setupGroup({ agent, group, user });
+      // Setup is idempotent: run it for a new group, and again whenever an
+      // admin connects, so a group whose first setup failed can recover.
+      const agent = await auth.groupAgent(user, group);
+      if (agent) {
+        const session = { agent, group, user };
+        if (created || (await storage.membership(session))?.roles.includes('admin')) {
+          await storage.setupGroup(session);
+        }
       }
       return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
     } catch (e) {
