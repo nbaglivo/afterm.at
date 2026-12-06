@@ -33,6 +33,11 @@ const view = (isAdmin: boolean) => ({
   transfers: []
 });
 
+const at = (path: string) => {
+  window.history.replaceState(null, '', path);
+  vi.stubGlobal('location', { ...window.location, assign, pathname: path });
+};
+
 describe('login', () => {
   it('asks for a handle and goes to the PDS', async () => {
     const calls = mockApi({
@@ -46,7 +51,21 @@ describe('login', () => {
     expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alice.test' });
   });
 
+  it('links to sign-up, which links back to sign in', async () => {
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    const link = await screen.findByRole('link', { name: /create an account/i });
+    expect(link.getAttribute('href')).toBe('/signup');
+    expect(screen.queryByRole('button', { name: /eurosky/i })).toBeNull();
+    cleanup();
+    at('/signup');
+    render(<App />);
+    expect((await screen.findByRole('link', { name: /sign in/i })).getAttribute('href')).toBe('/');
+    expect(screen.queryByLabelText(/your handle/i)).toBeNull();
+  });
+
   it('creates an account at the chosen provider', async () => {
+    at('/signup');
     const calls = mockApi({
       'GET /api/me': { status: 401, json: { error: 'AuthRequired' } },
       'POST /api/signup': { json: { url: 'https://eurosky.test/authorize' } }
@@ -58,6 +77,7 @@ describe('login', () => {
   });
 
   it('creates an account at a provider typed in, and says when it takes no sign-ups', async () => {
+    at('/signup');
     const calls = mockApi({
       'GET /api/me': { status: 401, json: { error: 'AuthRequired' } },
       'POST /api/signup': {
@@ -85,11 +105,6 @@ describe('login', () => {
     expect(localStorage.getItem('afterm.animations')).toBe('off');
   });
 });
-
-const at = (path: string) => {
-  window.history.replaceState(null, '', path);
-  vi.stubGlobal('location', { ...window.location, assign, pathname: path });
-};
 
 describe('overview', () => {
   it('adds up my balances across groups, shows each group, and accepts an invite', async () => {

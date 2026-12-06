@@ -19,6 +19,7 @@ const g = (group: string) => `/groups/${encodeURIComponent(group)}`;
 
 export const paths = {
   home: '/',
+  signup: '/signup',
   newGroup: '/groups/new',
   addExpense: (group?: string) => (group ? `${g(group)}/expenses/new` : '/expenses/new'),
   group: g,
