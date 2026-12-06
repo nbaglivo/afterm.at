@@ -21,16 +21,34 @@ export function Login() {
 
   return (
     <main className="login">
-      <h1>Afterm.at</h1>
-      <p>Share expenses with your friends. Your group keeps its own private ledger.</p>
-      <form onSubmit={submit}>
-        <label>
-          Your handle
-          <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="alice.bsky.social" required />
+      <span className="brand">
+        Afterm<span>.at</span>
+      </span>
+      <section className="hero">
+        <div className="hero-text">
+          <p className="hero-kicker">Split the bill, keep the friends</p>
+          <h1 className="display xl">Share expenses with your friends</h1>
+          <p className="hero-kicker">Your group keeps its own private ledger.</p>
+        </div>
+      </section>
+      <form onSubmit={submit} className="card panel panel-gap">
+        <label className="field">
+          <span className="field-label">Your handle</span>
+          <input
+            className="input"
+            value={handle}
+            onChange={(e) => setHandle(e.target.value)}
+            placeholder="alice.bsky.social"
+            required
+          />
         </label>
-        <button disabled={busy}>Sign in</button>
+        <div className="actions">
+          <button className="btn btn-dark btn-lg" disabled={busy}>
+            Sign in
+          </button>
+        </div>
+        {(error || failed) && <p className="error">{error ?? 'Signing in did not work. Try again.'}</p>}
       </form>
-      {(error || failed) && <p className="error">{error ?? 'Signing in did not work. Try again.'}</p>}
     </main>
   );
 }

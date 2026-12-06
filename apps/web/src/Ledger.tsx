@@ -1,137 +1,83 @@
-import type { HistoryStep, LedgerItem } from '@aftermath/shared/ledger';
-import { formatAmount } from '@aftermath/shared/money';
-import type { Expense, Payment } from '@aftermath/shared/split';
-import { useState } from 'react';
-import { ExpenseForm } from './ExpenseForm.tsx';
-import { PaymentForm } from './PaymentForm.tsx';
-import { expenseToForm, paymentToForm } from './form.ts';
-import { nameOf } from './names.ts';
+import type { LedgerItem } from '@aftermath/shared/ledger';
+import { type Expense, type Payment, allocate } from '@aftermath/shared/split';
+import { Avatar, Link } from './bits.tsx';
+import { money, shortDate, shortName } from './look.ts';
+import { paths } from './router.ts';
 
 type People = Record<string, string | null>;
 
-function summary(record: Expense | Payment | null, people: People) {
-  if (!record) return '';
-  if (record.$type === 'at.afterm.expense')
-    return `${record.title}: ${formatAmount(record.amount, record.currency)}, paid by ${nameOf(record.paidBy, people)}`;
-  return `${nameOf(record.from, people)} paid ${nameOf(record.to, people)} ${formatAmount(record.amount, record.currency)}`;
+/** What an item means for me: what I lent, owe, paid or got. */
+export function mySide(record: Expense | Payment, me: string): { label: string; amount?: number; tone: '' | 'pos' | 'neg' } {
+  if (record.$type === 'at.afterm.expense') {
+    const share = allocate(record.amount, record.split).find((s) => s.member === me)?.amount ?? 0;
+    if (record.paidBy === me) {
+      const lent = record.amount - share;
+      return lent > 0 ? { label: 'you lent', amount: lent, tone: 'pos' } : { label: 'just you', tone: '' };
+    }
+    return share > 0 ? { label: 'you owe', amount: share, tone: 'neg' } : { label: 'not involved', tone: '' };
+  }
+  if (record.from === me) return { label: 'you paid', amount: record.amount, tone: 'pos' };
+  if (record.to === me) return { label: 'you got', amount: record.amount, tone: 'neg' };
+  return { label: 'not involved', tone: '' };
 }
 
-const verb = { create: 'Created', update: 'Edited', delete: 'Deleted' } as const;
-const when = (iso: string) => new Date(iso).toLocaleString();
+/** The content to show: the current one, or the last before a delete. */
+export const shownRecord = (item: LedgerItem) =>
+  item.current ?? [...item.history].reverse().find((h) => h.record)?.record ?? null;
 
-function History({ steps, people }: { steps: HistoryStep[]; people: People }) {
+type Props = { group: string; items: LedgerItem[]; me: string; members: string[]; people: People };
+
+export function Ledger({ group, items, me, members, people }: Props) {
+  if (items.length === 0) return <p className="muted empty">Nothing here yet. Add the first expense.</p>;
+  const color = (did: string) => members.indexOf(did);
   return (
-    <section aria-label="History">
-      <ol>
-        {steps.map((s) => (
-          <li key={s.uri}>
-            {verb[s.action]} by {nameOf(s.createdBy, people)} <span className="muted">{when(s.createdAt)}</span>
-            {s.record && <div className="muted">{summary(s.record, people)}</div>}
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-type Props = {
-  items: LedgerItem[];
-  me: string;
-  members: string[];
-  people: People;
-  onEdit: (uri: string, draft: object) => Promise<void>;
-  onDelete: (uri: string) => Promise<void>;
-};
-
-export function Ledger({ items, me, members, people, onEdit, onDelete }: Props) {
-  const [open, setOpen] = useState<{ uri: string; mode: 'edit' | 'history' } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const toggle = (uri: string, mode: 'edit' | 'history') =>
-    setOpen((o) => (o?.uri === uri && o.mode === mode ? null : { uri, mode }));
-
-  if (items.length === 0) return <p className="muted">Nothing here yet.</p>;
-  return (
-    <>
-      {error && <p className="error">{error}</p>}
-      <ul className="list">
-        {items.map((item) => {
-          const shown = item.current ?? [...item.history].reverse().find((h) => h.record)?.record ?? null;
-          const isOpen = open?.uri === item.uri;
-          return (
-            <li key={item.uri} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <div className={item.deleted ? 'deleted' : ''}>
-                  {shown?.$type === 'at.afterm.expense' ? (
-                    <>
-                      <strong>{shown.title}</strong>{' '}
-                      <span className="muted">paid by {nameOf(shown.paidBy, people)}</span>
-                    </>
-                  ) : shown ? (
-                    <span>
-                      {nameOf(shown.from, people)} paid {nameOf(shown.to, people)}
-                      {shown.note && <span className="muted"> — {shown.note}</span>}
-                    </span>
-                  ) : null}
-                  {shown && <span className="amount"> {formatAmount(shown.amount, shown.currency)}</span>}
-                  {item.history.length > 1 && <span className="muted"> · edited</span>}
-                </div>
-                <div className="row">
-                  {!item.deleted && (
-                    <>
-                      <button className="link" onClick={() => toggle(item.uri, 'edit')}>
-                        Edit
-                      </button>
-                      <button
-                        className="link"
-                        onClick={() => {
-                          if (!confirm('Delete this? It stays in the history.')) return;
-                          onDelete(item.uri).catch((e) => setError(e.message));
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                  <button className="link" onClick={() => toggle(item.uri, 'history')}>
-                    History
-                  </button>
-                </div>
-              </div>
-              {isOpen && open.mode === 'history' && <History steps={item.history} people={people} />}
-              {isOpen && open.mode === 'edit' && item.current?.$type === 'at.afterm.expense' && (
-                <ExpenseForm
-                  title="Edit expense"
-                  submitLabel="Save"
-                  me={me}
-                  members={members}
-                  people={people}
-                  initial={expenseToForm(item.current, members)}
-                  onSubmit={async (draft) => {
-                    await onEdit(item.uri, draft);
-                    setOpen(null);
-                  }}
-                  onCancel={() => setOpen(null)}
-                />
-              )}
-              {isOpen && open.mode === 'edit' && item.current?.$type === 'at.afterm.payment' && (
-                <PaymentForm
-                  title="Edit payment"
-                  submitLabel="Save"
-                  me={me}
-                  members={members}
-                  people={people}
-                  initial={paymentToForm(item.current)}
-                  onSubmit={async (draft) => {
-                    await onEdit(item.uri, draft);
-                    setOpen(null);
-                  }}
-                  onCancel={() => setOpen(null)}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <div className="table-scroll">
+      <table className="ledger">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>What</th>
+            <th>Paid by</th>
+            <th className="num">Total</th>
+            <th className="num">Your side</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => {
+            const r = shownRecord(item);
+            if (!r) return null;
+            const payer = r.$type === 'at.afterm.expense' ? r.paidBy : r.from;
+            const side = mySide(r, me);
+            const what =
+              r.$type === 'at.afterm.expense'
+                ? r.title
+                : `${shortName(r.from, people, me)} paid ${r.to === me ? 'you' : shortName(r.to, people)}`;
+            return (
+              <tr key={item.uri} className={item.deleted ? 'deleted' : ''}>
+                <td className="mono muted nowrap">{shortDate(item.createdAt)}</td>
+                <td className="what">
+                  <Link to={paths.item(group, item.uri)}>{what}</Link>
+                  {r.$type === 'at.afterm.payment' && r.note && <span className="muted"> — {r.note}</span>}
+                  {item.deleted ? <span className="tag">deleted</span> : item.history.length > 1 && <span className="tag">edited</span>}
+                </td>
+                <td>
+                  <span className="payer">
+                    <Avatar did={payer} people={people} index={color(payer)} size={24} />
+                    {shortName(payer, people, me)}
+                  </span>
+                </td>
+                <td className="num mono">{money(r.amount, r.currency)}</td>
+                <td className="num">
+                  <span className={`chip ${item.deleted ? '' : side.tone}`}>
+                    {side.label}
+                    {side.amount !== undefined && ` ${money(side.amount, r.currency)}`}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

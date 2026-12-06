@@ -40,6 +40,13 @@ export type GroupView = {
   transfers: Transfer[];
 };
 export type Me = { did: string; handle?: string };
+export type GroupSummary = GroupInfo & {
+  members: number;
+  /** My net balance per currency, in minor units: positive is owed to me. */
+  balance: Record<string, number>;
+  /** What expenses added up to since the asked date, per currency. */
+  spent: Record<string, number>;
+};
 
 const g = (group: string) => `/api/groups/${encodeURIComponent(group)}`;
 
@@ -48,6 +55,7 @@ export const api = {
   login: (handle: string) => request<{ url: string }>('POST', '/api/login', { handle }),
   logout: () => request('POST', '/api/logout'),
   groups: () => request<{ groups: GroupInfo[] }>('GET', '/api/groups'),
+  summary: (since: string) => request<{ groups: GroupSummary[] }>('GET', `/api/summary?since=${encodeURIComponent(since)}`),
   host: () => request<{ handleDomain: string }>('GET', '/api/host'),
   createGroup: (name: string, handle: string) =>
     request<{ group: string; url: string }>('POST', '/api/groups', { name, handle }),

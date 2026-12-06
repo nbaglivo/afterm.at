@@ -14,3 +14,34 @@ export function usePath(): string {
   }, []);
   return path;
 }
+
+const g = (group: string) => `/groups/${encodeURIComponent(group)}`;
+
+export const paths = {
+  home: '/',
+  newGroup: '/groups/new',
+  addExpense: (group?: string) => (group ? `${g(group)}/expenses/new` : '/expenses/new'),
+  group: g,
+  settle: (group: string) => `${g(group)}/settle`,
+  item: (group: string, uri: string) => `${g(group)}/items/${encodeURIComponent(uri)}`
+};
+
+export type Route =
+  | { page: 'home' }
+  | { page: 'newGroup' }
+  | { page: 'addExpense'; group?: string }
+  | { page: 'group'; group: string }
+  | { page: 'settle'; group: string }
+  | { page: 'item'; group: string; uri: string };
+
+export function route(path: string): Route {
+  if (path === '/groups/new') return { page: 'newGroup' };
+  if (path === '/expenses/new') return { page: 'addExpense' };
+  const m = /^\/groups\/([^/]+)(?:\/(expenses\/new|settle|items\/([^/]+)))?\/?$/.exec(path);
+  if (!m) return { page: 'home' };
+  const group = decodeURIComponent(m[1]!);
+  if (m[2] === 'expenses/new') return { page: 'addExpense', group };
+  if (m[2] === 'settle') return { page: 'settle', group };
+  if (m[3]) return { page: 'item', group, uri: decodeURIComponent(m[3]) };
+  return { page: 'group', group };
+}

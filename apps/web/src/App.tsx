@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, type Me, api } from './api.ts';
+import { AddExpense, PickGroup } from './AddExpense.tsx';
+import { type Me, api } from './api.ts';
 import { GroupPage } from './GroupPage.tsx';
 import { Home } from './Home.tsx';
+import { ItemPage } from './ItemPage.tsx';
 import { Login } from './Login.tsx';
-import { navigate, usePath } from './router.ts';
+import { NewGroup } from './NewGroup.tsx';
+import { route as routeOf, usePath } from './router.ts';
+import { SettleUp } from './SettleUp.tsx';
+import { Shell } from './Shell.tsx';
 import './styles.css';
 
 export function App() {
@@ -11,32 +16,23 @@ export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
 
   const load = useCallback(() => {
-    api.me().then(setMe, (e) => {
-      if (e instanceof ApiError && e.status === 401) setMe(null);
-      else setMe(null);
-    });
+    api.me().then(setMe, () => setMe(null));
   }, []);
   useEffect(load, [load]);
 
-  if (me === undefined) return <p className="muted">Loading…</p>;
+  if (me === undefined) return <p className="muted boot">Loading…</p>;
   if (me === null) return <Login />;
 
-  const group = /^\/groups\/([^/]+)$/.exec(path)?.[1];
+  const route = routeOf(path);
   return (
-    <div className="app">
-      <header>
-        <a href="/" onClick={(e) => (e.preventDefault(), navigate('/'))} className="brand">
-          Afterm.at
-        </a>
-        <span className="muted">{me.handle ? `@${me.handle}` : me.did}</span>
-        <button
-          className="link"
-          onClick={() => api.logout().finally(() => setMe(null))}
-        >
-          Sign out
-        </button>
-      </header>
-      <main>{group ? <GroupPage group={decodeURIComponent(group)} me={me.did} /> : <Home />}</main>
-    </div>
+    <Shell me={me} route={route} onSignOut={() => api.logout().finally(() => setMe(null))}>
+      {route.page === 'home' && <Home />}
+      {route.page === 'newGroup' && <NewGroup />}
+      {route.page === 'addExpense' &&
+        (route.group ? <AddExpense key={route.group} group={route.group} me={me.did} /> : <PickGroup />)}
+      {route.page === 'group' && <GroupPage key={route.group} group={route.group} me={me.did} />}
+      {route.page === 'settle' && <SettleUp key={route.group} group={route.group} me={me.did} />}
+      {route.page === 'item' && <ItemPage key={route.uri} group={route.group} uri={route.uri} me={me.did} />}
+    </Shell>
   );
 }

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
+import { monthStart } from './look.ts';
 import { mockApi } from './test-util.ts';
 
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -45,23 +46,52 @@ describe('login', () => {
   });
 });
 
-describe('home', () => {
-  it('lists groups and pending invites, and accepts an invite', async () => {
-    const calls = mockApi({
+const at = (path: string) => {
+  window.history.replaceState(null, '', path);
+  vi.stubGlobal('location', { ...window.location, assign, pathname: path });
+};
+
+describe('overview', () => {
+  it('adds up my balances across groups, shows each group, and accepts an invite', async () => {
+    mockApi({
       'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
-      'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }] } },
+      'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }, { did: 'did:plc:flat', displayName: 'Flat' }] } },
+      [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: {
+        json: {
+          groups: [
+            { did: group, displayName: 'Trip', members: 3, balance: { EUR: 9620 }, spent: { EUR: 24210 } },
+            { did: 'did:plc:flat', displayName: 'Flat', members: 2, balance: { EUR: -3800, USD: 500 }, spent: { EUR: 1000 } }
+          ]
+        }
+      },
       'GET /api/invites': {
         json: { invites: [{ group: { did: 'did:plc:other', handle: 'hikers.groups.test' }, message: 'Come!', createdAt: '' }] }
       },
-      'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } },
+      'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } }
+    });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: "You're owed €58.20" })).toBeTruthy();
+    expect(screen.getByText('€96.20')).toBeTruthy();
+    expect(screen.getByText('€38.00')).toBeTruthy();
+    expect(screen.getByText('€252.10')).toBeTruthy();
+    expect(screen.getByText('+ $5.00')).toBeTruthy();
+    expect(screen.getByText("you're owed €96.20")).toBeTruthy();
+    expect(screen.getByText('you owe €38.00')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /settle up/i }).getAttribute('href')).toBe(`/groups/${encodeURIComponent(group)}/settle`);
+    expect(await screen.findByText(/Come!/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /accept/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
+  });
+
+  it('creates a group from its own page, the handle following the name', async () => {
+    at('/groups/new');
+    const calls = mockApi({
+      'GET /api/me': { json: { did: alice } },
+      'GET /api/groups': { json: { groups: [] } },
       'GET /api/host': { json: { handleDomain: '.groups.test' } },
       'POST /api/groups': { json: { group: 'did:plc:new', url: 'https://host.test/create' } }
     });
     render(<App />);
-    expect(await screen.findByText('Trip')).toBeTruthy();
-    expect(await screen.findByText(/Come!/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /accept/i }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
     expect(await screen.findByText('.groups.test')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/group name/i), { target: { value: 'Ski trip 2027!' } });
     expect((screen.getByLabelText(/^handle/i) as HTMLInputElement).value).toBe('ski-trip-2027');
@@ -72,45 +102,41 @@ describe('home', () => {
 });
 
 describe('group page', () => {
-  const at = () => {
-    window.history.replaceState(null, '', `/groups/${encodeURIComponent(group)}`);
-    vi.stubGlobal('location', { ...window.location, assign, pathname: `/groups/${encodeURIComponent(group)}` });
-  };
+  const here = () => at(`/groups/${encodeURIComponent(group)}`);
+  const base = { 'GET /api/me': { json: { did: alice } }, 'GET /api/groups': { json: { groups: [] } } };
 
   it('shows the invite form to admins only', async () => {
-    at();
-    mockApi({
-      'GET /api/me': { json: { did: alice } },
-      [`GET /api/groups/${encodeURIComponent(group)}`]: { json: view(false) }
-    });
+    here();
+    mockApi({ ...base, [`GET /api/groups/${encodeURIComponent(group)}`]: { json: view(false) } });
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Trip' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^invite$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /invite/i })).toBeNull();
   });
 
   it('lets an admin invite by handle', async () => {
-    at();
+    here();
     const calls = mockApi({
-      'GET /api/me': { json: { did: alice } },
+      ...base,
       [`GET /api/groups/${encodeURIComponent(group)}`]: { json: view(true) },
       [`POST /api/groups/${encodeURIComponent(group)}/invites`]: { json: { uri: 'x' } }
     });
     render(<App />);
-    fireEvent.change(await screen.findByLabelText(/invite by handle/i), { target: { value: 'carol.test' } });
+    fireEvent.click(await screen.findByRole('button', { name: /invite people/i }));
+    fireEvent.change(screen.getByLabelText(/invite by handle/i), { target: { value: 'carol.test' } });
     fireEvent.click(screen.getByRole('button', { name: /^invite$/i }));
     expect(await screen.findByText(/invited @carol.test/i)).toBeTruthy();
     expect(calls.at(-1)!.body).toEqual({ handle: 'carol.test' });
   });
 
   it('offers to connect when the user has no group session yet', async () => {
-    at();
+    here();
     mockApi({
-      'GET /api/me': { json: { did: alice } },
+      ...base,
       [`GET /api/groups/${encodeURIComponent(group)}`]: { status: 403, json: { error: 'NotConnected' } },
       [`POST /api/groups/${encodeURIComponent(group)}/connect`]: { json: { url: 'https://host.test/c' } }
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: /connect/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^connect$/i }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/c'));
   });
 });

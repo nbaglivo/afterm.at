@@ -1,6 +1,7 @@
 import { CURRENCIES } from '@aftermath/shared/money';
 import { type FormEvent, useState } from 'react';
 import { type PaymentForm as Form, paymentFromForm } from './form.ts';
+import { shortName } from './look.ts';
 import { nameOf } from './names.ts';
 
 type Props = {
@@ -51,13 +52,13 @@ export function PaymentForm({ title, submitLabel, me, members, people, initial, 
   }
 
   const who = (value: string, onChange: (v: string) => void, label: string) => (
-    <label>
-      {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
         {choices.map((d) => (
           <option key={d} value={d}>
-            {nameOf(d, people)}
-            {d === me ? ' (you)' : ''}
+            {shortName(d, people, me)}
+            {d === me ? '' : ` (${nameOf(d, people)})`}
           </option>
         ))}
       </select>
@@ -65,45 +66,47 @@ export function PaymentForm({ title, submitLabel, me, members, people, initial, 
   );
 
   return (
-    <form aria-label={title} onSubmit={submit}>
-      <h3>{title}</h3>
-      <div className="row">
+    <form aria-label={title} onSubmit={submit} className="card panel panel-gap">
+      <h2 className="display sm">{title}</h2>
+      <div className="field-row">
         {who(form.from, (from) => set({ from }), 'From')}
         {who(form.to, (to) => set({ to }), 'To')}
       </div>
-      <div className="row">
-        <label>
-          Amount
-          <input inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
+      <div className="field-row">
+        <label className="field">
+          <span className="field-label">Amount</span>
+          <input className="input" inputMode="decimal" placeholder="0.00" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
         </label>
-        <label>
-          Currency
-          <select value={form.currency} onChange={(e) => set({ currency: e.target.value })}>
+        <label className="field">
+          <span className="field-label">Currency</span>
+          <select className="input" value={form.currency} onChange={(e) => set({ currency: e.target.value })}>
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         </label>
       </div>
-      <label>
-        Note (optional)
-        <input value={form.note} onChange={(e) => set({ note: e.target.value })} />
+      <label className="field">
+        <span className="field-label">Note (optional)</span>
+        <input className="input" value={form.note} onChange={(e) => set({ note: e.target.value })} />
       </label>
       {touched && result.errors.length > 0 && (
-        <ul className="error">
+        <ul className="error errors">
           {result.errors.map((e) => (
             <li key={e.field + e.message}>{e.message}</li>
           ))}
         </ul>
       )}
       {serverError && <p className="error">{serverError}</p>}
-      <div className="row">
-        <button disabled={!result.draft || busy}>{submitLabel}</button>
+      <div className="actions">
         {onCancel && (
-          <button type="button" className="secondary" onClick={onCancel}>
+          <button type="button" className="btn btn-soft btn-lg" onClick={onCancel}>
             Cancel
           </button>
         )}
+        <button className="btn btn-dark btn-lg" disabled={!result.draft || busy}>
+          {submitLabel}
+        </button>
       </div>
     </form>
   );

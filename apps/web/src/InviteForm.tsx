@@ -18,13 +18,13 @@ export function InviteForm({ group }: { group: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="inline">
-      <label>
-        Invite by handle
-        <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="bob.bsky.social" required />
+    <form onSubmit={submit} className="card invite-form" aria-label="Invite">
+      <label className="field grow">
+        <span className="field-label">Invite by handle</span>
+        <input className="input" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="bob.bsky.social" required />
       </label>
-      <button>Invite</button>
-      {status && <p className={status.ok ? 'ok' : 'error'}>{status.text}</p>}
+      <button className="btn btn-dark btn-lg">Invite</button>
+      {status && <p className={`full ${status.ok ? 'ok' : 'error'}`}>{status.text}</p>}
     </form>
   );
 }

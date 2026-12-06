@@ -37,10 +37,11 @@ export function CreateGroupForm() {
   }
 
   return (
-    <form onSubmit={submit}>
-      <label>
-        Group name
+    <form onSubmit={submit} className="card card-pink form-card" aria-label="New group">
+      <label className="field">
+        <span className="field-label">Group name</span>
         <input
+          className="input"
           value={name}
           onChange={(e) => {
             setName(e.target.value);
@@ -51,22 +52,29 @@ export function CreateGroupForm() {
           required
         />
       </label>
-      <label>
-        Handle
-        <input
-          value={handle}
-          onChange={(e) => {
-            setEdited(true);
-            setHandle(e.target.value.toLowerCase());
-          }}
-          placeholder="ski-trip"
-          pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
-          title="Lowercase letters, digits and hyphens"
-          required
-        />
-        {domain && <span className="muted">{domain}</span>}
+      <label className="field">
+        <span className="field-label">Handle</span>
+        <span className="input-with-suffix">
+          <input
+            className="input"
+            value={handle}
+            onChange={(e) => {
+              setEdited(true);
+              setHandle(e.target.value.toLowerCase());
+            }}
+            placeholder="ski-trip"
+            pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+            title="Lowercase letters, digits and hyphens"
+            required
+          />
+          {domain && <span className="suffix">{domain}</span>}
+        </span>
       </label>
-      <button disabled={busy}>Create a group</button>
+      <div className="actions">
+        <button className="btn btn-dark btn-lg" disabled={busy}>
+          Create a group
+        </button>
+      </div>
       {error && <p className="error">{error}</p>}
     </form>
   );

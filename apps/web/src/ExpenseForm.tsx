@@ -1,6 +1,8 @@
-import { CURRENCIES, formatAmount } from '@aftermath/shared/money';
+import { CURRENCIES } from '@aftermath/shared/money';
 import { type FormEvent, useMemo, useState } from 'react';
+import { Arrow, Avatar } from './bits.tsx';
 import { type ExpenseForm as Form, type SplitType, emptyExpenseForm, expenseFromForm } from './form.ts';
+import { currencySymbol, money, shortName } from './look.ts';
 import { nameOf } from './names.ts';
 
 type Props = {
@@ -14,6 +16,12 @@ type Props = {
   onSubmit: (draft: object) => Promise<void>;
   onCancel?: () => void;
 };
+
+const MODES: { type: SplitType; label: string; heading: string }[] = [
+  { type: 'equal', label: 'Equally', heading: 'Split equally between' },
+  { type: 'percent', label: 'By %', heading: 'Split by percentage' },
+  { type: 'absolute', label: 'By amount', heading: 'Split by amount' }
+];
 
 export function ExpenseForm({ title, submitLabel, me, members, people, initial, defaultCurrency, onSubmit, onCancel }: Props) {
   const [form, setForm] = useState<Form>(initial ?? emptyExpenseForm(me, members, defaultCurrency));
@@ -33,7 +41,9 @@ export function ExpenseForm({ title, submitLabel, me, members, people, initial, 
     setForm((f) => ({ ...f, ...patch }));
   };
   const toggle = (did: string, on: boolean) =>
-    set({ participants: on ? [...form.participants, did] : form.participants.filter((p) => p !== did) });
+    set({ participants: on ? choices.filter((d) => d === did || form.participants.includes(d)) : form.participants.filter((p) => p !== did) });
+  const mode = MODES.find((m) => m.type === form.splitType)!;
+  const errors = [...new Set(result.errors.map((e) => e.message))];
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -52,100 +62,158 @@ export function ExpenseForm({ title, submitLabel, me, members, people, initial, 
   }
 
   return (
-    <form aria-label={title} onSubmit={submit}>
-      <h3>{title}</h3>
-      <div className="row">
-        <label>
-          Title
-          <input value={form.title} maxLength={300} onChange={(e) => set({ title: e.target.value })} />
-        </label>
-        <label>
+    <form aria-label={title} onSubmit={submit} className="split-panels">
+      <section className="card card-pink panel">
+        <label htmlFor="amount" className="field-label">
           Amount
-          <input inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
         </label>
-        <label>
-          Currency
-          <select value={form.currency} onChange={(e) => set({ currency: e.target.value })}>
+        <div className="amount-box">
+          <span className="amount-symbol" aria-hidden="true">
+            {currencySymbol(form.currency)}
+          </span>
+          <input
+            id="amount"
+            className="amount-input"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={form.amount}
+            onChange={(e) => set({ amount: e.target.value })}
+          />
+          <select
+            aria-label="Currency"
+            className="currency"
+            value={form.currency}
+            onChange={(e) => set({ currency: e.target.value })}
+          >
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
+        </div>
+        <label htmlFor="title" className="field-label spaced">
+          Description
         </label>
-      </div>
-      <label>
-        Description (optional)
-        <textarea rows={2} value={form.description} onChange={(e) => set({ description: e.target.value })} />
-      </label>
-      <div className="row">
-        <label>
-          Paid by
-          <select value={form.paidBy} onChange={(e) => set({ paidBy: e.target.value })}>
+        <input
+          id="title"
+          className="input"
+          value={form.title}
+          maxLength={300}
+          placeholder="Dinner, rent, tickets…"
+          onChange={(e) => set({ title: e.target.value })}
+        />
+        <label htmlFor="notes" className="field-label spaced">
+          Notes (optional)
+        </label>
+        <textarea
+          id="notes"
+          className="input textarea"
+          rows={3}
+          value={form.description}
+          onChange={(e) => set({ description: e.target.value })}
+        />
+      </section>
+
+      <section className="card panel panel-gap">
+        <div role="group" aria-labelledby="paid-by" className="stack-xs">
+          <h2 id="paid-by" className="field-label">
+            Paid by
+          </h2>
+          <div className="pill-grid">
             {choices.map((d) => (
-              <option key={d} value={d}>
-                {nameOf(d, people)}
-                {d === me ? ' (you)' : ''}
-              </option>
+              <button
+                key={d}
+                type="button"
+                className="pill"
+                aria-pressed={form.paidBy === d}
+                title={nameOf(d, people)}
+                onClick={() => set({ paidBy: d })}
+              >
+                {shortName(d, people, me)}
+              </button>
             ))}
-          </select>
-        </label>
-        <label>
-          Split
-          <select value={form.splitType} onChange={(e) => set({ splitType: e.target.value as SplitType })}>
-            <option value="equal">Equally</option>
-            <option value="percent">By percentage</option>
-            <option value="absolute">By amount</option>
-          </select>
-        </label>
-      </div>
-      <fieldset>
-        <legend>Shared by</legend>
-        {choices.map((d) => {
-          const on = form.participants.includes(d);
-          const share = result.preview.find((p) => p.member === d);
-          return (
-            <div className="row" key={d}>
-              <label style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <input type="checkbox" checked={on} onChange={(e) => toggle(d, e.target.checked)} />
-                {nameOf(d, people)}
-              </label>
-              {on && form.splitType === 'percent' && (
-                <input
-                  aria-label={`% ${nameOf(d, people)}`}
-                  inputMode="decimal"
-                  placeholder="%"
-                  value={form.percents[d] ?? ''}
-                  onChange={(e) => set({ percents: { ...form.percents, [d]: e.target.value } })}
-                />
-              )}
-              {on && form.splitType === 'absolute' && (
-                <input
-                  aria-label={`Share ${nameOf(d, people)}`}
-                  inputMode="decimal"
-                  value={form.absolutes[d] ?? ''}
-                  onChange={(e) => set({ absolutes: { ...form.absolutes, [d]: e.target.value } })}
-                />
-              )}
-              {share && <span className="amount">{formatAmount(share.amount, form.currency)}</span>}
-            </div>
-          );
-        })}
-      </fieldset>
-      {touched && result.errors.length > 0 && (
-        <ul className="error">
-          {[...new Set(result.errors.map((e) => e.message))].map((m) => (
-            <li key={m}>{m}</li>
-          ))}
-        </ul>
-      )}
-      {serverError && <p className="error">{serverError}</p>}
-      <div className="row">
-        <button disabled={!result.draft || busy}>{submitLabel}</button>
-        {onCancel && (
-          <button type="button" className="secondary" onClick={onCancel}>
-            Cancel
-          </button>
+          </div>
+        </div>
+
+        <div className="stack-xs">
+          <div className="split-head">
+            <h2 className="field-label">{mode.heading}</h2>
+            <span className="mono small-note">
+              {form.participants.length} of {choices.length}
+            </span>
+          </div>
+          <div role="group" aria-label="Split" className="segmented">
+            {MODES.map((m) => (
+              <button
+                key={m.type}
+                type="button"
+                aria-pressed={form.splitType === m.type}
+                onClick={() => set({ splitType: m.type })}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <div>
+            {choices.map((d, i) => {
+              const on = form.participants.includes(d);
+              const share = result.preview.find((p) => p.member === d);
+              const name = shortName(d, people, me);
+              return (
+                <div className="person-row" key={d}>
+                  <label className="person-check">
+                    <input type="checkbox" checked={on} onChange={(e) => toggle(d, e.target.checked)} />
+                    <Avatar did={d} people={people} index={i} />
+                    <span className="person-name" title={nameOf(d, people)}>
+                      {name}
+                    </span>
+                  </label>
+                  {on && form.splitType === 'percent' && (
+                    <input
+                      aria-label={`% ${nameOf(d, people)}`}
+                      className="input share-input"
+                      inputMode="decimal"
+                      placeholder="%"
+                      value={form.percents[d] ?? ''}
+                      onChange={(e) => set({ percents: { ...form.percents, [d]: e.target.value } })}
+                    />
+                  )}
+                  {on && form.splitType === 'absolute' && (
+                    <input
+                      aria-label={`Share ${nameOf(d, people)}`}
+                      className="input share-input"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={form.absolutes[d] ?? ''}
+                      onChange={(e) => set({ absolutes: { ...form.absolutes, [d]: e.target.value } })}
+                    />
+                  )}
+                  <span className={`mono share ${share ? '' : 'faint'}`}>{share ? money(share.amount, form.currency) : '—'}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {touched && errors.length > 0 && (
+          <ul className="error errors">
+            {errors.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
         )}
-      </div>
+        {serverError && <p className="error">{serverError}</p>}
+        <div className="actions">
+          {onCancel && (
+            <button type="button" className="btn btn-soft btn-lg" onClick={onCancel}>
+              Cancel
+            </button>
+          )}
+          <button className="btn btn-dark btn-lg" disabled={!result.draft || busy}>
+            {submitLabel}
+            <Arrow />
+          </button>
+        </div>
+      </section>
     </form>
   );
 }

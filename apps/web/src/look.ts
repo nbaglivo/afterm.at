@@ -1,0 +1,57 @@
+import { currencyDecimals } from '@aftermath/shared/money';
+
+/** Minor units as the design shows money: "€54.30", "$3.00", "¥500". */
+export function money(minor: number, currency: string): string {
+  const decimals = currencyDecimals(currency);
+  return new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  }).format(minor / 10 ** decimals);
+}
+
+/** The currency's symbol on its own, for the big amount field. */
+export function currencySymbol(currency: string): string {
+  return (
+    new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0)
+      .find((p) => p.type === 'currency')?.value ?? currency
+  );
+}
+
+/** Card and dot colours, picked by position so neighbours differ. */
+export const CARD = ['#FFE4EE', '#DDF4EB', '#ECE6FF', '#FFE8D9'] as const;
+export const DOT = ['#FFC7DA', '#BDE9D9', '#D7CCFF', '#FFD6BC'] as const;
+export const pick = <T>(palette: readonly T[], index: number): T => palette[(index < 0 ? 0 : index) % palette.length]!;
+
+type People = Record<string, string | null | undefined>;
+
+/** A short name: "You", the handle's first label ("alice" for alice.bsky.social), else a short DID. */
+export function shortName(did: string, people: People, me?: string): string {
+  if (did === me) return 'You';
+  const handle = people[did];
+  return handle ? handle.split('.')[0]! : `${did.slice(8, 14)}…`;
+}
+
+export function initials(did: string, people: People): string {
+  const handle = people[did];
+  const base = handle ? handle.replace(/[^a-z0-9]/gi, '') : did.slice(8);
+  return base.slice(0, 2).toUpperCase();
+}
+
+/** "You, alice and bob": me first, then the others in order. */
+export function namesList(dids: string[], people: People, me: string): string {
+  const names = [...dids.filter((d) => d === me), ...dids.filter((d) => d !== me)].map((d) => shortName(d, people, me));
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+export const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en', { month: 'short', day: '2-digit' });
+export const monthName = (d = new Date()) => d.toLocaleDateString('en', { month: 'long' });
+export const monthStart = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
+
+/** Per-currency amounts, largest first. */
+export const byMagnitude = (amounts: Record<string, number>) =>
+  Object.entries(amounts)
+    .filter(([, v]) => v !== 0)
+    .sort(([, x], [, y]) => Math.abs(y) - Math.abs(x));
