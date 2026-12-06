@@ -46,6 +46,17 @@ export type GroupSummary = GroupInfo & {
   balance: Record<string, number>;
   /** What expenses added up to since the asked date, per currency. */
   spent: Record<string, number>;
+  /** The latest expenses, newest first. */
+  recent: RecentExpense[];
+};
+export type RecentExpense = {
+  uri: string;
+  title: string;
+  amount: number;
+  currency: string;
+  paidBy: string;
+  paidByHandle: string | null;
+  createdAt: string;
 };
 
 const g = (group: string) => `/api/groups/${encodeURIComponent(group)}`;

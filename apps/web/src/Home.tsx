@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
 import { Arrow, Link } from './bits.tsx';
-import { CARD, byMagnitude, money, monthName, monthStart, pick } from './look.ts';
+import { type Bubble, HeroBubbles } from './Flourish.tsx';
+import { emojiFor } from './motion.ts';
+import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 
@@ -61,7 +63,20 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
   );
 }
 
-export function Home() {
+/** The latest expenses across groups, newest first, as hero bubbles. */
+function bubblesOf(groups: GroupSummary[], me: string): Bubble[] {
+  return groups
+    .flatMap((g) => g.recent ?? [])
+    .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+    .slice(0, 12)
+    .map((e) => ({
+      emoji: emojiFor(e.title),
+      who: shortName(e.paidBy, { [e.paidBy]: e.paidByHandle }, me),
+      what: `${e.title} · ${money(e.amount, e.currency)}`
+    }));
+}
+
+export function Home({ me }: { me: string }) {
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [summary, setSummary] = useState<GroupSummary[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -80,10 +95,12 @@ export function Home() {
   // Settle up where my balance in the main currency weighs most.
   const settleIn = [...summary].sort((x, y) => Math.abs(y.balance[main] ?? 0) - Math.abs(x.balance[main] ?? 0))[0];
   const settleable = settleIn && (settleIn.balance[main] ?? 0) !== 0;
+  const bubbles = useMemo(() => bubblesOf(summary, me), [summary, me]);
 
   return (
     <div className="stack">
       <section className="hero">
+        <HeroBubbles bubbles={bubbles} />
         <div className="hero-text">
           <p className="hero-kicker">
             {summary.length ? `Across your ${summary.length === 1 ? 'group' : `${summary.length} groups`}` : 'Split the bill, keep the friends'}

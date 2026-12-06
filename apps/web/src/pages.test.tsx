@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
-import { mockApi } from './test-util.ts';
+import { memoryStorage, mockApi } from './test-util.ts';
 
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -10,6 +10,7 @@ const group = 'did:plc:group0000000000000000000';
 const assign = vi.fn();
 
 beforeEach(() => {
+  memoryStorage();
   vi.stubGlobal('location', { ...window.location, assign, pathname: '/' });
   window.history.replaceState(null, '', '/');
 });
@@ -43,6 +44,18 @@ describe('login', () => {
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
     expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alice.test' });
+  });
+
+  it('drifts emoji until the footer switch turns them off', async () => {
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    const { container } = render(<App />);
+    const toggle = await screen.findByRole('switch', { name: /animations/i });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(container.querySelector('.drift')).toBeTruthy());
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(container.querySelector('.drift')).toBeNull();
+    expect(localStorage.getItem('afterm.animations')).toBe('off');
   });
 });
 
@@ -81,6 +94,31 @@ describe('overview', () => {
     expect(await screen.findByText(/Come!/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /accept/i }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
+  });
+
+  it('floats the latest expenses through the hero, unless animations are off', async () => {
+    const summary = {
+      groups: [
+        {
+          did: group, displayName: 'Trip', members: 2, balance: {}, spent: {},
+          recent: [
+            { uri: 'at://x/1', title: 'Taxi', amount: 900, currency: 'EUR', paidBy: bob, paidByHandle: 'bob.test', createdAt: '2026-12-02T10:00:00Z' },
+            { uri: 'at://x/2', title: 'Pizza <b>', amount: 1850, currency: 'EUR', paidBy: alice, paidByHandle: 'alice.test', createdAt: '2026-12-03T10:00:00Z' }
+          ]
+        }
+      ]
+    };
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }] } },
+      [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: { json: summary },
+      'GET /api/invites': { json: { invites: [] } }
+    });
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector('.hero .bubble')).toBeTruthy());
+    expect(container.querySelector('.hero .bubble')!.textContent).toBe('🍕You Pizza <b> · €18.50');
+    fireEvent.click(screen.getByRole('switch', { name: /animations/i }));
+    expect(container.querySelector('.hero .bubble')).toBeNull();
   });
 
   it('creates a group from its own page, the handle following the name', async () => {

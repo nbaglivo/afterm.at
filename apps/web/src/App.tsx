@@ -26,7 +26,7 @@ export function App() {
   const route = routeOf(path);
   return (
     <Shell me={me} route={route} onSignOut={() => api.logout().finally(() => setMe(null))}>
-      {route.page === 'home' && <Home />}
+      {route.page === 'home' && <Home me={me.did} />}
       {route.page === 'newGroup' && <NewGroup />}
       {route.page === 'addExpense' &&
         (route.group ? <AddExpense key={route.group} group={route.group} me={me.did} /> : <PickGroup />)}

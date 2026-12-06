@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
 import { HomeIcon, Link, Plus } from './bits.tsx';
+import { Footer } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { type Route, paths } from './router.ts';
@@ -64,7 +65,10 @@ export function Shell({ me, route, onSignOut, children }: Props) {
           </span>
         </div>
       </aside>
-      <main className="content">{children}</main>
+      <div className="content">
+        <main>{children}</main>
+        <Footer />
+      </div>
     </div>
   );
 }
