@@ -11,7 +11,8 @@ const config: Config = {
   cookieSecret: 'x'.repeat(32),
   dataDir: '.data',
   groupNamespace: 'org.atgrp',
-  port: 3000
+  port: 3000,
+  host: '127.0.0.1'
 };
 
 describe('Auth', () => {

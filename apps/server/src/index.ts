@@ -14,6 +14,6 @@ const auth = await Auth.create(config, {
 const storage = new HostStorage(auth.names, hostDidFrom(config.groupHostUrl));
 const app = createApp({ auth, storage, config });
 
-serve({ fetch: app.fetch, port: config.port, hostname: '127.0.0.1' }, ({ port }) => {
-  console.log(`Afterm.at backend on http://127.0.0.1:${port} (group host ${config.groupHostUrl})`);
+serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port }) => {
+  console.log(`Afterm.at backend on http://${config.host}:${port} (group host ${config.groupHostUrl})`);
 });

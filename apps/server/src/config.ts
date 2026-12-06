@@ -13,6 +13,8 @@ export type Config = {
   dataDir: string;
   groupNamespace: 'org.atgrp' | 'fyi.opensocial';
   port: number;
+  /** The address the backend listens on; 0.0.0.0 in a container. */
+  host: string;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -30,7 +32,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSecret,
     dataDir: env.DATA_DIR ?? '.data',
     groupNamespace: env.GROUP_NAMESPACE === 'fyi.opensocial' ? 'fyi.opensocial' : 'org.atgrp',
-    port
+    port,
+    host: env.HOST ?? '127.0.0.1'
   };
   if (env.HANDLE_RESOLVER) config.handleResolver = env.HANDLE_RESOLVER;
   if (env.PRIVATE_KEY_JWK) config.privateKeyJwk = env.PRIVATE_KEY_JWK;

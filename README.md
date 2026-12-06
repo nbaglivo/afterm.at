@@ -44,6 +44,7 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 | Variable | Default |
 | --- | --- |
 | `PORT` | `3000` |
+| `HOST` | `127.0.0.1` (`0.0.0.0` in a container) |
 | `PUBLIC_URL` | `http://127.0.0.1:$PORT` |
 | `WEB_URL` | `http://127.0.0.1:5173` |
 | `GROUP_HOST_URL` | `http://localhost:2600` |
