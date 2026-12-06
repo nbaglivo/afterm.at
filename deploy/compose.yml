@@ -1,0 +1,63 @@
+name: afterm
+
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: server
+    image: afterm-server:current
+    restart: always
+    env_file: .env
+    environment:
+      PUBLIC_URL: https://${APP_DOMAIN:?set APP_DOMAIN in .env}
+      WEB_URL: https://${APP_DOMAIN}
+      GROUP_HOST_URL: https://${GROUP_HOST_DOMAIN:?set GROUP_HOST_DOMAIN in .env}
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATA_DIR: /data
+    volumes:
+      - ${AFTERM_DATA:-/var/lib/afterm}:/data
+    networks:
+      default:
+        aliases: [afterm-server]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/oauth-client-metadata.json').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 15s
+
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+    image: afterm-web:current
+    restart: always
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      GROUP_HOST_DOMAIN: ${GROUP_HOST_DOMAIN}
+      GROUP_HOST_HANDLE_DOMAIN: ${GROUP_HOST_HANDLE_DOMAIN:?set GROUP_HOST_HANDLE_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default: {}
+      group-host: {}
+    depends_on:
+      - server
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  group-host:
+    name: ${GROUP_HOST_PROXY_NETWORK:-group-host}
+    external: true

@@ -55,6 +55,11 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 | `DATA_DIR` | `.data` (OAuth session state only) |
 | `GROUP_NAMESPACE` | `org.atgrp` (or `fyi.opensocial`) |
 
+## Deploy
+
+`deploy/README.md`: Docker images, a Caddy in front, and the reference group
+host on the same machine.
+
 ## Test
 
 ```sh
