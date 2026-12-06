@@ -103,19 +103,33 @@ rotation keys for every group's `did:plc`, which can't be replaced if lost.
 
 ## 3. Afterm.at
 
-Clone this repository on the machine (compose builds the images from it), then
-from `deploy/`:
+**Images.** `.github/workflows/images.yml` tests every push to `main`, then
+builds `ghcr.io/nbaglivo/aftermath-server` and `ghcr.io/nbaglivo/aftermath-web`
+for linux/amd64, tagged with the commit sha and `latest`. The repository is
+private, so are the images: log the server in once with a classic token that
+has only `read:packages`:
+
+```sh
+echo <token> | docker login ghcr.io -u nbaglivo --password-stdin
+```
+
+To build them yourself instead: `docker buildx build -f deploy/Dockerfile
+--target server --platform linux/amd64 -t ghcr.io/nbaglivo/aftermath-server .`
+(and `--target web`) from the repository root.
+
+**The server needs no checkout**, only `compose.yml` and a `.env` in a folder
+such as `/opt/afterm`. Make the secrets on your own machine and paste them in:
 
 ```sh
 cp .env.example .env
 node gen-key.ts >> .env      # appends COOKIE_SECRET and PRIVATE_KEY_JWK
 ```
 
-Set the two domains in `.env`, then:
+Set the two domains in `.env`, then on the server:
 
 ```sh
 sudo install -d -o 1000 -g 1000 /var/lib/afterm
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 | Variable | What it is |
@@ -128,6 +142,7 @@ docker compose up -d --build
 | `COOKIE_SECRET` | 32+ random characters, from `gen-key.ts` |
 | `PRIVATE_KEY_JWK` | the OAuth client's ES256 key, from `gen-key.ts` |
 | `PROXY_NETWORK` | the proxy's docker network, default `edge` |
+| `AFTERM_TAG` | the image tag to run, default `latest`; a commit sha pins one |
 
 ## 4. Add the sites to the proxy
 
@@ -163,7 +178,8 @@ the host.
   in the groups' repos, not here.
 - **Keep `PRIVATE_KEY_JWK` stable.** Sessions are bound to the client that
   made them; after changing the key, expect people to have to sign in again.
-- **Upgrade:** `git pull && docker compose up -d --build`. The proxy isn't touched.
+- **Upgrade:** `docker compose pull && docker compose up -d`. The proxy isn't touched.
+- **Roll back:** set `AFTERM_TAG` to an earlier commit's sha, then `docker compose up -d`.
 - **Logs:** `docker compose logs -f server`.
 - **The atproto packages are alpha builds** (Spaces beta). Run `docs/e2e.md`
   against this deployment before inviting people, and again after moving

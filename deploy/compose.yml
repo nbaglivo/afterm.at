@@ -2,11 +2,7 @@ name: afterm
 
 services:
   server:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-      target: server
-    image: afterm-server:current
+    image: ghcr.io/nbaglivo/aftermath-server:${AFTERM_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -30,11 +26,7 @@ services:
     stop_grace_period: 15s
 
   web:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-      target: web
-    image: afterm-web:current
+    image: ghcr.io/nbaglivo/aftermath-web:${AFTERM_TAG:-latest}
     restart: unless-stopped
     networks:
       default: {}
