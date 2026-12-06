@@ -53,8 +53,72 @@ export function Login() {
           </div>
           {(error || failed) && <p className="error">{error ?? 'Signing in did not work. Try again.'}</p>}
         </form>
+        <Signup />
         <Footer />
       </main>
     </>
+  );
+}
+
+/** Providers that open account creation for apps (`prompt=create`). */
+const PROVIDERS = [
+  { name: 'Bluesky', url: 'https://bsky.social', where: 'bsky.social' },
+  { name: 'Eurosky', url: 'https://eurosky.social', where: 'eurosky.social, based in the EU' }
+];
+
+function Signup() {
+  const [other, setOther] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function start(provider: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      go((await api.signup(provider)).url);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void start(other);
+  }
+
+  return (
+    <section className="card panel signup">
+      <div>
+        <h2 className="signup-title">New here? Create an account</h2>
+        <p className="muted">
+          Your account lives with a provider you pick, and works across AT Protocol apps. You can move it later.
+        </p>
+      </div>
+      <div className="signup-providers">
+        {PROVIDERS.map((p) => (
+          <button key={p.url} type="button" className="btn btn-soft btn-lg signup-provider" disabled={busy} onClick={() => start(p.url)}>
+            <span>{p.name}</span>
+            <span className="signup-where">{p.where}</span>
+          </button>
+        ))}
+      </div>
+      <form onSubmit={submit} className="signup-other">
+        <label className="field">
+          <span className="field-label">Other provider</span>
+          <input
+            className="input"
+            value={other}
+            onChange={(e) => setOther(e.target.value)}
+            placeholder="pds.example.com"
+            required
+          />
+        </label>
+        <button className="btn btn-dark btn-md" disabled={busy}>
+          Create account
+        </button>
+      </form>
+      {error && <p className="error">{error}</p>}
+    </section>
   );
 }

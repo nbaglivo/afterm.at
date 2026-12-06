@@ -46,6 +46,33 @@ describe('login', () => {
     expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alice.test' });
   });
 
+  it('creates an account at the chosen provider', async () => {
+    const calls = mockApi({
+      'GET /api/me': { status: 401, json: { error: 'AuthRequired' } },
+      'POST /api/signup': { json: { url: 'https://eurosky.test/authorize' } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /eurosky/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://eurosky.test/authorize'));
+    expect(calls.find((c) => c.key === 'POST /api/signup')!.body).toEqual({ provider: 'https://eurosky.social' });
+  });
+
+  it('creates an account at a provider typed in, and says when it takes no sign-ups', async () => {
+    const calls = mockApi({
+      'GET /api/me': { status: 401, json: { error: 'AuthRequired' } },
+      'POST /api/signup': {
+        status: 400,
+        json: { error: 'SignupUnsupported', message: "That provider can't create accounts from here." }
+      }
+    });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/other provider/i), { target: { value: 'pds.example' } });
+    fireEvent.click(screen.getByRole('button', { name: /^create account$/i }));
+    expect(await screen.findByText(/can't create accounts from here/i)).toBeTruthy();
+    expect(calls.find((c) => c.key === 'POST /api/signup')!.body).toEqual({ provider: 'pds.example' });
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('drifts emoji until the footer switch turns them off', async () => {
     mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
     const { container } = render(<App />);

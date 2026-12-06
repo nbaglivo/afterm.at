@@ -64,6 +64,7 @@ const g = (group: string) => `/api/groups/${encodeURIComponent(group)}`;
 export const api = {
   me: () => request<Me>('GET', '/api/me'),
   login: (handle: string) => request<{ url: string }>('POST', '/api/login', { handle }),
+  signup: (provider: string) => request<{ url: string }>('POST', '/api/signup', { provider }),
   logout: () => request('POST', '/api/logout'),
   groups: () => request<{ groups: GroupInfo[] }>('GET', '/api/groups'),
   summary: (since: string) => request<{ groups: GroupSummary[] }>('GET', `/api/summary?since=${encodeURIComponent(since)}`),
