@@ -3,7 +3,7 @@ export type Config = {
   publicUrl: string;
   /** Where the SPA is served; the browser is sent back here after OAuth. */
   webUrl: string;
-  /** The group host that creates groups (`prompt=create`). */
+  /** The group host new groups are created on (`org.atgrp.internal.createGroup`). */
   groupHostUrl: string;
   plcDirectoryUrl: string;
   handleResolver?: string;

@@ -40,7 +40,8 @@ function fakeAgent(did: string, replies: Record<string, Reply | ((c: Call) => Re
   return { agent, calls };
 }
 
-const storage = () => new HostStorage(namesFor('org.atgrp'), async () => hostDid, () => '2026-12-05T10:00:00.000Z');
+const host = { did: hostDid, handleDomain: '.groups.host.test' };
+const storage = () => new HostStorage(namesFor('org.atgrp'), async () => host, () => '2026-12-05T10:00:00.000Z');
 
 describe('HostStorage as the group', () => {
   it('sets the join policy to invite, then creates the private, unlisted ledger space', async () => {
@@ -290,5 +291,37 @@ describe('HostStorage as the person', () => {
     const { agent, calls } = fakeAgent(bob);
     await storage().leaveGroup({ agent, user: bob }, group);
     expect(calls.map((c) => c.nsid)).toEqual(['org.atgrp.leaveGroup', 'com.atproto.space.deleteRecord']);
+  });
+
+  it('creates an invite-only group with a private meta space through the PDS proxy', async () => {
+    const newGroup = 'did:plc:newgroup00000000000000000';
+    const { agent, calls } = fakeAgent(alice, {
+      'org.atgrp.internal.createGroup': { json: { did: newGroup, meta: 'm', members: 'm' } }
+    });
+    expect(await storage().createGroup({ agent, user: alice }, { name: 'Ski trip', label: 'ski-trip' })).toEqual({
+      did: newGroup
+    });
+    expect(calls[0]!.method).toBe('POST');
+    expect(calls[0]!.body).toEqual({
+      handle: 'ski-trip.groups.host.test',
+      displayName: 'Ski trip',
+      joinPolicy: 'invite',
+      metaPublicRead: false
+    });
+    expect(calls[0]!.headers.get('atproto-proxy')).toBe(`${hostDid}#atgrp`);
+  });
+
+  it('passes on the host refusing a taken handle', async () => {
+    const { agent } = fakeAgent(alice, {
+      'org.atgrp.internal.createGroup': { status: 400, json: { error: 'HandleTaken', message: 'taken' } }
+    });
+    await expect(storage().createGroup({ agent, user: alice }, { name: 'Ski', label: 'ski' })).rejects.toMatchObject({
+      status: 400,
+      error: 'HandleTaken'
+    });
+  });
+
+  it('answers the host handle domain', async () => {
+    expect(await storage().handleDomain()).toBe('.groups.host.test');
   });
 });

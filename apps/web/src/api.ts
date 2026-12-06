@@ -48,7 +48,9 @@ export const api = {
   login: (handle: string) => request<{ url: string }>('POST', '/api/login', { handle }),
   logout: () => request('POST', '/api/logout'),
   groups: () => request<{ groups: GroupInfo[] }>('GET', '/api/groups'),
-  createGroup: () => request<{ url: string }>('POST', '/api/groups'),
+  host: () => request<{ handleDomain: string }>('GET', '/api/host'),
+  createGroup: (name: string, handle: string) =>
+    request<{ group: string; url: string }>('POST', '/api/groups', { name, handle }),
   connect: (group: string) => request<{ url: string }>('POST', `${g(group)}/connect`),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/invites'),
   accept: (group: string, invite?: string) =>

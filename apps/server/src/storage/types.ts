@@ -13,6 +13,9 @@ export type GroupSession = { agent: Agent; group: string; user: string };
 export type PersonalSession = { agent: Agent; user: string };
 
 export type Member = { did: string; roles: string[] };
+
+/** The group host: its service DID and the domain its groups' handles sit under (with its leading dot). */
+export type HostInfo = { did: string; handleDomain: string };
 export type GroupInfo = { did: string; handle?: string; displayName?: string };
 export type PendingInvite = {
   group: GroupInfo;
@@ -35,7 +38,7 @@ export type LedgerWrite =
 
 /** The only way the backend touches Spaces/Groups. */
 export interface GroupStorage {
-  /** After `prompt=create`: join policy `invite`, then the ledger space and its policy. */
+  /** On a new group, or an admin connecting: join policy `invite`, then the ledger space and its policy. */
   setupGroup(s: GroupSession): Promise<void>;
   groupInfo(s: GroupSession): Promise<GroupInfo>;
   /** The caller's membership record, or null. Only membership grants access. */
@@ -47,6 +50,10 @@ export interface GroupStorage {
   writeLedger(s: GroupSession, record: LedgerWrite): Promise<{ uri: string; cid: string }>;
   listLedger(s: GroupSession): Promise<LedgerEntry[]>;
 
+  /** The domain new groups' handles sit under, with its leading dot. */
+  handleDomain(): Promise<string>;
+  /** createGroup through the person's PDS: they found it, invite-only, its meta space private. */
+  createGroup(p: PersonalSession, input: { name: string; label: string }): Promise<{ did: string }>;
   /** The groups on the host the person is in. */
   myGroups(p: PersonalSession): Promise<GroupInfo[]>;
   pendingInvites(p: PersonalSession): Promise<PendingInvite[]>;

@@ -24,6 +24,11 @@ type Deps = { auth: AuthService; storage: GroupStorage; config: AppConfig };
 const LOGIN_COOKIE = 'afterm_login';
 type Env = { Variables: { user: string; session: GroupSession; member: Member } };
 
+/** One handle label: lowercase letters, digits and inner hyphens, as hosts make group handles from. */
+const isLabel = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(v);
+const isGroupName = (v: unknown): v is string =>
+  typeof v === 'string' && v.trim().length > 0 && [...new Intl.Segmenter().segment(v.trim())].length <= 64;
+
 const isDid = (v: unknown): v is string => typeof v === 'string' && /^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(v);
 
 /** Only the content a member may send; createdBy and createdAt never come from the client. */
@@ -173,7 +178,22 @@ export function createApp({ auth, storage, config }: Deps) {
     return c.json({ groups });
   });
 
-  app.post('/api/groups', async (c) => c.json({ url: await auth.createGroupUrl(c.get('user')) }));
+  app.get('/api/host', async (c) => c.json({ handleDomain: await storage.handleDomain() }));
+
+  // The person founds the group on the host through their own PDS, then signs
+  // the app in as it: the callback sets it up as for any new group.
+  app.post('/api/groups', async (c) => {
+    const user = c.get('user');
+    const { name, handle } = await body(c);
+    if (!isGroupName(name)) return c.json({ error: 'InvalidName', message: 'Give the group a name of up to 64 characters' }, 400);
+    if (!isLabel(handle)) {
+      return c.json({ error: 'InvalidHandle', message: 'Use lowercase letters, digits and hyphens' }, 400);
+    }
+    const personal = await auth.personalAgent(user);
+    if (!personal) return c.json({ error: 'AuthRequired' }, 401);
+    const { did } = await storage.createGroup({ agent: personal, user }, { name: name.trim(), label: handle });
+    return c.json({ group: did, url: await auth.createdGroupUrl(user, did) });
+  });
 
   app.post('/api/groups/:group/connect', async (c) =>
     c.json({ url: await auth.connectGroupUrl(c.get('user'), c.req.param('group')) })

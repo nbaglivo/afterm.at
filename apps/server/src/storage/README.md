@@ -72,9 +72,20 @@ a space when its scope reads there and its member reads the space).
 
 ## Other facts the adapter relies on
 
-- Group creation: OAuth at the host with `prompt=create` is supported
-  (`prompt_values_supported: ["login", "consent", "create"]`). The host decides
-  who may found groups (founders, invite codes).
+- Group creation: **not** OAuth with `prompt=create`. Checked live against
+  group-host 0.14.0 on 2026-12-06: its authorization metadata names no
+  `prompt_values_supported`, and it reads `prompt` only when signing a person
+  up at their PDS, so an app's `prompt=create` arrives as a plain "sign in as a
+  group" (the console says "No group you can sign it in as"). The person calls
+  `org.atgrp.internal.createGroup` through their PDS instead (`atproto-proxy:
+  <host did>#atgrp`, personal scope `rpc:org.atgrp.internal.createGroup?aud=*`)
+  with `handle` (one label under the host's handle domain, from
+  `describeServer`'s `availableUserDomains`), `displayName`, `joinPolicy:
+  invite` and `metaPublicRead: false`; then the app signs in as the new group
+  over OAuth. Only founders may create (`NotAllowed`): host admins, people who
+  redeemed an invite code, or everyone when `INVITE_REQUIRED=false`.
+  `provisionGroup` would skip the approval step, but needs the app in the
+  host's `PROVISIONING_CLIENTS` and a hand-built DPoP proof.
 - `org.atgrp.config.joinPolicy` lives in the meta space at key `self`.
 - Invites: the group writes `org.atgrp.invite` into the invitee's
   `org.atgrp.inbox` space (`authority` = invitee DID, skey `self`) with

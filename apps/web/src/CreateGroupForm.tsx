@@ -1,0 +1,73 @@
+import { type FormEvent, useEffect, useState } from 'react';
+import { api, go } from './api.ts';
+
+/** A handle label from a name: lowercase ASCII letters and digits, joined by single hyphens. */
+export const labelFrom = (name: string) =>
+  name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63)
+    .replace(/-+$/, '');
+
+export function CreateGroupForm() {
+  const [name, setName] = useState('');
+  const [handle, setHandle] = useState('');
+  const [edited, setEdited] = useState(false);
+  const [domain, setDomain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.host().then((r) => setDomain(r.handleDomain), () => setDomain(''));
+  }, []);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      go((await api.createGroup(name.trim(), handle)).url);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <label>
+        Group name
+        <input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (!edited) setHandle(labelFrom(e.target.value));
+          }}
+          placeholder="Ski trip"
+          maxLength={64}
+          required
+        />
+      </label>
+      <label>
+        Handle
+        <input
+          value={handle}
+          onChange={(e) => {
+            setEdited(true);
+            setHandle(e.target.value.toLowerCase());
+          }}
+          placeholder="ski-trip"
+          pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+          title="Lowercase letters, digits and hyphens"
+          required
+        />
+        {domain && <span className="muted">{domain}</span>}
+      </label>
+      <button disabled={busy}>Create a group</button>
+      {error && <p className="error">{error}</p>}
+    </form>
+  );
+}

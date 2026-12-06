@@ -25,7 +25,8 @@ export interface AuthService {
   readonly jwks: object;
   /** `nonce` is also kept in a cookie of the browser that starts the login. */
   loginUrl(handle: string, nonce: string): Promise<string>;
-  createGroupUrl(user: string): Promise<string>;
+  /** Signs the app in as a group the user just founded: its callback reports it as created. */
+  createdGroupUrl(user: string, group: string): Promise<string>;
   connectGroupUrl(user: string, group: string): Promise<string>;
   /** Fails unless the callback's state carries `nonce`, the browser's cookie. */
   finishLogin(params: URLSearchParams, nonce: string | undefined): Promise<string>;
@@ -158,18 +159,17 @@ export class Auth implements AuthService {
     return url.toString();
   }
 
-  private async groupUrl(user: string, input: string, state: AppState, prompt?: 'create') {
-    const url = await this.groupClient(user).client.authorize(input, {
+  private async groupUrl(user: string, group: string, state: AppState) {
+    const url = await this.groupClient(user).client.authorize(group, {
       scope: groupScope(this.names),
       state: encodeState(state),
-      redirect_uri: this.redirect(GROUP_CALLBACK_PATH) as never,
-      ...(prompt ? { prompt } : {})
+      redirect_uri: this.redirect(GROUP_CALLBACK_PATH) as never
     });
     return url.toString();
   }
 
-  createGroupUrl(user: string) {
-    return this.groupUrl(user, this.config.groupHostUrl, { kind: 'create', user }, 'create');
+  createdGroupUrl(user: string, group: string) {
+    return this.groupUrl(user, group, { kind: 'create', user });
   }
 
   connectGroupUrl(user: string, group: string) {

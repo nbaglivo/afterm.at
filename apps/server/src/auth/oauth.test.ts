@@ -57,3 +57,11 @@ describe('group scope', () => {
     for (const s of ledger) expect(new URLSearchParams(s.split('?')[1]).get('skey')).toBe('self');
   });
 });
+
+describe('personal scope', () => {
+  it('lets the person found a group on the host through their PDS', async () => {
+    const { personalScope } = await import('./scopes.ts');
+    const { namesFor } = await import('../storage/names.ts');
+    expect(personalScope(namesFor('org.atgrp')).split(' ')).toContain('rpc:org.atgrp.internal.createGroup?aud=*');
+  });
+});

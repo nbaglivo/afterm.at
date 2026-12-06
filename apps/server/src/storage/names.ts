@@ -16,6 +16,7 @@ export type Names = {
   leaveGroup: string;
   getActorInvites: string;
   getActorGroups: string;
+  createGroup: string;
 };
 
 export function namesFor(ns: Namespace): Names {
@@ -32,7 +33,8 @@ export function namesFor(ns: Namespace): Names {
     requestJoin: `${ns}.requestJoin`,
     leaveGroup: `${ns}.leaveGroup`,
     getActorInvites: `${ns}.internal.getActorInvites`,
-    getActorGroups: `${ns}.internal.getActorGroups`
+    getActorGroups: `${ns}.internal.getActorGroups`,
+    createGroup: `${ns}.internal.createGroup`
   };
 }
 

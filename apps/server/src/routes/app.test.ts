@@ -95,15 +95,44 @@ describe('sessions', () => {
 });
 
 describe('groups', () => {
-  it('creates a group with prompt=create and sets it up on callback', async () => {
-    const res = await as(alice).post('/api/groups');
-    expect((await res.json()).url).toContain('prompt=create');
-    auth.nextGroup = { group: 'did:plc:newgroup00000000000000000', created: true };
+  it('creates the group through the person, then signs in as it and sets it up on callback', async () => {
+    const res = await as(alice).post('/api/groups', { name: 'Ski trip', handle: 'ski-trip' });
+    expect(res.status).toBe(200);
+    const created = storage.created.at(-1)!;
+    expect(created).toEqual({ user: alice, name: 'Ski trip', label: 'ski-trip', did: created.did });
+    expect((await res.json()).url).toBe(`https://host.test/authorize?created=${created.did}&user=${alice}`);
+    auth.nextGroup = { group: created.did, created: true };
     const cb = await app.request('/oauth/group-callback?code=x&state=y', {
       headers: { cookie: `afterm_session=${signSession(alice, secret)}` }
     });
     expect(cb.status).toBe(302);
-    expect(storage.setUp).toEqual(['did:plc:newgroup00000000000000000']);
+    expect(storage.setUp).toEqual([created.did]);
+  });
+
+  it('refuses a group without a name or with a handle that is not one plain label', async () => {
+    for (const body of [
+      { name: '', handle: 'ski' },
+      { name: 'Ski', handle: '' },
+      { name: 'Ski', handle: 'Ski' },
+      { name: 'Ski', handle: 'ski.trip' },
+      { name: 'Ski', handle: '-ski' },
+      { name: 'x'.repeat(65), handle: 'ski' }
+    ]) {
+      const res = await as(alice).post('/api/groups', body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(storage.created).toEqual([]);
+  });
+
+  it('passes on the host refusing a group', async () => {
+    storage.refuseCreate = 'HandleTaken';
+    const res = await as(alice).post('/api/groups', { name: 'Ski', handle: 'ski' });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('HandleTaken');
+  });
+
+  it('answers the handle domain new groups get', async () => {
+    expect(await (await as(alice).get('/api/host')).json()).toEqual({ handleDomain: '.groups.test' });
   });
 
   it('re-runs the idempotent setup when an admin connects, so a failed setup can recover', async () => {

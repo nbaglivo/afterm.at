@@ -6,6 +6,7 @@ import { type Names, spaceRef } from './names.ts';
 import type {
   Agent,
   GroupInfo,
+  HostInfo,
   GroupSession,
   GroupStorage,
   LedgerWrite,
@@ -44,13 +45,13 @@ const recordParsers: Record<string, (v: unknown) => { success: boolean }> = {
  */
 export class HostStorage implements GroupStorage {
   private readonly n: Names;
-  /** The group host's service DID, for proxying a person's calls through their PDS. */
-  private readonly hostDid: () => Promise<string>;
+  /** The group host's service DID, for proxying a person's calls through their PDS, and its handle domain. */
+  private readonly host: () => Promise<HostInfo>;
   private readonly now: () => string;
 
-  constructor(n: Names, hostDid: () => Promise<string>, now: () => string = () => new Date().toISOString()) {
+  constructor(n: Names, host: () => Promise<HostInfo>, now: () => string = () => new Date().toISOString()) {
     this.n = n;
-    this.hostDid = hostDid;
+    this.host = host;
     this.now = now;
   }
 
@@ -59,7 +60,11 @@ export class HostStorage implements GroupStorage {
   }
 
   private async proxy() {
-    return `${await this.hostDid()}#atgrp`;
+    return `${(await this.host()).did}#atgrp`;
+  }
+
+  async handleDomain() {
+    return (await this.host()).handleDomain;
   }
 
   async setupGroup({ agent, group }: GroupSession) {
@@ -185,6 +190,14 @@ export class HostStorage implements GroupStorage {
     return out;
   }
 
+  async createGroup({ agent }: PersonalSession, { name, label }: { name: string; label: string }) {
+    const res = await xrpc(agent, this.n.createGroup, {
+      body: { handle: `${label}${await this.handleDomain()}`, displayName: name, joinPolicy: 'invite', metaPublicRead: false },
+      proxy: await this.proxy()
+    });
+    return { did: res.did as string };
+  }
+
   async pendingInvites({ agent }: PersonalSession): Promise<PendingInvite[]> {
     const res = await xrpc(agent, this.n.getActorInvites, { proxy: await this.proxy() });
     return (res.invites ?? []).map((i: any) => {
@@ -224,15 +237,19 @@ export class HostStorage implements GroupStorage {
   }
 }
 
-/** The host's service DID, from describeServer, cached. */
-export function hostDidFrom(groupHostUrl: string): () => Promise<string> {
-  let did: Promise<string> | undefined;
+/** The host's service DID and handle domain, from describeServer, cached. */
+export function hostInfoFrom(groupHostUrl: string): () => Promise<HostInfo> {
+  let info: Promise<HostInfo> | undefined;
   return () =>
-    (did ??= fetch(new URL('/xrpc/com.atproto.server.describeServer', groupHostUrl))
+    (info ??= fetch(new URL('/xrpc/com.atproto.server.describeServer', groupHostUrl))
       .then((r) => r.json())
-      .then((j: { did: string }) => j.did)
+      .then((j: { did: string; availableUserDomains?: string[] }) => {
+        const handleDomain = j.availableUserDomains?.[0];
+        if (!handleDomain) throw new Error('The group host names no handle domain');
+        return { did: j.did, handleDomain };
+      })
       .catch((e) => {
-        did = undefined;
+        info = undefined;
         throw e;
       }));
 }

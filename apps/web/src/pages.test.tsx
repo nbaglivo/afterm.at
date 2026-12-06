@@ -54,16 +54,20 @@ describe('home', () => {
         json: { invites: [{ group: { did: 'did:plc:other', handle: 'hikers.groups.test' }, message: 'Come!', createdAt: '' }] }
       },
       'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } },
-      'POST /api/groups': { json: { url: 'https://host.test/create' } }
+      'GET /api/host': { json: { handleDomain: '.groups.test' } },
+      'POST /api/groups': { json: { group: 'did:plc:new', url: 'https://host.test/create' } }
     });
     render(<App />);
     expect(await screen.findByText('Trip')).toBeTruthy();
     expect(await screen.findByText(/Come!/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /accept/i }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
+    expect(await screen.findByText('.groups.test')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/group name/i), { target: { value: 'Ski trip 2027!' } });
+    expect((screen.getByLabelText(/^handle/i) as HTMLInputElement).value).toBe('ski-trip-2027');
     fireEvent.click(screen.getByRole('button', { name: /create a group/i }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/create'));
-    expect(calls.map((c) => c.key)).toContain('POST /api/groups');
+    expect(calls.find((c) => c.key === 'POST /api/groups')!.body).toEqual({ name: 'Ski trip 2027!', handle: 'ski-trip-2027' });
   });
 });
 

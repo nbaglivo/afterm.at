@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type GroupInfo, type Invite, api, go } from './api.ts';
+import { CreateGroupForm } from './CreateGroupForm.tsx';
 import { groupName } from './names.ts';
 import { navigate } from './router.ts';
 
@@ -54,7 +55,10 @@ export function Home() {
             ))}
           </ul>
         )}
-        <button onClick={() => act(api.createGroup())}>Create a group</button>
+      </section>
+      <section>
+        <h2>New group</h2>
+        <CreateGroupForm />
       </section>
       {error && <p className="error">{error}</p>}
     </>

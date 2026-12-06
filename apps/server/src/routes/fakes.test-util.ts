@@ -19,6 +19,8 @@ export class MemoryStorage implements GroupStorage {
   invites = new Map<string, { group: string; message?: string }[]>();
   ledgers = new Map<string, LedgerEntry[]>();
   setUp: string[] = [];
+  created: { user: string; name: string; label: string; did: string }[] = [];
+  refuseCreate = '';
   private n = 0;
   private now = () => '2026-12-05T10:00:00.000Z';
 
@@ -65,6 +67,16 @@ export class MemoryStorage implements GroupStorage {
     if (!(await this.membership(s))) throw new StorageError(403, 'NotAuthorized');
     return [...(this.ledgers.get(s.group) ?? [])];
   }
+  async handleDomain() {
+    return '.groups.test';
+  }
+  async createGroup(p: PersonalSession, { name, label }: { name: string; label: string }) {
+    if (this.refuseCreate) throw new StorageError(400, this.refuseCreate);
+    const did = `did:plc:new${String(this.n++).padStart(21, '0')}`;
+    this.created.push({ user: p.user, name, label, did });
+    this.addMember(did, p.user, ['admin', 'member']);
+    return { did };
+  }
   async myGroups(p: PersonalSession): Promise<GroupInfo[]> {
     return [...this.memberships].filter(([, m]) => m.has(p.user)).map(([did]) => ({ did, handle: 'trip.groups.test' }));
   }
@@ -104,8 +116,8 @@ export class FakeAuth implements AuthService {
     this.loginNonce = nonce;
     return `https://pds.test/authorize?login_hint=${handle}`;
   }
-  async createGroupUrl(user: string) {
-    return `https://host.test/authorize?prompt=create&user=${user}`;
+  async createdGroupUrl(user: string, group: string) {
+    return `https://host.test/authorize?created=${group}&user=${user}`;
   }
   async connectGroupUrl(user: string, group: string) {
     return `https://host.test/authorize?group=${group}&user=${user}`;
