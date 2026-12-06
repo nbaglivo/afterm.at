@@ -28,8 +28,8 @@ export function groupScope(n: Names): string {
   return [
     'atproto',
     ledgerWritePermission,
-    `space:${LEDGER_SPACE_TYPE}?action=read`,
-    `space:${LEDGER_SPACE_TYPE}?manage=create`,
+    `space:${LEDGER_SPACE_TYPE}?skey=self&action=read`,
+    `space:${LEDGER_SPACE_TYPE}?skey=self&manage=create`,
     `space:${n.meta}?action=read`,
     `space:${n.meta}?collection=${n.config}&action=create&action=update`,
     `space:${n.members}?action=read`,

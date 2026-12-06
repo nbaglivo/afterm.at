@@ -45,4 +45,14 @@ describe('group scope', () => {
     const { namesFor } = await import('../storage/names.ts');
     expect(groupScope(namesFor('org.atgrp')).split(' ')).toContain(ledgerWritePermission);
   });
+
+  it('names skey=self on every ledger permission, so the host shows them as one space', async () => {
+    const { groupScope } = await import('./scopes.ts');
+    const { namesFor } = await import('../storage/names.ts');
+    const ledger = groupScope(namesFor('org.atgrp'))
+      .split(' ')
+      .filter((s) => s.startsWith('space:at.afterm.ledger'));
+    expect(ledger.length).toBeGreaterThan(1);
+    for (const s of ledger) expect(new URLSearchParams(s.split('?')[1]).get('skey')).toBe('self');
+  });
 });
