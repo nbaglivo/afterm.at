@@ -83,6 +83,11 @@ export function createApp({ auth, storage, config }: Deps) {
   });
 
   const userOf = (c: Context) => verifySession(getCookie(c, SESSION_COOKIE), config.cookieSecret);
+  // The cookie's user, while they still hold a personal session: logging out ends it.
+  const signedInUser = async (c: Context) => {
+    const user = userOf(c);
+    return user && (await auth.signedIn(user)) ? user : null;
+  };
   const body = async (c: Context) => c.req.json().catch(() => ({}));
 
   // OAuth client metadata (confidential client in production).
@@ -121,7 +126,7 @@ export function createApp({ auth, storage, config }: Deps) {
   });
 
   app.get('/oauth/group-callback', async (c) => {
-    const user = userOf(c);
+    const user = await signedInUser(c);
     if (!user) return c.redirect(`${config.webUrl}/?error=login`);
     try {
       const { group, created } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
@@ -144,7 +149,7 @@ export function createApp({ auth, storage, config }: Deps) {
   // Everything below needs a signed-in user.
   app.use('/api/*', async (c, next) => {
     if (c.req.path === '/api/login') return next();
-    const user = userOf(c);
+    const user = await signedInUser(c);
     if (!user) return c.json({ error: 'AuthRequired' }, 401);
     c.set('user', user);
     await next();

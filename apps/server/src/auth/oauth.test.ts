@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { NodeOAuthClient } from '@atproto/oauth-client-node';
+import { describe, expect, it, vi } from 'vitest';
 import type { Config } from '../config.ts';
 import { Auth } from './oauth.ts';
 import { MemoryStore } from './store.ts';
@@ -37,6 +38,28 @@ describe('Auth', () => {
     await sessions.set('personal:did:plc:alice', {});
     const auth = await Auth.create(config, { state: new MemoryStore(), sessions });
     expect(await auth.groupsOf('did:plc:alice')).toEqual(['did:plc:g1']);
+  });
+
+  it('keeps group sessions on logout, so signing back in needs no reconnecting', async () => {
+    const sessions = new MemoryStore<any>();
+    await sessions.set('group:did:plc:alice:did:plc:g1', {});
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions });
+    const revoke = vi.spyOn(NodeOAuthClient.prototype, 'revoke').mockResolvedValue();
+    await auth.logout('did:plc:alice');
+    expect(revoke.mock.calls).toEqual([['did:plc:alice']]);
+    revoke.mockRestore();
+  });
+
+  it('is signed in while the personal session lasts, and not after logout even if revoking fails', async () => {
+    const sessions = new MemoryStore<any>();
+    await sessions.set('personal:did:plc:alice', {});
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions });
+    expect(await auth.signedIn('did:plc:alice')).toBe(true);
+    expect(await auth.signedIn('did:plc:bob')).toBe(false);
+    const revoke = vi.spyOn(NodeOAuthClient.prototype, 'revoke').mockRejectedValue(new Error('offline'));
+    await auth.logout('did:plc:alice');
+    revoke.mockRestore();
+    expect(await auth.signedIn('did:plc:alice')).toBe(false);
   });
 });
 

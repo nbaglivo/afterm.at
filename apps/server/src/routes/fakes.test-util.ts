@@ -124,6 +124,7 @@ export class FakeAuth implements AuthService {
   }
   async finishLogin(_params: URLSearchParams, nonce: string | undefined) {
     if (!nonce || nonce !== this.loginNonce) throw new Error('Login started elsewhere');
+    this.signIn(this.nextLogin);
     return this.nextLogin;
   }
   async finishGroup(user: string) {
@@ -139,8 +140,15 @@ export class FakeAuth implements AuthService {
   async groupsOf(user: string) {
     return [...(this.groupSessions.get(user) ?? [])];
   }
+  signedOut = new Set<string>();
+  signIn(user: string) {
+    this.signedOut.delete(user);
+  }
+  async signedIn(user: string) {
+    return !this.signedOut.has(user);
+  }
   async logout(user: string) {
-    this.groupSessions.delete(user);
+    this.signedOut.add(user);
   }
   async resolveHandle(handle: string) {
     for (const [did, h] of this.handles) if (h === handle) return did;

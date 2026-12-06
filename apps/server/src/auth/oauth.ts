@@ -34,6 +34,8 @@ export interface AuthService {
   personalAgent(user: string): Promise<Agent | null>;
   groupAgent(user: string, group: string): Promise<Agent | null>;
   groupsOf(user: string): Promise<string[]>;
+  /** Whether the user holds a personal session: the cookie alone isn't enough after a logout. */
+  signedIn(user: string): Promise<boolean>;
   logout(user: string): Promise<void>;
   resolveHandle(handle: string): Promise<string>;
   handleOf(did: string): Promise<string | undefined>;
@@ -227,11 +229,16 @@ export class Auth implements AuthService {
     return prefixed(this.stores.sessions, `group:${user}:`).keys();
   }
 
+  async signedIn(user: string) {
+    return (await prefixed(this.stores.sessions, 'personal:').get(user)) !== undefined;
+  }
+
+  // Ends the personal session only, which turns the cookie away (signedIn).
+  // Group sessions stay, keyed by the user's DID, and serve again once that
+  // user signs back in: no reconnecting every group on each login.
   async logout(user: string) {
-    for (const group of await this.groupsOf(user)) {
-      await this.groupClient(user).client.revoke(group).catch(() => {});
-    }
     await this.personal.revoke(user).catch(() => {});
+    await prefixed(this.stores.sessions, 'personal:').del(user);
   }
 
   async resolveHandle(handle: string) {

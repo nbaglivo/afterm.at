@@ -152,10 +152,14 @@ describe('groups', () => {
     expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip', connected: true }]);
   });
 
-  it('still lists a group after signing out and back in, to reconnect', async () => {
+  it('turns the old cookie away after signing out, and keeps the group connected for the next sign-in', async () => {
     await as(bob).post('/api/logout');
+    expect((await as(bob).get('/api/groups')).status).toBe(401);
+    expect((await as(bob).get(`/api/groups/${group}`)).status).toBe(401);
+    expect((await as(bob).get('/oauth/group-callback?code=x')).headers.get('location')).toBe('http://web.test/?error=login');
+    auth.signIn(bob);
     const body = await (await as(bob).get('/api/groups')).json();
-    expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', connected: false }]);
+    expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip', connected: true }]);
   });
 });
 
@@ -321,7 +325,7 @@ describe('summary', () => {
     await as(alice).post(`/api/groups/${group}/expenses`, taxi);
     const later = await (await as(alice).get('/api/summary?since=2027-01-01T00:00:00.000Z')).json();
     expect(later.groups[0].spent).toEqual({});
-    await as(alice).post('/api/logout');
+    auth.groupSessions.delete(alice);
     const none = await (await as(alice).get('/api/summary')).json();
     expect(none.groups).toEqual([]);
   });
