@@ -18,12 +18,21 @@ reference host, [bluesky-social/group-host](https://github.com/bluesky-social/gr
 started locally with `just dev` (its own PDS, PLC directory and test accounts
 `alice.test`, `bob.test`, `harbor.test`, password `password`).
 
+Put the backend's settings in `.env` at the repo root (gitignored; the
+server loads it on start). `just dev` picks new ports each run, so copy the
+host, PDS and directory URLs it prints:
+
+```sh
+COOKIE_SECRET=<openssl rand -hex 32>
+GROUP_HOST_URL=<The host>
+PLC_URL=<The directory>
+HANDLE_RESOLVER=<The PDS>
+```
+
+Then, in two terminals:
+
 ```sh
 npm install
-COOKIE_SECRET=$(openssl rand -hex 32) \
-GROUP_HOST_URL=<the host just dev prints> \
-PLC_URL=<the PLC directory just dev prints> \
-HANDLE_RESOLVER=<the host> \
 npm run dev:server        # http://127.0.0.1:3000
 npm run dev:web           # http://127.0.0.1:5173
 ```
@@ -39,7 +48,7 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 | `WEB_URL` | `http://127.0.0.1:5173` |
 | `GROUP_HOST_URL` | `http://localhost:2600` |
 | `PLC_URL` | `https://plc.directory` |
-| `HANDLE_RESOLVER` | none |
+| `HANDLE_RESOLVER` | none (an XRPC service that resolves handles, e.g. the PDS) |
 | `COOKIE_SECRET` | required, 32+ chars |
 | `PRIVATE_KEY_JWK` | required for https |
 | `DATA_DIR` | `.data` (OAuth session state only) |
