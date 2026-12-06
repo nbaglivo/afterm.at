@@ -1,5 +1,6 @@
 import {
   type Did,
+  type Expense,
   type ExpenseDraft,
   type LedgerItem,
   type PaymentDraft,
@@ -285,8 +286,11 @@ export function createApp({ auth, storage, config }: Deps) {
     });
   });
 
-  // Per connected group: the caller's net balance and what expenses added up
-  // to since `since`, per currency. A group that fails to load is left out.
+  const RECENT = 8;
+
+  // Per connected group: the caller's net balance, what expenses added up to
+  // since `since`, per currency, and the latest expenses. A group that fails
+  // to load is left out.
   app.get('/api/summary', async (c) => {
     const user = c.get('user');
     const since = c.req.query('since') ?? '';
@@ -310,7 +314,25 @@ export function createApp({ auth, storage, config }: Deps) {
             const e = item.current as { amount: number; currency: string };
             spent[e.currency] = (spent[e.currency] ?? 0) + e.amount;
           }
-          return { ...info, members: members.length, balance, spent };
+          const latest = items
+            .filter((i) => !i.deleted && i.kind === 'expense')
+            .sort((x, y) => (x.createdAt === y.createdAt ? y.uri.localeCompare(x.uri) : y.createdAt.localeCompare(x.createdAt)))
+            .slice(0, RECENT);
+          const recent = await Promise.all(
+            latest.map(async (item) => {
+              const e = item.current as Expense;
+              return {
+                uri: item.uri,
+                title: e.title,
+                amount: e.amount,
+                currency: e.currency,
+                paidBy: e.paidBy,
+                paidByHandle: (await auth.handleOf(e.paidBy)) ?? null,
+                createdAt: item.createdAt
+              };
+            })
+          );
+          return { ...info, members: members.length, balance, spent, recent };
         } catch (err) {
           console.warn(`summary of ${group}: ${(err as Error).message}`);
           return null;
