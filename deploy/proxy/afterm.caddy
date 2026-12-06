@@ -1,0 +1,3 @@
+afterm.example.com {
+	reverse_proxy afterm-web:80
+}

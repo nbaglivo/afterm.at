@@ -1,0 +1,22 @@
+group.example.com {
+	@notfirehose not path /xrpc/com.atproto.sync.subscribeRepos*
+	request_body @notfirehose {
+		max_size 60MB
+	}
+	@host path /xrpc/* /oauth/* /.well-known/* /img/*
+	reverse_proxy @host group-host:2600 {
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
+	reverse_proxy group-host-console:2601 {
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
+}
+
+*.groups.example.com {
+	tls {
+		on_demand
+	}
+	reverse_proxy group-host:2600
+}

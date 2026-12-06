@@ -7,7 +7,7 @@ services:
       dockerfile: deploy/Dockerfile
       target: server
     image: afterm-server:current
-    restart: always
+    restart: unless-stopped
     env_file: .env
     environment:
       PUBLIC_URL: https://${APP_DOMAIN:?set APP_DOMAIN in .env}
@@ -29,35 +29,21 @@ services:
       start_period: 30s
     stop_grace_period: 15s
 
-  caddy:
+  web:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
       target: web
     image: afterm-web:current
-    restart: always
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN}
-      GROUP_HOST_DOMAIN: ${GROUP_HOST_DOMAIN}
-      GROUP_HOST_HANDLE_DOMAIN: ${GROUP_HOST_HANDLE_DOMAIN:?set GROUP_HOST_HANDLE_DOMAIN in .env}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - caddy_data:/data
-      - caddy_config:/config
+    restart: unless-stopped
     networks:
       default: {}
-      group-host: {}
+      proxy:
+        aliases: [afterm-web]
     depends_on:
       - server
 
-volumes:
-  caddy_data:
-  caddy_config:
-
 networks:
-  group-host:
-    name: ${GROUP_HOST_PROXY_NETWORK:-group-host}
+  proxy:
+    name: ${PROXY_NETWORK:-edge}
     external: true

@@ -1,0 +1,23 @@
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	@backend path /api/* /oauth/* /oauth-client-metadata.json /jwks.json
+	handle @backend {
+		reverse_proxy afterm-server:3000 {
+			lb_try_duration 10s
+		}
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

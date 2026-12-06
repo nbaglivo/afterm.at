@@ -26,5 +26,5 @@ EXPOSE 3000
 CMD ["node", "apps/server/src/index.ts"]
 
 FROM caddy:2 AS web
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY deploy/web.Caddyfile /etc/caddy/Caddyfile
 COPY --from=build-web /app/apps/web/dist /srv
