@@ -285,6 +285,41 @@ export function createApp({ auth, storage, config }: Deps) {
     });
   });
 
+  // Per connected group: the caller's net balance and what expenses added up
+  // to since `since`, per currency. A group that fails to load is left out.
+  app.get('/api/summary', async (c) => {
+    const user = c.get('user');
+    const since = c.req.query('since') ?? '';
+    const groups = await Promise.all(
+      (await auth.groupsOf(user)).map(async (group) => {
+        const agent = await auth.groupAgent(user, group);
+        if (!agent) return null;
+        const s = { agent, group, user };
+        try {
+          if (!(await storage.membership(s))) return null;
+          const [info, members, { items, balances }] = await Promise.all([
+            storage.groupInfo(s),
+            storage.members(s),
+            ledgerView(s)
+          ]);
+          const balance: Record<string, number> = {};
+          for (const [currency, book] of Object.entries(balances)) if (book[user]) balance[currency] = book[user];
+          const spent: Record<string, number> = {};
+          for (const item of items) {
+            if (item.deleted || item.kind !== 'expense' || item.createdAt < since) continue;
+            const e = item.current as { amount: number; currency: string };
+            spent[e.currency] = (spent[e.currency] ?? 0) + e.amount;
+          }
+          return { ...info, members: members.length, balance, spent };
+        } catch (err) {
+          console.warn(`summary of ${group}: ${(err as Error).message}`);
+          return null;
+        }
+      })
+    );
+    return c.json({ groups: groups.filter((g) => g !== null) });
+  });
+
   app.post('/api/groups/:group/invites', async (c) => {
     if (!c.get('member').roles.includes('admin')) return c.json({ error: 'Forbidden', message: 'Only admins invite' }, 403);
     const { handle, message } = await body(c);

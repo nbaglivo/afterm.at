@@ -286,3 +286,31 @@ describe('ledger', () => {
     expect(view.me).toEqual({ did: alice, roles: ['admin', 'member'], isAdmin: true });
   });
 });
+
+describe('summary', () => {
+  it('sums my net balance and the money spent since a date, per connected group and currency', async () => {
+    await as(alice).post(`/api/groups/${group}/expenses`, taxi);
+    await as(bob).post(`/api/groups/${group}/expenses`, { ...taxi, amount: 300, currency: 'USD', paidBy: bob });
+    await as(bob).post(`/api/groups/${group}/payments`, { to: alice, amount: 300, currency: 'EUR' });
+    const body = await (await as(alice).get('/api/summary?since=2026-12-01T00:00:00.000Z')).json();
+    expect(body.groups).toEqual([
+      {
+        did: group,
+        handle: 'trip.groups.test',
+        displayName: 'Trip',
+        members: 3,
+        balance: { EUR: 300, USD: -100 },
+        spent: { EUR: 900, USD: 300 }
+      }
+    ]);
+  });
+
+  it('counts nothing spent before the date and leaves out groups without a session', async () => {
+    await as(alice).post(`/api/groups/${group}/expenses`, taxi);
+    const later = await (await as(alice).get('/api/summary?since=2027-01-01T00:00:00.000Z')).json();
+    expect(later.groups[0].spent).toEqual({});
+    await as(alice).post('/api/logout');
+    const none = await (await as(alice).get('/api/summary')).json();
+    expect(none.groups).toEqual([]);
+  });
+});
