@@ -235,6 +235,18 @@ describe('HostStorage as the person', () => {
     });
   });
 
+  it('still joins when the PDS cannot write the confirmation', async () => {
+    const { agent, calls } = fakeAgent(bob, {
+      'org.atgrp.requestJoin': { json: { status: 'admitted' } },
+      'com.atproto.space.putRecord': {
+        status: 403,
+        json: { error: 'ScopeMissingError', message: 'Missing required scope "rpc:com.atproto.space.putRecord"' }
+      }
+    });
+    await expect(storage().acceptInvite({ agent, user: bob }, group)).resolves.toBeUndefined();
+    expect(calls.map((c) => c.nsid)).toEqual(['org.atgrp.requestJoin', 'com.atproto.space.putRecord']);
+  });
+
   it('does not confirm when the host leaves the request pending', async () => {
     const { agent, calls } = fakeAgent(bob, { 'org.atgrp.requestJoin': { json: { status: 'pending' } } });
     await expect(storage().acceptInvite({ agent, user: bob }, group)).rejects.toMatchObject({

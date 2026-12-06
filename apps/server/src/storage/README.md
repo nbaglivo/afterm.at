@@ -85,7 +85,10 @@ a space when its scope reads there and its member reads the space).
 - Accepting: `org.atgrp.requestJoin { group, invite }` with the person's own
   service auth, proxied through their PDS (`atproto-proxy: <hostDid>#atgrp`).
   Then the member writes their `org.atgrp.confirmation` (key `self`) in their
-  own repo in the group's members space.
+  own repo in the group's members space. This is best-effort: the reference
+  PDS in `just dev` (`@atproto/pds` 0.5.43) has no `com.atproto.space.*`
+  methods and forwards the call to its app view, which fails. The join
+  stands without it, as it does when joining from the console.
 - Roster: `org.atgrp.internal.listMembers` returns members and roles. Only a
   membership grants access; a confirmation only affects the roster.
 - Leaving: `org.atgrp.leaveGroup` with personal service auth.

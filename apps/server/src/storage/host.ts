@@ -203,6 +203,8 @@ export class HostStorage implements GroupStorage {
       proxy: await this.proxy()
     });
     if (res.status !== 'admitted') throw new StorageError(409, 'NotAdmitted', 'The group has not admitted you yet');
+    // The membership is the host's; the confirmation is the member's own side
+    // and grants nothing, so a PDS without spaces can't stop the join.
     await xrpc(agent, 'com.atproto.space.putRecord', {
       body: {
         space: spaceRef(group, this.n.members),
@@ -211,7 +213,7 @@ export class HostStorage implements GroupStorage {
         rkey: 'self',
         record: { $type: this.n.confirmation, createdAt: this.now() }
       }
-    });
+    }).catch((e) => console.warn(`could not confirm membership of ${group}: ${e.message ?? e}`));
   }
 
   async leaveGroup({ agent, user }: PersonalSession, group: string) {
