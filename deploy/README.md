@@ -32,7 +32,9 @@ after checking with the host at `/tls/ask`, so it needs no DNS credentials.
 
 ## 2. The group host
 
-Follow its [deploying guide](https://github.com/bluesky-social/group-host/blob/main/docs/deploying.md),
+Its published images are linux/amd64 only, so pick an x86 server (an ARM one
+would run it under emulation, or build the image yourself). Follow its
+[deploying guide](https://github.com/bluesky-social/group-host/blob/main/docs/deploying.md),
 skipping its proxy section: this Caddy is the proxy.
 
 ```sh
