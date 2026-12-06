@@ -60,6 +60,7 @@ export function createApp({ auth, storage, config }: Deps) {
 
   app.onError((err, c) => {
     if (err instanceof StorageError) {
+      console.warn(`${c.req.method} ${c.req.path}: ${err.status} ${err.error}: ${err.message}`);
       const status = (err.status >= 400 && err.status < 600 ? err.status : 502) as ContentfulStatusCode;
       return c.json({ error: err.error, message: err.message }, status);
     }
