@@ -1,7 +1,7 @@
 import { NodeOAuthClient } from '@atproto/oauth-client-node';
 import { describe, expect, it, vi } from 'vitest';
 import type { Config } from '../config.ts';
-import { Auth } from './oauth.ts';
+import { Auth, SignupUnsupported } from './oauth.ts';
 import { MemoryStore } from './store.ts';
 
 const config: Config = {
@@ -60,6 +60,45 @@ describe('Auth', () => {
     await auth.logout('did:plc:alice');
     revoke.mockRestore();
     expect(await auth.signedIn('did:plc:alice')).toBe(false);
+  });
+});
+
+describe('sign-up', () => {
+  const metadata = (prompts?: string[]) => ({
+    issuer: 'https://pds.test',
+    authorization_endpoint: 'https://pds.test/oauth/authorize',
+    ...(prompts ? { prompt_values_supported: prompts } : {})
+  });
+  const setup = async (prompts?: string[]) => {
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() });
+    const resolve = vi.spyOn((auth as any).personal.oauthResolver, 'resolveFromService').mockResolvedValue({
+      metadata: metadata(prompts)
+    } as never);
+    const authorize = vi
+      .spyOn((auth as any).personal, 'authorize')
+      .mockResolvedValue(new URL('https://pds.test/oauth/authorize?request_uri=x'));
+    return { auth, resolve, authorize };
+  };
+
+  it('opens the provider account creation with prompt=create, taking a bare host name', async () => {
+    const { auth, resolve, authorize } = await setup(['login', 'create']);
+    expect(await auth.signupUrl('pds.test', 'n')).toBe('https://pds.test/oauth/authorize?request_uri=x');
+    expect(resolve.mock.calls[0]![0]).toBe('https://pds.test');
+    expect(authorize.mock.calls[0]![0]).toBe('https://pds.test');
+    expect(authorize.mock.calls[0]![1]).toMatchObject({ prompt: 'create' });
+  });
+
+  it('refuses a provider that does not offer account creation', async () => {
+    const { auth, authorize } = await setup(['login']);
+    await expect(auth.signupUrl('https://pds.test', 'n')).rejects.toBeInstanceOf(SignupUnsupported);
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it('refuses what is not an http(s) origin', async () => {
+    const { auth, resolve } = await setup(['create']);
+    await expect(auth.signupUrl('javascript:alert(1)', 'n')).rejects.toThrow();
+    await expect(auth.signupUrl('https://pds.test/some/path', 'n')).rejects.toThrow();
+    expect(resolve).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 import type { LedgerEntry } from '@aftermath/shared';
-import type { AuthService } from '../auth/oauth.ts';
+import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import { StorageError } from '../storage/errors.ts';
 import type {
   GroupInfo,
@@ -115,6 +115,11 @@ export class FakeAuth implements AuthService {
   async loginUrl(handle: string, nonce: string) {
     this.loginNonce = nonce;
     return `https://pds.test/authorize?login_hint=${handle}`;
+  }
+  async signupUrl(provider: string, nonce: string) {
+    if (provider.includes('nosignup')) throw new SignupUnsupported(provider);
+    this.loginNonce = nonce;
+    return `${provider}/authorize?prompt=create`;
   }
   async createdGroupUrl(user: string, group: string) {
     return `https://host.test/authorize?created=${group}&user=${user}`;

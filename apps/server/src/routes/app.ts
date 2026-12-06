@@ -16,7 +16,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
-import type { AuthService } from '../auth/oauth.ts';
+import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { GroupInfo, GroupSession, GroupStorage, LedgerWrite, Member } from '../storage/types.ts';
 
@@ -107,6 +107,28 @@ export function createApp({ auth, storage, config }: Deps) {
     }
   });
 
+  app.post('/api/signup', async (c) => {
+    const { provider } = await body(c);
+    if (typeof provider !== 'string' || !provider.trim()) return c.json({ error: 'InvalidProvider' }, 400);
+    try {
+      const nonce = randomBytes(16).toString('base64url');
+      const url = await auth.signupUrl(provider, nonce);
+      setCookie(c, LOGIN_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/oauth', maxAge: 600 });
+      return c.json({ url });
+    } catch (e) {
+      if (e instanceof SignupUnsupported) {
+        return c.json(
+          {
+            error: 'SignupUnsupported',
+            message: "That provider can't create accounts from here. Make one on its site, then sign in."
+          },
+          400
+        );
+      }
+      return c.json({ error: 'InvalidProvider', message: 'Could not reach that provider' }, 400);
+    }
+  });
+
   app.get('/oauth/callback', async (c) => {
     try {
       const nonce = getCookie(c, LOGIN_COOKIE);
@@ -148,7 +170,7 @@ export function createApp({ auth, storage, config }: Deps) {
 
   // Everything below needs a signed-in user.
   app.use('/api/*', async (c, next) => {
-    if (c.req.path === '/api/login') return next();
+    if (c.req.path === '/api/login' || c.req.path === '/api/signup') return next();
     const user = await signedInUser(c);
     if (!user) return c.json({ error: 'AuthRequired' }, 401);
     c.set('user', user);

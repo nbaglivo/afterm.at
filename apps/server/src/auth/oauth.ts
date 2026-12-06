@@ -19,12 +19,34 @@ export type Stores = { state: Store<NodeSavedState>; sessions: Store<NodeSavedSe
 export const CALLBACK_PATH = '/oauth/callback';
 export const GROUP_CALLBACK_PATH = '/oauth/group-callback';
 
+/** The provider does not advertise `prompt=create`, so it can't open account creation for an app. */
+export class SignupUnsupported extends Error {
+  constructor(provider: string) {
+    super(`${provider} does not take sign-ups from apps`);
+  }
+}
+
+/** A provider's origin, from a bare host name or a URL with no path. */
+function providerOrigin(provider: string, allowHttp: boolean) {
+  const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(provider) ? provider : `https://${provider}`);
+  const schemes = allowHttp ? ['https:', 'http:'] : ['https:'];
+  if (!schemes.includes(url.protocol) || url.pathname !== '/' || url.search || url.hash || url.username) {
+    throw new TypeError('Not a provider address');
+  }
+  return url.origin;
+}
+
 /** What routes need from auth; faked in route tests. */
 export interface AuthService {
   readonly clientMetadata: object;
   readonly jwks: object;
   /** `nonce` is also kept in a cookie of the browser that starts the login. */
   loginUrl(handle: string, nonce: string): Promise<string>;
+  /**
+   * Opens account creation at `provider` (an AT Protocol PDS or entryway);
+   * it returns to the login callback signed in. Throws SignupUnsupported.
+   */
+  signupUrl(provider: string, nonce: string): Promise<string>;
   /** Signs the app in as a group the user just founded: its callback reports it as created. */
   createdGroupUrl(user: string, group: string): Promise<string>;
   connectGroupUrl(user: string, group: string): Promise<string>;
@@ -154,6 +176,19 @@ export class Auth implements AuthService {
 
   async loginUrl(handle: string, nonce: string) {
     const url = await this.personal.authorize(handle, {
+      scope: personalScope(this.names),
+      state: encodeState({ kind: 'login', nonce }),
+      redirect_uri: this.redirect(CALLBACK_PATH) as never
+    });
+    return url.toString();
+  }
+
+  async signupUrl(provider: string, nonce: string) {
+    const origin = providerOrigin(provider.trim(), this.config.plcDirectoryUrl.startsWith('http:'));
+    const { metadata } = await this.personal.oauthResolver.resolveFromService(origin);
+    if (!metadata.prompt_values_supported?.includes('create')) throw new SignupUnsupported(origin);
+    const url = await this.personal.authorize(origin, {
+      prompt: 'create',
       scope: personalScope(this.names),
       state: encodeState({ kind: 'login', nonce }),
       redirect_uri: this.redirect(CALLBACK_PATH) as never

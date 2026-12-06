@@ -74,6 +74,24 @@ describe('sessions', () => {
     expect(cb.headers.get('set-cookie')).toMatch(/afterm_session=.*HttpOnly/);
   });
 
+  it('starts sign-up at the chosen provider and finishes like a login', async () => {
+    const res = await as(null).post('/api/signup', { provider: 'https://eurosky.test' });
+    expect(await res.json()).toEqual({ url: 'https://eurosky.test/authorize?prompt=create' });
+    const nonce = /afterm_login=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1];
+    expect(nonce).toBeTruthy();
+    auth.nextLogin = alice;
+    const cb = await app.request('/oauth/callback?code=x&state=y', { headers: { cookie: `afterm_login=${nonce}` } });
+    expect(cb.headers.get('location')).toBe('http://web.test/');
+  });
+
+  it('says when a provider takes no sign-ups from apps', async () => {
+    const res = await as(null).post('/api/signup', { provider: 'https://nosignup.test' });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('SignupUnsupported');
+    const bad = await as(null).post('/api/signup', { provider: '' });
+    expect((await bad.json()).error).toBe('InvalidProvider');
+  });
+
   it('refuses a login callback started in another browser', async () => {
     auth.nextLogin = alice;
     const cb = await app.request('/oauth/callback?code=x&state=y');
