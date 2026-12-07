@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
 import { HomeIcon, Link, Plus } from './bits.tsx';
 import { Footer } from './Flourish.tsx';
@@ -32,30 +32,32 @@ export function Shell({ me, route, onSignOut, children }: Props) {
           <Plus />
           Add expense
         </Link>
-        <nav aria-label="Main" className="side-list">
-          <Link to={paths.home} className="side-link" aria-current={route.page === 'home' ? 'page' : undefined}>
-            <HomeIcon />
-            Overview
-          </Link>
-        </nav>
-        <nav aria-label="Groups" className="side-list">
-          <span className="eyebrow">Groups</span>
-          {groups === null && <SideGroupsSkeleton />}
-          {groups?.map((g, i) => (
-            <Link
-              key={g.did}
-              to={paths.group(g.did)}
-              className="side-link"
-              aria-current={current === g.did ? 'page' : undefined}
-            >
-              <span className="swatch" style={{ background: pick(DOT, i) }} />
-              {groupName(g)}
+        <SideScroll>
+          <nav aria-label="Main" className="side-list">
+            <Link to={paths.home} className="side-link" aria-current={route.page === 'home' ? 'page' : undefined}>
+              <HomeIcon />
+              Overview
             </Link>
-          ))}
-          <Link to={paths.newGroup} className="side-link quiet" aria-current={route.page === 'newGroup' ? 'page' : undefined}>
-            + New group
-          </Link>
-        </nav>
+          </nav>
+          <nav aria-label="Groups" className="side-list">
+            <span className="eyebrow">Groups</span>
+            {groups === null && <SideGroupsSkeleton />}
+            {groups?.map((g, i) => (
+              <Link
+                key={g.did}
+                to={paths.group(g.did)}
+                className="side-link"
+                aria-current={current === g.did ? 'page' : undefined}
+              >
+                <span className="swatch" style={{ background: pick(DOT, i) }} />
+                {groupName(g)}
+              </Link>
+            ))}
+            <Link to={paths.newGroup} className="side-link quiet" aria-current={route.page === 'newGroup' ? 'page' : undefined}>
+              + New group
+            </Link>
+          </nav>
+        </SideScroll>
         <div className="me">
           <span className="avatar" style={{ width: 36, height: 36, fontSize: 12, background: DOT[0] }}>
             {initials(me.did, people)}
@@ -72,6 +74,33 @@ export function Shell({ me, route, onSignOut, children }: Props) {
         <main>{children}</main>
         <Footer />
       </div>
+    </div>
+  );
+}
+
+/** The sidebar's lists: on wide screens they scroll between the pinned top and the account, fading where more is hidden. */
+function SideScroll({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ top: false, bottom: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () =>
+      setFade({ top: el.scrollTop > 2, bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 2 });
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    sizes?.observe(el);
+    for (const child of el.children) sizes?.observe(child);
+    return () => {
+      el.removeEventListener('scroll', update);
+      sizes?.disconnect();
+    };
+  }, []);
+  const className = ['side-scroll', fade.top && 'fade-top', fade.bottom && 'fade-bottom'].filter(Boolean).join(' ');
+  return (
+    <div ref={ref} className={className}>
+      {children}
     </div>
   );
 }
