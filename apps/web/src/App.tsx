@@ -9,6 +9,7 @@ import { NewGroup } from './NewGroup.tsx';
 import { paths, route as routeOf, usePath } from './router.ts';
 import { SettleUp } from './SettleUp.tsx';
 import { Shell } from './Shell.tsx';
+import { Boot } from './Skeleton.tsx';
 import './styles.css';
 
 export function App() {
@@ -20,7 +21,7 @@ export function App() {
   }, []);
   useEffect(load, [load]);
 
-  if (me === undefined) return <p className="muted boot">Loading…</p>;
+  if (me === undefined) return <Boot />;
   if (me === null) return <Login signup={path === paths.signup} />;
 
   const route = routeOf(path);
