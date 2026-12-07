@@ -109,7 +109,6 @@ function SignIn() {
   }
 
   return (
-    <>
       <form onSubmit={submit} className="card panel panel-gap">
         <label className="field">
           <span className="field-label">Your handle</span>
@@ -139,10 +138,6 @@ function SignIn() {
           </p>
         )}
       </form>
-      <p className="login-switch">
-        New here? <Link to={paths.signup}>Create an account</Link>
-      </p>
-    </>
   );
 }
 
@@ -179,7 +174,6 @@ function Signup() {
   }
 
   return (
-    <>
       <section className="card panel signup">
         <div>
           <h2 className="signup-title">Create an account</h2>
@@ -232,9 +226,5 @@ function Signup() {
         </form>
         {error && <p className="error">{error}</p>}
       </section>
-      <p className="login-switch">
-        Already have an account? <Link to={paths.home}>Sign in</Link>
-      </p>
-    </>
   );
 }
