@@ -51,7 +51,7 @@ const BUBBLES: Bubble[] = [
 
 /**
  * Expense pills rising through the hero, one after another. Put it first in
- * the hero: it stays between the hero's heading and its right edge.
+ * the hero: it stays between the hero's text and its right edge.
  */
 export function HeroBubbles() {
   const on = useAnimations();
@@ -71,7 +71,7 @@ export function HeroBubbles() {
     who.textContent = b.who;
     el.append(e, who, ` ${b.what}`);
     const hero = root.getBoundingClientRect();
-    const heading = root.parentElement?.querySelector('h1')?.getBoundingClientRect();
+    const heading = root.parentElement?.querySelector('.hero-text')?.getBoundingClientRect();
     const from = (heading ? heading.right - hero.left : 0) + 12;
     const to = hero.width - 330;
     el.style.left = `${to > from ? rnd(from, to) : rnd(10, Math.max(10, hero.width - 260))}px`;

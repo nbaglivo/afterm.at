@@ -22,13 +22,29 @@ export function Login({ signup = false }: { signup?: boolean }) {
       </header>
       <section className="hero landing-hero">
         <HeroBubbles />
-        <div className="hero-text landing-text">
-          <h1 className="display huge">A simple way to share expenses with your group</h1>
-          <p className="landing-lede">
-            No ads. No usage limits. Your data stays yours, thanks to the{" "}
-            <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
-          </p>
-        </div>
+        {signup ? (
+          <div className="hero-text landing-text">
+            <h1 className="display huge">Create your account</h1>
+            <p className="landing-lede">
+              Pick a provider. Your account will work on Afterm.at, Bluesky and
+              other apps built on the{" "}
+              <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
+            </p>
+            <p className="landing-note">
+              Choosing one takes you to their site to create your account, then
+              brings you back here signed in. You can switch your handle to your
+              own domain later.
+            </p>
+          </div>
+        ) : (
+          <div className="hero-text landing-text">
+            <h1 className="display huge">A simple way to share expenses with your group</h1>
+            <p className="landing-lede">
+              No ads. No usage limits. Your data stays yours, thanks to the{" "}
+              <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
+            </p>
+          </div>
+        )}
         <div className="landing-form">{signup ? <Signup /> : <SignIn />}</div>
       </section>
       <ul className="promises">
@@ -195,13 +211,7 @@ function Signup() {
 
   return (
     <section className="card panel signup">
-      <div>
-        <h2 className="signup-title">Create an account</h2>
-        <p className="muted">
-          Your account lives with a provider you pick, and works across AT
-          Protocol apps. You can move it later.
-        </p>
-      </div>
+      <h2 className="field-label">Choose a provider</h2>
       <div className="signup-providers">
         {PROVIDERS.map((p) => (
           <button

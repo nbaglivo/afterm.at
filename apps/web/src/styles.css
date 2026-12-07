@@ -297,8 +297,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .history li:last-child { border-bottom: 0; padding-bottom: 0; }
 
 /* Login */
-.signup-title { margin: 0 0 6px; font: 400 22px var(--display); }
-.signup .muted { margin: 0; font-size: 14px; }
 .signup-providers { display: flex; flex-direction: column; gap: 8px; }
 .signup-provider {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px;
@@ -370,9 +368,10 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .landing .brand { padding: 0; }
 .landing-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 0 4px; }
 .landing-hero { align-items: center; padding: 44px 52px; gap: 32px; min-height: 380px; }
-.landing-text { flex: 1 1 420px; gap: 18px; }
+.landing-text { flex: 0 1 460px; gap: 18px; }
 .landing-text h1.display { font-size: clamp(38px, 4.4vw, 58px); letter-spacing: -1.4px; }
 .landing-text h1 { max-width: 12ch; }
+.landing-note { font-size: 15px; line-height: 1.55; color: var(--ink-2); max-width: 44ch; }
 .landing-lede { font-size: 18px; line-height: 1.5; color: var(--ink-2); max-width: 34ch; }
 .landing-lede a, .promise a { color: var(--rose); text-decoration: underline; text-underline-offset: 3px; }
 .landing-form { flex: 0 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
