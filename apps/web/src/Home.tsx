@@ -5,6 +5,7 @@ import { HeroBubbles } from './Flourish.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
+import { Bone, GroupCardsSkeleton } from './Skeleton.tsx';
 
 type Totals = { owed: Record<string, number>; owe: Record<string, number>; spent: Record<string, number> };
 
@@ -47,7 +48,7 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
       </div>
       <div className="chip-row">
         {!summary ? (
-          <span className="chip">{info.connected === false ? 'connect to open' : '…'}</span>
+          info.connected === false ? <span className="chip">connect to open</span> : <Bone w={150} h={30} r={999} />
         ) : chips.length === 0 ? (
           <span className="chip">all settled up</span>
         ) : (
@@ -140,7 +141,7 @@ export function Home({ me }: { me: string }) {
       <section className="stack-sm">
         <h2 className="display md">Your groups</h2>
         {groups === null ? (
-          <p className="muted">Loading…</p>
+          <GroupCardsSkeleton />
         ) : groups.length === 0 ? (
           <p className="muted">
             No groups yet. <Link to={paths.newGroup}>Start one</Link>.

@@ -6,6 +6,7 @@ import { Ledger } from './Ledger.tsx';
 import { byMagnitude, money, monthName, monthStart, namesList } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
+import { GroupPageSkeleton } from './Skeleton.tsx';
 import { GroupGate, useGroup } from './useGroup.tsx';
 
 export function GroupPage({ group, me }: { group: string; me: string }) {
@@ -13,7 +14,7 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
   const [inviting, setInviting] = useState(false);
 
   return (
-    <GroupGate group={group} state={state}>
+    <GroupGate group={group} state={state} skeleton={<GroupPageSkeleton />}>
       {(view) => {
         const members = view.members.map((m) => m.did);
         const since = monthStart();

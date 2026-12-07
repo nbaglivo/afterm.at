@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiError, type GroupView, api, go } from './api.ts';
+import { PageSkeleton } from './Skeleton.tsx';
 
 export function useGroup(group: string) {
   const [view, setView] = useState<GroupView | null>(null);
@@ -18,10 +19,12 @@ export function useGroup(group: string) {
 export function GroupGate({
   group,
   state,
+  skeleton = <PageSkeleton />,
   children
 }: {
   group: string;
   state: ReturnType<typeof useGroup>;
+  skeleton?: ReactNode;
   children: (view: GroupView) => ReactNode;
 }) {
   const { view, error } = state;
@@ -38,6 +41,6 @@ export function GroupGate({
   if (error?.error === 'NotAMember')
     return <p className="card notice error">You are not a member of this group.</p>;
   if (error) return <p className="card notice error">{error.message}</p>;
-  if (!view) return <p className="muted">Loading…</p>;
+  if (!view) return <>{skeleton}</>;
   return <>{children(view)}</>;
 }

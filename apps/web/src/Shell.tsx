@@ -5,11 +5,12 @@ import { Footer } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { type Route, paths } from './router.ts';
+import { SideGroupsSkeleton } from './Skeleton.tsx';
 
 type Props = { me: Me; route: Route; onSignOut: () => void; children: ReactNode };
 
 export function Shell({ me, route, onSignOut, children }: Props) {
-  const [groups, setGroups] = useState<GroupInfo[]>([]);
+  const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   useEffect(() => {
     api.groups().then((r) => setGroups(r.groups), () => setGroups([]));
   }, []);
@@ -38,7 +39,8 @@ export function Shell({ me, route, onSignOut, children }: Props) {
         </nav>
         <nav aria-label="Groups" className="side-list">
           <span className="eyebrow">Groups</span>
-          {groups.map((g, i) => (
+          {groups === null && <SideGroupsSkeleton />}
+          {groups?.map((g, i) => (
             <Link
               key={g.did}
               to={paths.group(g.did)}

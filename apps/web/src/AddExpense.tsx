@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { type GroupInfo, api } from './api.ts';
 import { Link, PageHead } from './bits.tsx';
 import { ExpenseForm } from './ExpenseForm.tsx';
+import { GroupCardsSkeleton } from './Skeleton.tsx';
 import { CARD, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { navigate, paths } from './router.ts';
@@ -48,7 +49,7 @@ export function PickGroup() {
     <div className="narrow stack">
       <PageHead crumbs={<><Link to={paths.home}>Overview</Link> / New expense</>} title="Which group is it for?" />
       {groups === null ? (
-        <p className="muted">Loading…</p>
+        <GroupCardsSkeleton chips={false} />
       ) : groups.length === 0 ? (
         <p className="muted">
           You're in no group yet. <Link to={paths.newGroup}>Start one</Link>.

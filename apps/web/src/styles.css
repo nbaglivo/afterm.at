@@ -48,7 +48,16 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 .error { color: #B42318; }
 .ok { color: var(--pos); }
 .nowrap { white-space: nowrap; }
-.boot { padding: 2rem; }
+
+/* Skeletons */
+.bone {
+  display: block; flex: none; max-width: 100%;
+  background: linear-gradient(90deg, rgba(42, 36, 56, .07) 30%, rgba(42, 36, 56, .13) 50%, rgba(42, 36, 56, .07) 70%) 0 0 / 300% 100%;
+  animation: bone 1.4s ease-in-out infinite;
+}
+.bone-row { display: flex; align-items: center; gap: 12px; }
+@keyframes bone { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
 
 .stack { display: flex; flex-direction: column; gap: 24px; }
 .stack-sm { display: flex; flex-direction: column; gap: 14px; }
