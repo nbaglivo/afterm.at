@@ -74,6 +74,10 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 .content > main { flex: 1; }
 .brand { font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: -0.5px; padding: 0 8px; }
 .brand span { color: var(--rose); }
+.brand .alpha {
+  display: inline-block; vertical-align: middle; margin: -4px 0 0 8px; padding: 3px 8px; border-radius: 999px;
+  background: var(--accent); color: var(--ink); font: 500 11px var(--mono); letter-spacing: .5px;
+}
 .side-list { display: flex; flex-direction: column; gap: 2px; }
 .eyebrow { padding: 0 12px 8px; font-family: var(--mono); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .side-link { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; font-size: 15px; }

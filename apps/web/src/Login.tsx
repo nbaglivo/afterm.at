@@ -13,6 +13,7 @@ export function Login({ signup = false }: { signup?: boolean }) {
       <main className="login" ref={column}>
         <span className="brand">
           Afterm<span>.at</span>
+          <span className="alpha">alpha</span>
         </span>
         <section className="hero">
           <div className="hero-text">

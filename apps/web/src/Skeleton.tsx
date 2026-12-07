@@ -111,6 +111,7 @@ export function Boot() {
       <aside className="sidebar">
         <span className="brand">
           Afterm<span>.at</span>
+          <span className="alpha">alpha</span>
         </span>
         <Bone h={46} r={999} />
         <div className="side-list">

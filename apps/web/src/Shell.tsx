@@ -22,6 +22,7 @@ export function Shell({ me, route, onSignOut, children }: Props) {
       <aside className="sidebar">
         <Link to={paths.home} className="brand">
           Afterm<span>.at</span>
+          <span className="alpha">alpha</span>
         </Link>
         <Link
           to={paths.addExpense(current)}
