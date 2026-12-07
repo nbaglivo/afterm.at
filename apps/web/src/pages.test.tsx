@@ -138,17 +138,8 @@ describe('overview', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
   });
 
-  it('floats made-up expenses through the hero, not real ones, unless animations are off', async () => {
-    const summary = {
-      groups: [
-        {
-          did: group, displayName: 'Trip', members: 2, balance: {}, spent: {},
-          recent: [
-            { uri: 'at://x/1', title: 'Secret dinner', amount: 900, currency: 'EUR', paidBy: bob, paidByHandle: 'bob.test', createdAt: '2026-12-02T10:00:00Z' }
-          ]
-        }
-      ]
-    };
+  it('floats made-up expenses through the hero, unless animations are off', async () => {
+    const summary = { groups: [{ did: group, displayName: 'Trip', members: 2, balance: {}, spent: {} }] };
     mockApi({
       'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
       'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }] } },
@@ -160,7 +151,6 @@ describe('overview', () => {
     const first = container.querySelector('.hero .bubble')!;
     expect(first.textContent).toBe('Ana pizza night · €42.00');
     expect(first.querySelector('svg.ic')).toBeTruthy();
-    expect(container.querySelector('.hero')!.textContent).not.toContain('Secret dinner');
     fireEvent.click(screen.getByRole('switch', { name: /animations/i }));
     expect(container.querySelector('.hero .bubble')).toBeNull();
   });

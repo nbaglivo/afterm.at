@@ -322,21 +322,9 @@ describe('summary', () => {
         displayName: 'Trip',
         members: 3,
         balance: { EUR: 300, USD: -100 },
-        spent: { EUR: 900, USD: 300 },
-        recent: [
-          expect.objectContaining({ title: 'Taxi', amount: 300, currency: 'USD', paidBy: bob, paidByHandle: 'bob.test' }),
-          expect.objectContaining({ title: 'Taxi', amount: 900, currency: 'EUR', paidBy: alice, paidByHandle: 'alice.test' })
-        ]
+        spent: { EUR: 900, USD: 300 }
       }
     ]);
-  });
-
-  it('lists at most the eight latest live expenses, newest first', async () => {
-    for (let i = 1; i <= 10; i++) await as(alice).post(`/api/groups/${group}/expenses`, { ...taxi, title: `Taxi ${i}` });
-    const body = await (await as(alice).get('/api/summary')).json();
-    expect(body.groups[0].recent.map((e: { title: string }) => e.title)).toEqual(
-      ['Taxi 10', 'Taxi 9', 'Taxi 8', 'Taxi 7', 'Taxi 6', 'Taxi 5', 'Taxi 4', 'Taxi 3']
-    );
   });
 
   it('counts nothing spent before the date and leaves out groups without a session', async () => {
