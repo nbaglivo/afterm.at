@@ -104,6 +104,13 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 .btn-sm { height: 36px; padding: 0 14px; font-size: 13px; gap: 6px; }
 .btn-danger { background: #fff; color: #B42318; border: 1px solid #F3C7C2; }
 .btn:disabled { opacity: .45; cursor: default; }
+.btn[aria-busy="true"] { opacity: 1; cursor: progress; }
+.spinner {
+  display: inline-block; width: 1em; height: 1em; flex: none; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
 button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 button.link:hover { color: var(--rose); }
 .stack > button.link { align-self: flex-start; }
@@ -278,6 +285,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .signup-providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .signup-provider { height: auto; padding: 14px 20px; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
 .signup-where { font: 400 12px var(--mono); color: var(--muted); }
+.signup-provider .spinner { margin-right: 8px; vertical-align: -2px; }
 .signup-other { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .signup-other .field { flex: 1 1 220px; }
 

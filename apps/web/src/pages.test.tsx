@@ -51,6 +51,31 @@ describe('login', () => {
     expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alice.test' });
   });
 
+  it('shows it is working while the sign-in starts', async () => {
+    mockApi({
+      'GET /api/me': { status: 401, json: { error: 'AuthRequired' } },
+      'POST /api/login': { json: { url: 'https://pds.test/authorize' } }
+    });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/handle/i), { target: { value: 'alice.test' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    const button = screen.getByRole('button', { name: /signing in/i });
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('.spinner')).not.toBeNull();
+  });
+
+  it('shows which provider it is reaching while an account is started', async () => {
+    at('/signup');
+    mockApi({
+      'GET /api/me': { status: 401, json: { error: 'AuthRequired' } },
+      'POST /api/signup': { json: { url: 'https://eurosky.test/authorize' } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /eurosky/i }));
+    expect(screen.getByRole('button', { name: /eurosky/i }).getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('button', { name: /bluesky/i }).getAttribute('aria-busy')).toBeNull();
+  });
+
   it('links to sign-up, which links back to sign in', async () => {
     mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
     render(<App />);

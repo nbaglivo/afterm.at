@@ -59,8 +59,15 @@ function SignIn() {
           />
         </label>
         <div className="actions">
-          <button className="btn btn-dark btn-lg" disabled={busy}>
-            Sign in
+          <button className="btn btn-dark btn-lg" disabled={busy} aria-busy={busy || undefined}>
+            {busy ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                Signing in…
+              </>
+            ) : (
+              "Sign in"
+            )}
           </button>
         </div>
         {(error || failed) && (
@@ -89,16 +96,17 @@ const PROVIDERS = [
 function Signup() {
   const [other, setOther] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const busy = pending !== null;
 
   async function start(provider: string) {
-    setBusy(true);
+    setPending(provider);
     setError(null);
     try {
       go((await api.signup(provider)).url);
     } catch (err) {
       setError((err as Error).message);
-      setBusy(false);
+      setPending(null);
     }
   }
 
@@ -124,9 +132,15 @@ function Signup() {
               type="button"
               className="btn btn-soft btn-lg signup-provider"
               disabled={busy}
+              aria-busy={pending === p.url || undefined}
               onClick={() => start(p.url)}
             >
-              <span>{p.name}</span>
+              <span>
+                {pending === p.url && (
+                  <span className="spinner" aria-hidden="true" />
+                )}
+                {p.name}
+              </span>
               <span className="signup-where">{p.where}</span>
             </button>
           ))}
@@ -142,7 +156,14 @@ function Signup() {
               required
             />
           </label>
-          <button className="btn btn-dark btn-md" disabled={busy}>
+          <button
+            className="btn btn-dark btn-md"
+            disabled={busy}
+            aria-busy={pending === other || undefined}
+          >
+            {pending === other && (
+              <span className="spinner" aria-hidden="true" />
+            )}
             Create account
           </button>
         </form>
