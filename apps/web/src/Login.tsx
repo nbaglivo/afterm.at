@@ -1,29 +1,92 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, type ReactNode, useRef, useState } from "react";
 import { api, go } from "./api.ts";
 import { Link } from "./bits.tsx";
-import { Drift, Footer } from "./Flourish.tsx";
+import { Drift, Footer, HeroBubbles } from "./Flourish.tsx";
+import { type IconName, iconParts } from "./icons.ts";
 import { paths } from "./router.ts";
 
-/** The signed-out page: sign in with a handle, or, at /signup, create an account. */
+/** The signed-out page: what Afterm.at is, with sign-in, or, at /signup, account creation. */
 export function Login({ signup = false }: { signup?: boolean }) {
   const column = useRef<HTMLElement>(null);
   return (
     <>
       <Drift around={column} />
-      <main className="login" ref={column}>
-        <span className="brand">
-          Afterm<span>.at</span>
-          <span className="alpha">alpha</span>
-        </span>
-        <section className="hero">
-          <div className="hero-text">
-            <h1 className="display xl">Share expenses with your friends</h1>
+      <main className="landing" ref={column}>
+        <header className="landing-top">
+          <span className="brand">
+            Afterm<span>.at</span>
+            <span className="alpha">alpha</span>
+          </span>
+          {signup ? (
+            <Link to={paths.home} className="btn btn-soft btn-sm">Sign in</Link>
+          ) : (
+            <Link to={paths.signup} className="btn btn-soft btn-sm">Create an account</Link>
+          )}
+        </header>
+        <section className="hero landing-hero">
+          <HeroBubbles />
+          <div className="hero-text landing-text">
+            <h1 className="display huge">A simple way to share expenses with your group</h1>
+            <p className="landing-lede">
+              No ads. No usage limits. Your data stays yours, thanks to the{" "}
+              <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
+            </p>
           </div>
+          <div className="landing-form">{signup ? <Signup /> : <SignIn />}</div>
         </section>
-        {signup ? <Signup /> : <SignIn />}
+        <ul className="promises">
+          {PROMISES.map((p) => (
+            <li key={p.title} className="promise">
+              <span className="promise-icon" style={{ background: p.bg }}>
+                <Icon name={p.icon} />
+              </span>
+              <h2 className="promise-title">{p.title}</h2>
+              <p className="muted">{p.text}</p>
+            </li>
+          ))}
+        </ul>
         <Footer />
       </main>
     </>
+  );
+}
+
+const PROMISES: { icon: IconName; bg: string; title: string; text: ReactNode }[] = [
+  {
+    icon: "receipt",
+    bg: "var(--pink)",
+    title: "No ads",
+    text: "Nothing to sell you, and nobody watching what you spend.",
+  },
+  {
+    icon: "cart",
+    bg: "var(--pos-bg)",
+    title: "No usage limits",
+    text: "As many groups, expenses and friends as you like. No daily caps.",
+  },
+  {
+    icon: "home",
+    bg: "var(--lav)",
+    title: "Your data stays yours",
+    text: (
+      <>
+        Your expenses live in your own account on the{" "}
+        <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>,
+        and go wherever it goes.
+      </>
+    ),
+  },
+];
+
+function Icon({ name }: { name: IconName }) {
+  const { stroke, tint, body } = iconParts(name);
+  return (
+    <svg
+      className="ic"
+      viewBox="0 0 24 24"
+      style={{ "--c": stroke, "--tint": tint } as CSSProperties}
+      dangerouslySetInnerHTML={{ __html: body }}
+    />
   );
 }
 
