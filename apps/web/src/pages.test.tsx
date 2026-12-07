@@ -118,15 +118,15 @@ describe('login', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it('drifts expense icons until the animations switch turns them off', async () => {
+  it('floats expense bubbles until the animations switch turns them off', async () => {
     mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
     const { container } = render(<App />);
     const toggle = await screen.findByRole('switch', { name: /animations/i });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
-    await waitFor(() => expect(container.querySelector('.drift svg.ic')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.hero .bubble svg.ic')).toBeTruthy());
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(container.querySelector('.drift')).toBeNull();
+    expect(container.querySelector('.hero .bubble')).toBeNull();
     expect(localStorage.getItem('afterm.animations')).toBe('off');
   });
 });

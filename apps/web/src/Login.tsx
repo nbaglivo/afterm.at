@@ -1,53 +1,49 @@
-import { type CSSProperties, type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, type ReactNode, useState } from "react";
 import { api, go } from "./api.ts";
 import { Link } from "./bits.tsx";
-import { Drift, Footer, HeroBubbles } from "./Flourish.tsx";
+import { Footer, HeroBubbles } from "./Flourish.tsx";
 import { type IconName, iconParts } from "./icons.ts";
 import { paths } from "./router.ts";
 
 /** The signed-out page: what Afterm.at is, with sign-in, or, at /signup, account creation. */
 export function Login({ signup = false }: { signup?: boolean }) {
-  const column = useRef<HTMLElement>(null);
   return (
-    <>
-      <Drift around={column} />
-      <main className="landing" ref={column}>
-        <header className="landing-top">
-          <span className="brand">
-            Afterm<span>.at</span>
-            <span className="alpha">alpha</span>
-          </span>
-          {signup ? (
-            <Link to={paths.home} className="btn btn-soft btn-sm">Sign in</Link>
-          ) : (
-            <Link to={paths.signup} className="btn btn-soft btn-sm">Create an account</Link>
-          )}
-        </header>
-        <section className="hero landing-hero">
-          <HeroBubbles />
-          <div className="hero-text landing-text">
-            <h1 className="display huge">A simple way to share expenses with your group</h1>
-            <p className="landing-lede">
-              No ads. No usage limits. Your data stays yours, thanks to the{" "}
-              <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
-            </p>
-          </div>
-          <div className="landing-form">{signup ? <Signup /> : <SignIn />}</div>
-        </section>
-        <ul className="promises">
-          {PROMISES.map((p) => (
-            <li key={p.title} className="promise">
-              <span className="promise-icon" style={{ background: p.bg }}>
-                <Icon name={p.icon} />
-              </span>
-              <h2 className="promise-title">{p.title}</h2>
-              <p className="muted">{p.text}</p>
-            </li>
-          ))}
-        </ul>
-        <Footer />
-      </main>
-    </>
+    <main className="landing">
+      <header className="landing-top">
+        <span className="brand">
+          Afterm<span>.at</span>
+          <span className="alpha">alpha</span>
+        </span>
+        {signup ? (
+          <Link to={paths.home} className="btn btn-soft btn-sm">Sign in</Link>
+        ) : (
+          <Link to={paths.signup} className="btn btn-soft btn-sm">Create an account</Link>
+        )}
+      </header>
+      <section className="hero landing-hero">
+        <HeroBubbles />
+        <div className="hero-text landing-text">
+          <h1 className="display huge">A simple way to share expenses with your group</h1>
+          <p className="landing-lede">
+            No ads. No usage limits. Your data stays yours, thanks to the{" "}
+            <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
+          </p>
+        </div>
+        <div className="landing-form">{signup ? <Signup /> : <SignIn />}</div>
+      </section>
+      <ul className="promises">
+        {PROMISES.map((p) => (
+          <li key={p.title} className="promise">
+            <span className="promise-icon" style={{ background: p.bg }}>
+              <Icon name={p.icon} />
+            </span>
+            <h2 className="promise-title">{p.title}</h2>
+            <p className="muted">{p.text}</p>
+          </li>
+        ))}
+      </ul>
+      <Footer />
+    </main>
   );
 }
 
