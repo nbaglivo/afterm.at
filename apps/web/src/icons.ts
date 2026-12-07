@@ -54,6 +54,13 @@ export const ICON_NAMES = Object.keys(ICONS) as IconName[];
 /** Whether the icon is drawn in colour, rather than in ink. */
 export const coloured = (name: IconName) => TONES[ICONS[name][0]][1] !== '';
 
+/** The icon's stroke colour, light fill and SVG body, for drawing it in JSX. */
+export function iconParts(name: IconName) {
+  const [tone, body] = ICONS[name];
+  const [stroke, tint] = TONES[tone];
+  return { stroke, tint, body };
+}
+
 /** The icon as an SVG element, for the animations that build their own DOM. */
 export function iconElement(name: IconName): SVGSVGElement {
   const [tone, body] = ICONS[name];

@@ -1,5 +1,5 @@
-import { type RefObject, useEffect, useRef } from 'react';
-import { ICON_NAMES, type IconName, coloured, iconElement } from './icons.ts';
+import { type CSSProperties, type RefObject, useEffect, useRef } from 'react';
+import { ICON_NAMES, type IconName, coloured, iconElement, iconParts } from './icons.ts';
 import { setAnimations, useAnimations } from './motion.ts';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -133,7 +133,9 @@ export function HeroBubbles() {
   return <div ref={sky} className="hero-sky" aria-hidden="true" />;
 }
 
-/** The footer, with the switch for the animations. */
+const pizza = iconParts('pizza');
+
+/** The footer, with the switch for the animations: a pizza that rolls across, in colour when on. */
 export function Footer() {
   const on = useAnimations();
   return (
@@ -141,11 +143,17 @@ export function Footer() {
       <span>
         Afterm<span className="rose">.at</span>
       </span>
-      <button className="btn btn-soft btn-sm switch" role="switch" aria-checked={on} onClick={() => setAnimations(!on)}>
-        <span aria-hidden="true">{on ? '✨' : '⏸'}</span>
+      <button className="switch" role="switch" aria-checked={on} onClick={() => setAnimations(!on)}>
         Animations
-        <span className="switch-state" aria-hidden="true">
-          {on ? 'on' : 'off'}
+        <span className="switch-track" aria-hidden="true">
+          <span className="switch-knob">
+            <svg
+              className="ic"
+              viewBox="0 0 24 24"
+              style={{ '--c': pizza.stroke, '--tint': pizza.tint } as CSSProperties}
+              dangerouslySetInnerHTML={{ __html: pizza.body }}
+            />
+          </span>
         </span>
       </button>
     </footer>
