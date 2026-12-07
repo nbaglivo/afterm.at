@@ -16,11 +16,7 @@ export function Login({ signup = false }: { signup?: boolean }) {
         </span>
         <section className="hero">
           <div className="hero-text">
-            <p className="hero-kicker">Split the bill, keep the friends</p>
             <h1 className="display xl">Share expenses with your friends</h1>
-            <p className="hero-kicker">
-              Your group keeps its own private ledger.
-            </p>
           </div>
         </section>
         {signup ? <Signup /> : <SignIn />}

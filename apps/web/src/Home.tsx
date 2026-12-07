@@ -87,9 +87,9 @@ export function Home({ me }: { me: string }) {
       <section className="hero">
         <HeroBubbles />
         <div className="hero-text">
-          <p className="hero-kicker">
-            {summary.length ? `Across your ${summary.length === 1 ? 'group' : `${summary.length} groups`}` : 'Split the bill, keep the friends'}
-          </p>
+          {summary.length > 0 && (
+            <p className="hero-kicker">Across your {summary.length === 1 ? 'group' : `${summary.length} groups`}</p>
+          )}
           <h1 className="display xl">{headline(net, main, summary.length > 0)}</h1>
         </div>
         {settleable && (
