@@ -111,7 +111,9 @@ describe('login', () => {
       }
     });
     render(<App />);
-    fireEvent.change(await screen.findByLabelText(/other provider/i), { target: { value: 'pds.example' } });
+    expect(screen.queryByLabelText(/provider address/i)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /other provider/i }));
+    fireEvent.change(screen.getByLabelText(/provider address/i), { target: { value: 'pds.example' } });
     fireEvent.click(screen.getByRole('button', { name: /^create account$/i }));
     expect(await screen.findByText(/can't create accounts from here/i)).toBeTruthy();
     expect(calls.find((c) => c.key === 'POST /api/signup')!.body).toEqual({ provider: 'pds.example' });
