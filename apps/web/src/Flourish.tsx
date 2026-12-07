@@ -135,27 +135,34 @@ export function HeroBubbles() {
 
 const pizza = iconParts('pizza');
 
-/** The footer, with the switch for the animations: a pizza that rolls across, in colour when on. */
+/** The footer of the signed-out page, with the animations switch. */
 export function Footer() {
-  const on = useAnimations();
   return (
     <footer className="footer">
       <span>
         Afterm<span className="rose">.at</span>
       </span>
-      <button className="switch" role="switch" aria-checked={on} onClick={() => setAnimations(!on)}>
-        Animations
-        <span className="switch-track" aria-hidden="true">
-          <span className="switch-knob">
-            <svg
-              className="ic"
-              viewBox="0 0 24 24"
-              style={{ '--c': pizza.stroke, '--tint': pizza.tint } as CSSProperties}
-              dangerouslySetInnerHTML={{ __html: pizza.body }}
-            />
-          </span>
-        </span>
-      </button>
+      <AnimationsSwitch />
     </footer>
+  );
+}
+
+/** The switch for the animations: a pizza that rolls across, in colour when on. */
+export function AnimationsSwitch() {
+  const on = useAnimations();
+  return (
+    <button className="switch" role="switch" aria-checked={on} onClick={() => setAnimations(!on)}>
+      Animations
+      <span className="switch-track" aria-hidden="true">
+        <span className="switch-knob">
+          <svg
+            className="ic"
+            viewBox="0 0 24 24"
+            style={{ '--c': pizza.stroke, '--tint': pizza.tint } as CSSProperties}
+            dangerouslySetInnerHTML={{ __html: pizza.body }}
+          />
+        </span>
+      </span>
+    </button>
   );
 }

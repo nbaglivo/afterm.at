@@ -118,7 +118,7 @@ describe('login', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it('drifts expense icons until the footer switch turns them off', async () => {
+  it('drifts expense icons until the animations switch turns them off', async () => {
     mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
     const { container } = render(<App />);
     const toggle = await screen.findByRole('switch', { name: /animations/i });

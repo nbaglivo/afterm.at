@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
 import { HomeIcon, Link, Plus } from './bits.tsx';
-import { Footer } from './Flourish.tsx';
+import { AnimationsSwitch } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { type Route, paths } from './router.ts';
@@ -58,21 +58,23 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             </Link>
           </nav>
         </SideScroll>
-        <div className="me">
-          <span className="avatar" style={{ width: 36, height: 36, fontSize: 12, background: DOT[0] }}>
-            {initials(me.did, people)}
-          </span>
-          <span className="me-text">
-            <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
-            <button className="link" onClick={onSignOut}>
-              Sign out
-            </button>
-          </span>
+        <div className="side-foot">
+          <div className="me">
+            <span className="avatar" style={{ width: 36, height: 36, fontSize: 12, background: DOT[0] }}>
+              {initials(me.did, people)}
+            </span>
+            <span className="me-text">
+              <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
+              <button className="link" onClick={onSignOut}>
+                Sign out
+              </button>
+            </span>
+          </div>
+          <AnimationsSwitch />
         </div>
       </aside>
       <div className="content">
         <main>{children}</main>
-        <Footer />
       </div>
     </div>
   );
