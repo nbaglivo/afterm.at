@@ -93,12 +93,12 @@ describe('login', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it('drifts emoji until the footer switch turns them off', async () => {
+  it('drifts expense icons until the footer switch turns them off', async () => {
     mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
     const { container } = render(<App />);
     const toggle = await screen.findByRole('switch', { name: /animations/i });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
-    await waitFor(() => expect(container.querySelector('.drift')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.drift svg.ic')).toBeTruthy());
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(container.querySelector('.drift')).toBeNull();
@@ -138,14 +138,13 @@ describe('overview', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
   });
 
-  it('floats the latest expenses through the hero, unless animations are off', async () => {
+  it('floats made-up expenses through the hero, not real ones, unless animations are off', async () => {
     const summary = {
       groups: [
         {
           did: group, displayName: 'Trip', members: 2, balance: {}, spent: {},
           recent: [
-            { uri: 'at://x/1', title: 'Taxi', amount: 900, currency: 'EUR', paidBy: bob, paidByHandle: 'bob.test', createdAt: '2026-12-02T10:00:00Z' },
-            { uri: 'at://x/2', title: 'Pizza <b>', amount: 1850, currency: 'EUR', paidBy: alice, paidByHandle: 'alice.test', createdAt: '2026-12-03T10:00:00Z' }
+            { uri: 'at://x/1', title: 'Secret dinner', amount: 900, currency: 'EUR', paidBy: bob, paidByHandle: 'bob.test', createdAt: '2026-12-02T10:00:00Z' }
           ]
         }
       ]
@@ -158,7 +157,10 @@ describe('overview', () => {
     });
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector('.hero .bubble')).toBeTruthy());
-    expect(container.querySelector('.hero .bubble')!.textContent).toBe('🍕You Pizza <b> · €18.50');
+    const first = container.querySelector('.hero .bubble')!;
+    expect(first.textContent).toBe('Ana pizza night · €42.00');
+    expect(first.querySelector('svg.ic')).toBeTruthy();
+    expect(container.querySelector('.hero')!.textContent).not.toContain('Secret dinner');
     fireEvent.click(screen.getByRole('switch', { name: /animations/i }));
     expect(container.querySelector('.hero .bubble')).toBeNull();
   });

@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import { ALL_EMOJI, setAnimations, useAnimations } from './motion.ts';
+import { ICON_NAMES, type IconName, coloured, iconElement } from './icons.ts';
+import { setAnimations, useAnimations } from './motion.ts';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -30,7 +31,7 @@ function useTicker(tick: () => void, ms: number, on: boolean) {
   }, [ms, on]);
 }
 
-/** Expense emoji drifting up and fading behind the page, mostly in the margins around `around`. */
+/** Expense icons drifting up and fading behind the page, mostly in the margins around `around`. */
 export function Drift({ around }: { around: RefObject<HTMLElement | null> }) {
   const on = useAnimations();
   const sky = useRef<HTMLDivElement>(null);
@@ -39,7 +40,7 @@ export function Drift({ around }: { around: RefObject<HTMLElement | null> }) {
     if (!sky.current) return;
     const el = document.createElement('span');
     el.className = 'drift';
-    el.textContent = ALL_EMOJI[Math.floor(Math.random() * ALL_EMOJI.length)]!;
+    el.append(iconElement(ICON_NAMES[Math.floor(Math.random() * ICON_NAMES.length)]!));
     const col = around.current?.getBoundingClientRect();
     let x = rnd(0, innerWidth - 40);
     if (col) {
@@ -51,7 +52,7 @@ export function Drift({ around }: { around: RefObject<HTMLElement | null> }) {
     s.left = `${x}px`;
     s.top = `${rnd(innerHeight * 0.1, innerHeight - 40)}px`;
     s.setProperty('--size', `${rnd(24, 52)}px`);
-    s.setProperty('--alpha', rnd(0.35, 0.8).toFixed(2));
+    s.setProperty('--alpha', rnd(0.5, 0.85).toFixed(2));
     s.setProperty('--dx', `${rnd(-140, 140)}px`);
     s.setProperty('--dy', `${rnd(-220, -60)}px`);
     s.setProperty('--r0', `${rnd(-40, 40)}deg`);
@@ -75,26 +76,42 @@ export function Drift({ around }: { around: RefObject<HTMLElement | null> }) {
   return <div ref={sky} className="drift-sky" aria-hidden="true" />;
 }
 
-export type Bubble = { emoji: string; who: string; what: string };
+type Bubble = { icon: IconName; who: string; what: string };
+
+/** Made-up expenses for the hero: real ones would show people's spending to anyone looking at the screen. */
+const BUBBLES: Bubble[] = [
+  { icon: 'pizza', who: 'Ana', what: 'pizza night · €42.00' },
+  { icon: 'train', who: 'Leo', what: 'train to Lyon · €118.50' },
+  { icon: 'wine', who: 'Sam', what: 'aperitivo · €27.00' },
+  { icon: 'cart', who: 'Marta', what: 'groceries · €63.10' },
+  { icon: 'bed', who: 'Leo', what: 'cabin, two nights · €340.00' },
+  { icon: 'bulb', who: 'Ana', what: 'electricity · €58.40' },
+  { icon: 'mountain', who: 'Sam', what: 'lift passes · €96.00' },
+  { icon: 'coffee', who: 'Marta', what: 'coffees · €6.80' },
+  { icon: 'taxi', who: 'Ana', what: 'taxi home · €19.20' },
+  { icon: 'cake', who: 'Leo', what: 'birthday cake · €24.00' },
+  { icon: 'ticket', who: 'Sam', what: 'concert tickets · €75.00' },
+  { icon: 'fuel', who: 'Marta', what: 'fuel · €52.30' }
+];
 
 /**
  * Expense pills rising through the hero, one after another. Put it first in
  * the hero: it stays between the hero's heading and its right edge.
  */
-export function HeroBubbles({ bubbles }: { bubbles: Bubble[] }) {
-  const on = useAnimations() && bubbles.length > 0;
+export function HeroBubbles() {
+  const on = useAnimations();
   const sky = useRef<HTMLDivElement>(null);
   const next = useRef(0);
 
   const bubble = () => {
     const root = sky.current;
-    if (!root || !bubbles.length) return;
-    const b = bubbles[next.current++ % bubbles.length]!;
+    if (!root) return;
+    const b = BUBBLES[next.current++ % BUBBLES.length]!;
     const el = document.createElement('span');
     el.className = 'bubble';
     const e = document.createElement('span');
-    e.className = 'e';
-    e.textContent = b.emoji;
+    e.className = coloured(b.icon) ? 'e e-light' : 'e';
+    e.append(iconElement(b.icon));
     const who = document.createElement('b');
     who.textContent = b.who;
     el.append(e, who, ` ${b.what}`);
@@ -107,8 +124,7 @@ export function HeroBubbles({ bubbles }: { bubbles: Bubble[] }) {
     el.style.setProperty('--dur', `${rnd(5, 7.5)}s`);
     spawn(root, el);
   };
-  // Few expenses: slower, so the same one isn't on screen twice.
-  useTicker(bubble, Math.max(1400, 7000 / Math.max(1, bubbles.length)), on);
+  useTicker(bubble, 1400, on);
 
   useEffect(() => {
     if (!on) sky.current?.replaceChildren();
@@ -117,7 +133,7 @@ export function HeroBubbles({ bubbles }: { bubbles: Bubble[] }) {
   return <div ref={sky} className="hero-sky" aria-hidden="true" />;
 }
 
-/** The footer, with the switch for the emoji animations. */
+/** The footer, with the switch for the animations. */
 export function Footer() {
   const on = useAnimations();
   return (
