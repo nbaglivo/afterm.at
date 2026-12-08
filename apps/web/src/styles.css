@@ -457,6 +457,11 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .landing { max-width: 1120px; margin: 0 auto; padding: 20px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
 .landing .brand { padding: 0; }
 .landing-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 0 4px; }
+.landing-top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.lang-switch { font: 600 13px var(--sans); color: var(--muted); white-space: nowrap; }
+.lang-switch .link { font: inherit; color: var(--muted); text-decoration: none; }
+.lang-switch .link[aria-pressed='true'] { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.banner { padding: 14px 20px; }
 .landing-hero { align-items: center; padding: 44px 52px; gap: 32px; min-height: 380px; }
 .landing-text { flex: 0 1 460px; gap: 18px; }
 .landing-text h1.display { font-size: clamp(38px, 4.4vw, 58px); letter-spacing: -1.4px; }

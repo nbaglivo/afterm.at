@@ -1,13 +1,17 @@
-import { type CSSProperties, type FormEvent, type ReactNode, useState } from "react";
+import { type CSSProperties, type FormEvent, useState } from "react";
 import { api, go } from "./api.ts";
 import { Button, Link } from "./bits.tsx";
 import { Footer, HeroBubbles } from "./Flourish.tsx";
+import { LANGUAGES, errorText, useI18n, useRedirectError, useT } from "./i18n/index.tsx";
 import { Wordmark } from "./Wordmark.tsx";
 import { type IconName, iconParts } from "./icons.ts";
 import { paths } from "./router.ts";
 
 /** The signed-out page: what Afterm.at is, with sign-in, or, at /signup, account creation. */
 export function Login({ signup = false }: { signup?: boolean }) {
+  const t = useT();
+  const failed = useRedirectError();
+  const atproto = <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>;
   return (
     <main className="landing">
       <header className="landing-top">
@@ -15,81 +19,95 @@ export function Login({ signup = false }: { signup?: boolean }) {
           <Wordmark melted={false} intro />
           <span className="alpha">alpha</span>
         </span>
-        {signup ? (
-          <Link to={paths.home} className="btn btn-soft btn-sm">Sign in</Link>
-        ) : (
-          <Link to={paths.signup} className="btn btn-soft btn-sm">Create an account</Link>
-        )}
+        <span className="landing-top-actions">
+          <LanguageSwitch />
+          {signup ? (
+            <Link to={paths.home} className="btn btn-soft btn-sm">{t.login.signIn}</Link>
+          ) : (
+            <Link to={paths.signup} className="btn btn-soft btn-sm">{t.login.createAccount}</Link>
+          )}
+        </span>
       </header>
+      {failed && (
+        <p className="card banner error" role="alert">
+          {t.errors[failed]}
+        </p>
+      )}
       <section className="hero landing-hero">
         <HeroBubbles />
         {signup ? (
           <div className="hero-text landing-text">
-            <h1 className="display huge">Create your account</h1>
+            <h1 className="display huge">{t.login.createTitle}</h1>
             <p className="landing-lede">
-              Pick a provider. Your account will work on Afterm.at, Bluesky and
-              other apps built on the{" "}
-              <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
+              {t.login.createLede.before}
+              {atproto}
+              {t.login.createLede.after}
             </p>
-            <p className="landing-note">
-              Choosing one takes you to their site to create your account, then
-              brings you back here signed in. You can switch your handle to your
-              own domain later.
-            </p>
+            <p className="landing-note">{t.login.createNote}</p>
           </div>
         ) : (
           <div className="hero-text landing-text">
-            <h1 className="display huge">A simple way to share expenses with your group</h1>
+            <h1 className="display huge">{t.login.title}</h1>
             <p className="landing-lede">
-              No ads. No usage limits. Your data stays yours, thanks to the{" "}
-              <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>.
+              {t.login.lede.before}
+              {atproto}
+              {t.login.lede.after}
             </p>
           </div>
         )}
         <div className="landing-form">{signup ? <Signup /> : <SignIn />}</div>
       </section>
       <ul className="promises">
-        {PROMISES.map((p) => (
-          <li key={p.title} className="promise">
-            <span className="promise-icon" style={{ background: p.bg }}>
-              <Icon name={p.icon} />
-            </span>
-            <h2 className="promise-title">{p.title}</h2>
-            <p className="muted">{p.text}</p>
-          </li>
-        ))}
+        {PROMISES.map((p) => {
+          const promise = t.login.promises[p.key];
+          return (
+            <li key={p.key} className="promise">
+              <span className="promise-icon" style={{ background: p.bg }}>
+                <Icon name={p.icon} />
+              </span>
+              <h2 className="promise-title">{promise.title}</h2>
+              <p className="muted">
+                {"text" in promise ? (
+                  promise.text
+                ) : (
+                  <>
+                    {promise.before}
+                    {atproto}
+                    {promise.after}
+                  </>
+                )}
+              </p>
+            </li>
+          );
+        })}
       </ul>
       <Footer />
     </main>
   );
 }
 
-const PROMISES: { icon: IconName; bg: string; title: string; text: ReactNode }[] = [
-  {
-    icon: "receipt",
-    bg: "var(--pink)",
-    title: "No ads",
-    text: "Nothing to sell you, and nobody watching what you spend.",
-  },
-  {
-    icon: "cart",
-    bg: "var(--pos-bg)",
-    title: "No usage limits",
-    text: "As many groups, expenses and friends as you like. No daily caps.",
-  },
-  {
-    icon: "home",
-    bg: "var(--lav)",
-    title: "Your data stays yours",
-    text: (
-      <>
-        Your expenses live in your own account on the{" "}
-        <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>,
-        and go wherever it goes.
-      </>
-    ),
-  },
+const PROMISES: { key: "noAds" | "noLimits" | "yours"; icon: IconName; bg: string }[] = [
+  { key: "noAds", icon: "receipt", bg: "var(--pink)" },
+  { key: "noLimits", icon: "cart", bg: "var(--pos-bg)" },
+  { key: "yours", icon: "home", bg: "var(--lav)" },
 ];
+
+/** English · Español, for this visit only: nothing is saved, so a reload goes back to the browser's language. */
+function LanguageSwitch() {
+  const { t, language, setLanguage } = useI18n();
+  return (
+    <span className="lang-switch" role="group" aria-label={t.language.label}>
+      {LANGUAGES.map((l, i) => (
+        <span key={l}>
+          {i > 0 && <span aria-hidden="true"> · </span>}
+          <button type="button" className="link" lang={l} aria-pressed={language === l} onClick={() => setLanguage(l)}>
+            {t.language[l]}
+          </button>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 function Icon({ name }: { name: IconName }) {
   const { stroke, tint, body } = iconParts(name);
@@ -104,10 +122,10 @@ function Icon({ name }: { name: IconName }) {
 }
 
 function SignIn() {
+  const t = useT();
   const [handle, setHandle] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const failed = new URLSearchParams(location.search ?? "").get("error");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -116,7 +134,7 @@ function SignIn() {
     try {
       go((await api.login(handle)).url);
     } catch (err) {
-      setError((err as Error).message);
+      setError(err);
       setBusy(false);
     }
   }
@@ -124,7 +142,7 @@ function SignIn() {
   return (
       <form onSubmit={submit} className="card panel panel-gap">
         <label className="field">
-          <span className="field-label">Your handle</span>
+          <span className="field-label">{t.login.handle}</span>
           <input
             className="input"
             value={handle}
@@ -135,25 +153,21 @@ function SignIn() {
         </label>
         <div className="actions">
           <Button className="btn btn-dark btn-lg" busy={busy}>
-            Sign in
+            {t.login.signIn}
           </Button>
         </div>
-        {(error || failed) && (
-          <p className="error">
-            {error ?? "Signing in did not work. Try again."}
-          </p>
-        )}
+        {error !== null && <p className="error">{errorText(t, error)}</p>}
       </form>
   );
 }
 
 /** Providers that open account creation for apps (`prompt=create`). */
 const PROVIDERS = [
-  { name: "Bluesky", url: "https://bsky.social", where: "bsky.social", logo: <BlueskyLogo /> },
+  { name: "Bluesky", url: "https://bsky.social", where: () => "bsky.social", logo: <BlueskyLogo /> },
   {
     name: "Eurosky",
     url: "https://eurosky.social",
-    where: "eurosky.social, based in the EU",
+    where: (t: ReturnType<typeof useT>) => t.login.euroskyWhere,
     logo: <EuroskyLogo />,
   },
 ];
@@ -181,9 +195,10 @@ function EuroskyLogo() {
 }
 
 function Signup() {
+  const t = useT();
   const [other, setOther] = useState("");
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState<string | null>(null);
   const busy = pending !== null;
 
@@ -193,7 +208,7 @@ function Signup() {
     try {
       go((await api.signup(provider)).url);
     } catch (err) {
-      setError((err as Error).message);
+      setError(err);
       setPending(null);
     }
   }
@@ -205,7 +220,7 @@ function Signup() {
 
   return (
     <section className="card panel signup">
-      <h2 className="field-label">Choose a provider</h2>
+      <h2 className="field-label">{t.login.chooseProvider}</h2>
       <div className="signup-providers">
         {PROVIDERS.map((p) => (
           <button
@@ -219,7 +234,7 @@ function Signup() {
             <span className="provider-logo">{p.logo}</span>
             <span className="provider-text">
               <span className="provider-name">{p.name}</span>
-              <span className="signup-where">{p.where}</span>
+              <span className="signup-where">{p.where(t)}</span>
             </span>
             <span className="provider-go provider-roll" aria-hidden="true">
               <span className="btn-face">→</span>
@@ -244,8 +259,8 @@ function Signup() {
             </svg>
           </span>
           <span className="provider-text">
-            <span className="provider-name">Other provider</span>
-            <span className="signup-where">any AT Protocol host</span>
+            <span className="provider-name">{t.login.otherProvider}</span>
+            <span className="signup-where">{t.login.otherWhere}</span>
           </span>
           <span className="provider-go provider-chevron" aria-hidden="true">⌄</span>
         </button>
@@ -253,7 +268,7 @@ function Signup() {
       {open && (
         <form onSubmit={submit} className="signup-other" id="other-provider">
           <label className="field">
-            <span className="field-label">Provider address</span>
+            <span className="field-label">{t.login.providerAddress}</span>
             <input
               className="input"
               value={other}
@@ -268,11 +283,11 @@ function Signup() {
             disabled={busy}
             busy={pending === other}
           >
-            Create account
+            {t.login.createButton}
           </Button>
         </form>
       )}
-      {error && <p className="error">{error}</p>}
+      {error !== null && <p className="error">{errorText(t, error)}</p>}
     </section>
   );
 }

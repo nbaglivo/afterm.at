@@ -39,7 +39,7 @@ export type GroupView = {
   balances: Balances;
   transfers: Transfer[];
 };
-export type Me = { did: string; handle?: string };
+export type Me = { did: string; handle?: string; language?: 'en' | 'es' | null };
 export type GroupSummary = GroupInfo & {
   members: number;
   /** My net balance per currency, in minor units: positive is owed to me. */
@@ -55,6 +55,7 @@ export const api = {
   login: (handle: string) => request<{ url: string }>('POST', '/api/login', { handle }),
   signup: (provider: string) => request<{ url: string }>('POST', '/api/signup', { provider }),
   logout: () => request('POST', '/api/logout'),
+  setLanguage: (language: 'en' | 'es') => request<{ language: string }>('PUT', '/api/preferences', { language }),
   groups: () => request<{ groups: GroupInfo[] }>('GET', '/api/groups'),
   summary: (since: string) => request<{ groups: GroupSummary[] }>('GET', `/api/summary?since=${encodeURIComponent(since)}`),
   host: () => request<{ handleDomain: string }>('GET', '/api/host'),

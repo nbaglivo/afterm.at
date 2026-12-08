@@ -38,6 +38,42 @@ const at = (path: string) => {
   vi.stubGlobal('location', { ...window.location, assign, pathname: path });
 };
 
+const browserLanguages = (languages: string[]) =>
+  vi.stubGlobal('navigator', { ...navigator, languages, language: languages[0] });
+
+describe('language when signed out', () => {
+  it('follows the browser, and the switcher changes it for this visit only', async () => {
+    browserLanguages(['es-AR', 'en']);
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Una forma simple de compartir gastos con tu grupo' })).toBeTruthy();
+    expect(document.documentElement.lang).toBe('es-AR');
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(screen.getByRole('heading', { name: 'A simple way to share expenses with your group' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'English' }).getAttribute('aria-pressed')).toBe('true');
+    cleanup();
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Una forma simple de compartir gastos con tu grupo' })).toBeTruthy();
+  });
+
+  it('falls back to English for a browser in neither language', async () => {
+    browserLanguages(['fr-FR']);
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'A simple way to share expenses with your group' })).toBeTruthy();
+  });
+
+  it('shows a failed sign-in from the redirect in the language, then drops it from the address', async () => {
+    browserLanguages(['es']);
+    window.history.replaceState(null, '', '/?error=login');
+    vi.stubGlobal('location', { ...location, assign, pathname: '/', search: '?error=login', href: document.URL });
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo ingresar. Probá de nuevo.');
+    expect(new URL(document.URL).search).toBe('');
+  });
+});
+
 describe('login', () => {
   it('asks for a handle and goes to the PDS', async () => {
     const calls = mockApi({
