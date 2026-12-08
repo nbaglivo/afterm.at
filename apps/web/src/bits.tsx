@@ -88,6 +88,15 @@ export const PanelIcon = () => (
   </svg>
 );
 
+/** A menu: three lines that cross into a close mark when the menu is open (see .side-toggle styles). */
+export const MenuIcon = () => (
+  <svg className="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <path className="m1" d="M4 7h16" />
+    <path className="m2" d="M4 12h16" />
+    <path className="m3" d="M4 17h16" />
+  </svg>
+);
+
 /** The app's mark: two overlapping circles, as in the favicon. */
 export const LogoMark = () => (
   <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">

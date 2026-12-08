@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
-import { Button, HomeIcon, Link, LogoMark, PanelIcon, Plus } from './bits.tsx';
+import { Button, HomeIcon, Link, LogoMark, MenuIcon, PanelIcon, Plus } from './bits.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
@@ -38,7 +38,12 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             title={open ? 'Collapse sidebar' : 'Expand sidebar'}
             onClick={() => setOpen(!open)}
           >
-            <PanelIcon />
+            <span className="when-rail">
+              <PanelIcon />
+            </span>
+            <span className="when-bar">
+              <MenuIcon />
+            </span>
           </button>
         </div>
         <div id="side-body" className="side-body">

@@ -89,17 +89,27 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 .brand-mark { display: none; }
 .side-toggle:hover { background: #fff; color: var(--ink); }
 .side-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.side-toggle > span { display: grid; }
+.side-toggle .when-bar { display: none; }
+.menu-icon path { transform-box: view-box; transform-origin: 12px 12px; transition: transform .3s cubic-bezier(.3, .7, .3, 1), opacity .2s; }
+.side-toggle[aria-expanded='true'] .m1 { transform: rotate(45deg) translateY(5px); }
+.side-toggle[aria-expanded='true'] .m2 { opacity: 0; }
+.side-toggle[aria-expanded='true'] .m3 { transform: rotate(-45deg) translateY(-5px); }
+[data-motion='off'] .menu-icon path { transition: none; }
 .side-scroll { display: flex; flex-direction: column; gap: 28px; }
 .side-inner { display: flex; flex-direction: column; gap: 28px; }
 
 /* Above the content (narrow screens): the header bar, with the rest folding open below it. */
 @container (max-width: 815.98px) {
   .sidebar { gap: 0; transition: padding .3s ease; }
+  .side-toggle .when-rail { display: none; }
+  .side-toggle .when-bar { display: grid; }
   .side-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .3s ease; }
-  .side-inner { min-height: 0; overflow: clip; overflow-clip-margin: 6px; padding-top: 28px; transition: opacity .25s, visibility 0s; }
-  .sidebar.collapsed, .sidebar.boot { padding-top: 16px; padding-bottom: 16px; }
+  .side-inner { min-height: 0; overflow: clip; overflow-clip-margin: 6px; padding-top: 28px; transition: opacity .25s, visibility 0s, padding .3s ease; }
+  .sidebar.collapsed, .sidebar.boot { padding-top: 12px; padding-bottom: 12px; border-radius: 22px; }
+  .sidebar.collapsed .side-inner, .sidebar.boot .side-inner { padding-top: 0; }
   .sidebar.collapsed .side-body, .sidebar.boot .side-body { grid-template-rows: 0fr; }
-  .sidebar.collapsed .side-inner, .sidebar.boot .side-inner { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .3s; }
+  .sidebar.collapsed .side-inner, .sidebar.boot .side-inner { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .3s, padding .3s ease; }
 }
 @property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
