@@ -17,9 +17,10 @@
   --neg-bg: #FFE8D9;
   --neg-line: #F5CDB3;
   --lav: #ECE6FF;
-  --display: Sniglet, ui-sans-serif, sans-serif;
-  --sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --logo: Sniglet, ui-sans-serif, sans-serif;
+  --display: 'Fraunces Variable', ui-serif, Georgia, serif;
+  --sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, monospace;
   font-family: var(--sans);
   color: var(--ink);
   background: var(--bg);
@@ -31,13 +32,13 @@ a:hover { color: var(--rose); }
 :focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
 h1, h2, h3, p { margin: 0; }
 
-.display { font-family: var(--display); font-weight: 400; line-height: 1; }
+.display { font-family: var(--display); font-weight: 600; line-height: 1; }
 .display.xl { font-size: clamp(36px, 5vw, 56px); letter-spacing: -1.4px; }
 .display.lg { font-size: 40px; }
 .display.md { font-size: 26px; }
 .display.sm { font-size: 22px; }
 .display.small { font-size: 32px; }
-.display.huge { font-size: clamp(48px, 6vw, 72px); letter-spacing: -1.6px; }
+.display.huge { font-size: clamp(48px, 6vw, 72px); letter-spacing: -2px; }
 h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-spacing: -1px; }
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
@@ -72,7 +73,7 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 }
 .content { flex: 999 1 560px; min-width: 0; padding: 8px 8px 24px; align-self: stretch; display: flex; flex-direction: column; }
 .content > main { flex: 1; }
-.brand { font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: -0.5px; padding: 0 8px; }
+.brand { font-family: var(--logo); font-weight: 800; font-size: 28px; letter-spacing: -0.5px; padding: 0 8px; }
 .brand span { color: var(--rose); }
 .brand .alpha {
   display: inline-block; vertical-align: middle; margin: -4px 0 0 8px; padding: 3px 8px; border-radius: 999px;
@@ -165,7 +166,7 @@ button.link:hover { color: var(--rose); }
 .group-grid { display: flex; flex-wrap: wrap; gap: 14px; }
 .group-card { flex: 1 1 220px; border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 22px; }
 .group-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.group-card-name { font-family: var(--display); font-size: 22px; }
+.group-card-name { font-family: var(--display); font-weight: 600; font-size: 22px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   display: inline-block; padding: 6px 12px; border-radius: 999px; background: #fff; font-family: var(--mono);
@@ -244,9 +245,9 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .suffix { font-family: var(--mono); font-size: 14px; color: var(--ink-2); white-space: nowrap; }
 
 .amount-box { display: flex; align-items: center; gap: 6px; background: #fff; border-radius: 22px; padding: 10px 12px 10px 20px; }
-.amount-symbol { font-family: var(--display); font-size: 44px; color: var(--rose); }
+.amount-symbol { font-family: var(--display); font-weight: 600; font-size: 44px; color: var(--rose); }
 .amount-input {
-  flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ink); font-family: var(--display);
+  flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ink); font-family: var(--display); font-weight: 600;
   font-size: 56px; letter-spacing: -1px; padding: 0; border-radius: 8px;
 }
 .amount-input::placeholder { color: var(--line); }
@@ -388,6 +389,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .promise-icon { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; }
 .promise-icon .ic { width: 22px; height: 22px; }
 .landing .footer { margin-top: 4px; padding-top: 14px; }
-.promise-title { font: 400 20px var(--display); }
+.promise-title { font: 600 20px var(--display); }
 .promise .muted { font-size: 15px; line-height: 1.5; }
 @media (max-width: 640px) { .landing-hero { padding: 32px 24px; min-height: 0; } .landing-hero .hero-sky { display: none; } .landing .brand { font-size: 24px; } }
