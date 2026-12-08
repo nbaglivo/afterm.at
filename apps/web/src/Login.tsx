@@ -1,6 +1,6 @@
 import { type CSSProperties, type FormEvent, type ReactNode, useState } from "react";
 import { api, go } from "./api.ts";
-import { Link } from "./bits.tsx";
+import { Button, Link } from "./bits.tsx";
 import { Footer, HeroBubbles } from "./Flourish.tsx";
 import { type IconName, iconParts } from "./icons.ts";
 import { paths } from "./router.ts";
@@ -133,16 +133,9 @@ function SignIn() {
           />
         </label>
         <div className="actions">
-          <button className="btn btn-dark btn-lg" disabled={busy} aria-busy={busy || undefined}>
-            {busy ? (
-              <>
-                <span className="spinner" aria-hidden="true" />
-                Signing in…
-              </>
-            ) : (
-              "Sign in"
-            )}
-          </button>
+          <Button className="btn btn-dark btn-lg" busy={busy}>
+            Sign in
+          </Button>
         </div>
         {(error || failed) && (
           <p className="error">
@@ -227,11 +220,12 @@ function Signup() {
               <span className="provider-name">{p.name}</span>
               <span className="signup-where">{p.where}</span>
             </span>
-            {pending === p.url ? (
-              <span className="spinner" aria-hidden="true" />
-            ) : (
-              <span className="provider-go" aria-hidden="true">→</span>
-            )}
+            <span className="provider-go provider-roll" aria-hidden="true">
+              <span className="btn-face">→</span>
+              <span className="btn-loader">
+                <span className="spinner" />
+              </span>
+            </span>
           </button>
         ))}
         <button
@@ -268,16 +262,13 @@ function Signup() {
               required
             />
           </label>
-          <button
+          <Button
             className="btn btn-dark btn-md"
             disabled={busy}
-            aria-busy={pending === other || undefined}
+            busy={pending === other}
           >
-            {pending === other && (
-              <span className="spinner" aria-hidden="true" />
-            )}
             Create account
-          </button>
+          </Button>
         </form>
       )}
       {error && <p className="error">{error}</p>}

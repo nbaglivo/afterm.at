@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from './api.ts';
-import { Avatar, Info, Link, PageHead } from './bits.tsx';
+import { Avatar, Button, Info, Link, PageHead } from './bits.tsx';
 import { money, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { PaymentForm } from './PaymentForm.tsx';
@@ -92,9 +92,9 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
                       <Link to={paths.group(group)} className="btn btn-soft btn-lg">
                         Cancel
                       </Link>
-                      <button
+                      <Button
                         className="btn btn-dark btn-lg"
-                        disabled={busy}
+                        busy={busy}
                         onClick={() => {
                           setBusy(true);
                           setError(null);
@@ -105,7 +105,7 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
                         }}
                       >
                         Record {money(sel.amount, sel.currency)} payment
-                      </button>
+                      </Button>
                     </div>
                   </section>
                 </div>

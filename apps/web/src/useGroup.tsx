@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiError, type GroupView, api, go } from './api.ts';
+import { Button } from './bits.tsx';
 import { PageSkeleton } from './Skeleton.tsx';
 
 export function useGroup(group: string) {
@@ -16,6 +17,22 @@ export function useGroup(group: string) {
 }
 
 /** Renders the group's page once it loads, or what stands in the way. */
+function ConnectButton({ group }: { group: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      className="btn btn-dark"
+      busy={busy}
+      onClick={() => {
+        setBusy(true);
+        api.connect(group).then((r) => go(r.url), () => setBusy(false));
+      }}
+    >
+      Connect
+    </Button>
+  );
+}
+
 export function GroupGate({
   group,
   state,
@@ -33,9 +50,7 @@ export function GroupGate({
       <section className="card card-pink notice">
         <h1 className="display small">Connect this group</h1>
         <p>Connect this group to Afterm.at to see its ledger. The group host asks you to approve it.</p>
-        <button className="btn btn-dark" onClick={() => api.connect(group).then((r) => go(r.url))}>
-          Connect
-        </button>
+        <ConnectButton group={group} />
       </section>
     );
   if (error?.error === 'NotAMember')

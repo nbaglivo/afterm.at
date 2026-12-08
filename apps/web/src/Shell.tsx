@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
-import { HomeIcon, Link, LogoMark, PanelIcon, Plus } from './bits.tsx';
+import { Button, HomeIcon, Link, LogoMark, PanelIcon, Plus } from './bits.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { type Route, paths } from './router.ts';
 import { SideGroupsSkeleton } from './Skeleton.tsx';
 
-type Props = { me: Me; route: Route; onSignOut: () => void; children: ReactNode };
+type Props = { me: Me; route: Route; onSignOut: () => Promise<unknown>; children: ReactNode };
 
 export function Shell({ me, route, onSignOut, children }: Props) {
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
@@ -17,6 +17,7 @@ export function Shell({ me, route, onSignOut, children }: Props) {
   const current = 'group' in route ? route.group : undefined;
   const people = { [me.did]: me.handle ?? null };
   const [open, setOpen] = useSidebar(route);
+  const [signingOut, setSigningOut] = useState(false);
 
   return (
     <div className="shell">
@@ -104,9 +105,16 @@ export function Shell({ me, route, onSignOut, children }: Props) {
                 </span>
                 <span className="me-text">
                   <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
-                  <button className="link" onClick={onSignOut}>
+                  <Button
+                    className="link"
+                    busy={signingOut}
+                    onClick={() => {
+                      setSigningOut(true);
+                      onSignOut().catch(() => setSigningOut(false));
+                    }}
+                  >
                     Sign out
-                  </button>
+                  </Button>
                 </span>
               </div>
               <AnimationsSwitch />

@@ -18,4 +18,12 @@ describe('animations', () => {
     expect(animationsOn()).toBe(false);
     expect(localStorage.getItem('afterm.animations')).toBe('off');
   });
+
+  it('mark the page so styles can hold still', () => {
+    reduce(false);
+    setAnimations(false);
+    expect(document.documentElement.dataset.motion).toBe('off');
+    setAnimations(true);
+    expect(document.documentElement.dataset.motion).toBe('on');
+  });
 });

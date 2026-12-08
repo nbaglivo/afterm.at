@@ -59,9 +59,9 @@ describe('login', () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText(/handle/i), { target: { value: 'alice.test' } });
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
-    const button = screen.getByRole('button', { name: /signing in/i });
+    const button = screen.getByRole('button', { name: /sign in/i });
     expect(button.getAttribute('aria-busy')).toBe('true');
-    expect(button.querySelector('.spinner')).not.toBeNull();
+    expect(button.querySelector('.btn-loader .spinner')).not.toBeNull();
   });
 
   it('shows which provider it is reaching while an account is started', async () => {

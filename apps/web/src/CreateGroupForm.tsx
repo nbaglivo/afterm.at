@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, go } from './api.ts';
+import { Button } from './bits.tsx';
 
 /** A handle label from a name: lowercase ASCII letters and digits, joined by single hyphens. */
 export const labelFrom = (name: string) =>
@@ -71,9 +72,9 @@ export function CreateGroupForm() {
         </span>
       </label>
       <div className="actions">
-        <button className="btn btn-dark btn-lg" disabled={busy}>
+        <Button className="btn btn-dark btn-lg" busy={busy}>
           Create a group
-        </button>
+        </Button>
       </div>
       {error && <p className="error">{error}</p>}
     </form>

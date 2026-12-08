@@ -2,7 +2,7 @@ import type { HistoryStep } from '@aftermath/shared/ledger';
 import type { Expense, Payment } from '@aftermath/shared/split';
 import { useState } from 'react';
 import { api } from './api.ts';
-import { Link, PageHead } from './bits.tsx';
+import { Button, Link, PageHead } from './bits.tsx';
 import { ExpenseForm } from './ExpenseForm.tsx';
 import { expenseToForm, paymentToForm } from './form.ts';
 import { shownRecord } from './Ledger.tsx';
@@ -46,6 +46,7 @@ function History({ steps, people }: { steps: HistoryStep[]; people: People }) {
 export function ItemPage({ group, uri, me }: { group: string; uri: string; me: string }) {
   const state = useGroup(group);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const back = () => navigate(paths.group(group));
 
   return (
@@ -97,15 +98,20 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
               <History steps={item.history} people={view.people} />
               {!item.deleted && (
                 <div className="actions">
-                  <button
+                  <Button
                     className="btn btn-danger"
+                    busy={deleting}
                     onClick={() => {
                       if (!confirm('Delete this? It stays in the history.')) return;
-                      api.remove(group, uri).then(back, (e) => setError(e.message));
+                      setDeleting(true);
+                      api.remove(group, uri).then(back, (e) => {
+                        setError(e.message);
+                        setDeleting(false);
+                      });
                     }}
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
               )}
               {error && <p className="error">{error}</p>}

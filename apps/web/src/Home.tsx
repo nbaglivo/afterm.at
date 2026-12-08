@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
-import { Arrow, Link } from './bits.tsx';
+import { Arrow, Button, Link } from './bits.tsx';
 import { HeroBubbles } from './Flourish.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
@@ -75,7 +75,17 @@ export function Home({ me }: { me: string }) {
     api.invites().then((r) => setInvites(r.invites), () => setInvites([]));
   }, []);
 
-  const act = (p: Promise<{ url: string }>) => p.then((r) => go(r.url), (e) => setError(e.message));
+  const [accepting, setAccepting] = useState<string | null>(null);
+  const accept = (i: Invite) => {
+    setAccepting(i.group.did);
+    api.accept(i.group.did, i.uri).then(
+      (r) => go(r.url),
+      (e) => {
+        setError(e.message);
+        setAccepting(null);
+      }
+    );
+  };
   const t = totals(summary);
   const main = mainCurrency(t);
   const net = (t.owed[main] ?? 0) - (t.owe[main] ?? 0);
@@ -129,9 +139,14 @@ export function Home({ me }: { me: string }) {
                   <strong>{groupName(i.group)}</strong> invited you
                   {i.message && <span className="muted"> — “{i.message}”</span>}
                 </div>
-                <button className="btn btn-dark" onClick={() => act(api.accept(i.group.did, i.uri))}>
+                <Button
+                  className="btn btn-dark"
+                  busy={accepting === i.group.did}
+                  disabled={accepting !== null}
+                  onClick={() => accept(i)}
+                >
                   Accept
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

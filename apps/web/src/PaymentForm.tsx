@@ -1,5 +1,6 @@
 import { CURRENCIES } from '@aftermath/shared/money';
 import { type FormEvent, useState } from 'react';
+import { Button } from './bits.tsx';
 import { type PaymentForm as Form, paymentFromForm } from './form.ts';
 import { shortName } from './look.ts';
 import { nameOf } from './names.ts';
@@ -104,9 +105,9 @@ export function PaymentForm({ title, submitLabel, me, members, people, initial, 
             Cancel
           </button>
         )}
-        <button className="btn btn-dark btn-lg" disabled={!result.draft || busy}>
+        <Button className="btn btn-dark btn-lg" disabled={!result.draft} busy={busy}>
           {submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   );

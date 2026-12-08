@@ -1,6 +1,6 @@
 import { CURRENCIES } from '@aftermath/shared/money';
 import { type FormEvent, useMemo, useState } from 'react';
-import { Arrow, Avatar } from './bits.tsx';
+import { Arrow, Avatar, Button } from './bits.tsx';
 import { type ExpenseForm as Form, type SplitType, emptyExpenseForm, expenseFromForm } from './form.ts';
 import { currencySymbol, money, shortName } from './look.ts';
 import { nameOf } from './names.ts';
@@ -208,10 +208,10 @@ export function ExpenseForm({ title, submitLabel, me, members, people, initial, 
               Cancel
             </button>
           )}
-          <button className="btn btn-dark btn-lg" disabled={!result.draft || busy}>
+          <Button className="btn btn-dark btn-lg" disabled={!result.draft} busy={busy}>
             {submitLabel}
             <Arrow />
-          </button>
+          </Button>
         </div>
       </section>
     </form>

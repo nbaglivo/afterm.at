@@ -23,6 +23,12 @@ export function animationsOn(): boolean {
   return choice ? choice === 'on' : !reducedMotion();
 }
 
+/** Marks the page with the choice, so styles can hold still when animations are off. */
+function mark() {
+  if (typeof document !== 'undefined') document.documentElement.dataset.motion = animationsOn() ? 'on' : 'off';
+}
+mark();
+
 export function setAnimations(on: boolean) {
   try {
     localStorage.setItem(KEY, on ? 'on' : 'off');
@@ -30,6 +36,7 @@ export function setAnimations(on: boolean) {
     // No storage: the choice lasts until the page closes.
     chosen = on ? 'on' : 'off';
   }
+  mark();
   listeners.forEach((l) => l());
 }
 

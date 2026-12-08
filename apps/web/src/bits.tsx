@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 import { DOT, initials, pick } from './look.ts';
 import { navigate } from './router.ts';
 
@@ -15,6 +15,21 @@ export function Link({ to, ...rest }: { to: string } & AnchorHTMLAttributes<HTML
         navigate(to);
       }}
     />
+  );
+}
+
+/**
+ * A button that can show it is working. While busy its label rolls away and a spinner rolls in,
+ * but the label keeps its place, so the button never changes size.
+ */
+export function Button({ busy, disabled, children, ...rest }: { busy?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button {...rest} disabled={disabled || busy} aria-busy={busy || undefined}>
+      <span className="btn-face">{children}</span>
+      <span className="btn-loader" aria-hidden="true">
+        <span className="spinner" />
+      </span>
+    </button>
   );
 }
 
