@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
+import { useT } from './i18n/index.tsx';
 
-// No imports beyond React: vite.config.ts renders <Boot /> into index.html at build time.
+// No imports beyond React and the i18n module (React only): vite.config.ts renders
+// <Boot /> into index.html at build time, in English until the app takes over.
 
 const CARD = ['#FFE4EE', '#DDF4EB', '#ECE6FF', '#FFE8D9'];
 
@@ -11,8 +13,9 @@ export function Bone({ w = '100%', h = 14, r = 8, style }: { w?: number | string
 
 /** Group cards while the list loads. */
 export function GroupCardsSkeleton({ count = 3, chips = true }: { count?: number; chips?: boolean }) {
+  const t = useT();
   return (
-    <div className="group-grid" aria-busy="true" aria-label="Loading groups">
+    <div className="group-grid" aria-busy="true" aria-label={t.common.loadingGroups}>
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="group-card" style={{ background: CARD[i % CARD.length] }}>
           <div className="group-card-top">
@@ -46,8 +49,9 @@ export function SideGroupsSkeleton({ count = 3 }: { count?: number }) {
 
 /** A group page while its ledger loads. */
 export function GroupPageSkeleton() {
+  const t = useT();
   return (
-    <div className="stack" aria-busy="true" aria-label="Loading group">
+    <div className="stack" aria-busy="true" aria-label={t.common.loadingGroup}>
       <header className="hero hero-pink">
         <div className="hero-text" style={{ flex: '1 1 280px' }}>
           <Bone w={160} h={14} />
@@ -89,8 +93,9 @@ export function GroupPageSkeleton() {
 
 /** Any other group page (add expense, settle up, an item) while the group loads. */
 export function PageSkeleton() {
+  const t = useT();
   return (
-    <div className="stack" aria-busy="true" aria-label="Loading">
+    <div className="stack" aria-busy="true" aria-label={t.common.loading}>
       <div className="page-head">
         <Bone w={200} h={14} />
         <Bone w="50%" h={44} r={12} />
@@ -106,8 +111,9 @@ export function PageSkeleton() {
 
 /** The first paint: the app's frame, before we know who is signed in. */
 export function Boot() {
+  const t = useT();
   return (
-    <div className="shell" aria-busy="true" aria-label="Loading Afterm.at">
+    <div className="shell" aria-busy="true" aria-label={t.common.loadingApp}>
       <aside className="sidebar boot">
         <div className="side-head">
           <span className="brand">
@@ -129,7 +135,7 @@ export function Boot() {
                 <SideGroupsSkeleton count={1} />
               </div>
               <div className="side-list">
-                <span className="eyebrow">Groups</span>
+                <span className="eyebrow">{t.common.groups}</span>
                 <SideGroupsSkeleton />
               </div>
             </div>

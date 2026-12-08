@@ -3,23 +3,25 @@ import { type Expense, type Payment, allocate } from '@aftermath/shared/split';
 import { Avatar, Link } from './bits.tsx';
 import { money, shortDate, shortName } from './look.ts';
 import { paths } from './router.ts';
-import { useLocale } from './i18n/index.tsx';
+import { useI18n } from './i18n/index.tsx';
 
 type People = Record<string, string | null>;
 
+type Side = 'lent' | 'justYou' | 'owe' | 'notInvolved' | 'paid' | 'got';
+
 /** What an item means for me: what I lent, owe, paid or got. */
-export function mySide(record: Expense | Payment, me: string): { label: string; amount?: number; tone: '' | 'pos' | 'neg' } {
+export function mySide(record: Expense | Payment, me: string): { side: Side; amount?: number; tone: '' | 'pos' | 'neg' } {
   if (record.$type === 'at.afterm.expense') {
     const share = allocate(record.amount, record.split).find((s) => s.member === me)?.amount ?? 0;
     if (record.paidBy === me) {
       const lent = record.amount - share;
-      return lent > 0 ? { label: 'you lent', amount: lent, tone: 'pos' } : { label: 'just you', tone: '' };
+      return lent > 0 ? { side: 'lent', amount: lent, tone: 'pos' } : { side: 'justYou', tone: '' };
     }
-    return share > 0 ? { label: 'you owe', amount: share, tone: 'neg' } : { label: 'not involved', tone: '' };
+    return share > 0 ? { side: 'owe', amount: share, tone: 'neg' } : { side: 'notInvolved', tone: '' };
   }
-  if (record.from === me) return { label: 'you paid', amount: record.amount, tone: 'pos' };
-  if (record.to === me) return { label: 'you got', amount: record.amount, tone: 'neg' };
-  return { label: 'not involved', tone: '' };
+  if (record.from === me) return { side: 'paid', amount: record.amount, tone: 'pos' };
+  if (record.to === me) return { side: 'got', amount: record.amount, tone: 'neg' };
+  return { side: 'notInvolved', tone: '' };
 }
 
 /** The content to show: the current one, or the last before a delete. */
@@ -29,19 +31,19 @@ export const shownRecord = (item: LedgerItem) =>
 type Props = { group: string; items: LedgerItem[]; me: string; members: string[]; people: People };
 
 export function Ledger({ group, items, me, members, people }: Props) {
-  const locale = useLocale();
-  if (items.length === 0) return <p className="muted empty">Nothing here yet. Add the first expense.</p>;
+  const { t, locale } = useI18n();
+  if (items.length === 0) return <p className="muted empty">{t.ledger.empty}</p>;
   const color = (did: string) => members.indexOf(did);
   return (
     <div className="table-scroll">
       <table className="ledger">
         <thead>
           <tr>
-            <th>Date</th>
-            <th>What</th>
-            <th>Paid by</th>
-            <th className="num">Total</th>
-            <th className="num">Your side</th>
+            <th>{t.ledger.date}</th>
+            <th>{t.ledger.what}</th>
+            <th>{t.common.paidBy}</th>
+            <th className="num">{t.ledger.total}</th>
+            <th className="num">{t.ledger.yourSide}</th>
           </tr>
         </thead>
         <tbody>
@@ -53,25 +55,29 @@ export function Ledger({ group, items, me, members, people }: Props) {
             const what =
               r.$type === 'at.afterm.expense'
                 ? r.title
-                : `${shortName(r.from, people, me)} paid ${r.to === me ? 'you' : shortName(r.to, people)}`;
+                : t.ledger.paid(r.from === me ? null : shortName(r.from, people), r.to === me ? null : shortName(r.to, people));
             return (
               <tr key={item.uri} className={item.deleted ? 'deleted' : ''}>
                 <td className="mono muted nowrap">{shortDate(item.createdAt, locale)}</td>
                 <td className="what">
                   <Link to={paths.item(group, item.uri)}>{what}</Link>
                   {r.$type === 'at.afterm.payment' && r.note && <span className="muted"> — {r.note}</span>}
-                  {item.deleted ? <span className="tag">deleted</span> : item.history.length > 1 && <span className="tag">edited</span>}
+                  {item.deleted ? (
+                    <span className="tag">{t.ledger.deleted}</span>
+                  ) : (
+                    item.history.length > 1 && <span className="tag">{t.ledger.edited}</span>
+                  )}
                 </td>
                 <td>
                   <span className="payer">
                     <Avatar did={payer} people={people} index={color(payer)} size={24} />
-                    {shortName(payer, people, me)}
+                    {shortName(payer, people, me, t.common.you)}
                   </span>
                 </td>
                 <td className="num mono">{money(r.amount, r.currency)}</td>
                 <td className="num">
                   <span className={`chip ${item.deleted ? '' : side.tone}`}>
-                    {side.label}
+                    {t.ledger.side[side.side]}
                     {side.amount !== undefined && ` ${money(side.amount, r.currency)}`}
                   </span>
                 </td>

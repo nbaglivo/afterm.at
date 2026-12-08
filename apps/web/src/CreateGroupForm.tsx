@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, go } from './api.ts';
 import { Button } from './bits.tsx';
+import { errorText, useT } from './i18n/index.tsx';
 
 /** A handle label from a name: lowercase ASCII letters and digits, joined by single hyphens. */
 export const labelFrom = (name: string) =>
@@ -14,12 +15,13 @@ export const labelFrom = (name: string) =>
     .replace(/-+$/, '');
 
 export function CreateGroupForm() {
+  const t = useT();
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [edited, setEdited] = useState(false);
   const [domain, setDomain] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     api.host().then((r) => setDomain(r.handleDomain), () => setDomain(''));
@@ -32,15 +34,15 @@ export function CreateGroupForm() {
     try {
       go((await api.createGroup(name.trim(), handle)).url);
     } catch (err) {
-      setError((err as Error).message);
+      setError(err);
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="card card-pink form-card" aria-label="New group">
+    <form onSubmit={submit} className="card card-pink form-card" aria-label={t.common.newGroup}>
       <label className="field">
-        <span className="field-label">Group name</span>
+        <span className="field-label">{t.newGroup.name}</span>
         <input
           className="input"
           value={name}
@@ -48,13 +50,13 @@ export function CreateGroupForm() {
             setName(e.target.value);
             if (!edited) setHandle(labelFrom(e.target.value));
           }}
-          placeholder="Ski trip"
+          placeholder={t.newGroup.namePlaceholder}
           maxLength={64}
           required
         />
       </label>
       <label className="field">
-        <span className="field-label">Handle</span>
+        <span className="field-label">{t.newGroup.handle}</span>
         <span className="input-with-suffix">
           <input
             className="input"
@@ -63,9 +65,9 @@ export function CreateGroupForm() {
               setEdited(true);
               setHandle(e.target.value.toLowerCase());
             }}
-            placeholder="ski-trip"
+            placeholder={t.newGroup.handlePlaceholder}
             pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
-            title="Lowercase letters, digits and hyphens"
+            title={t.newGroup.handleHint}
             required
           />
           {domain && <span className="suffix">{domain}</span>}
@@ -73,10 +75,12 @@ export function CreateGroupForm() {
       </label>
       <div className="actions">
         <Button className="btn btn-dark btn-lg" busy={busy}>
-          Create a group
+          {t.newGroup.submit}
         </Button>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error !== null && (
+        <p className="error">{errorText(t, error, { InvalidHandle: t.errors.InvalidGroupHandle })}</p>
+      )}
     </form>
   );
 }

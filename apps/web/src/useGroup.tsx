@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiError, type GroupView, api, go } from './api.ts';
 import { Button } from './bits.tsx';
 import { PageSkeleton } from './Skeleton.tsx';
+import { errorText, useT } from './i18n/index.tsx';
 
 export function useGroup(group: string) {
   const [view, setView] = useState<GroupView | null>(null);
@@ -18,6 +19,7 @@ export function useGroup(group: string) {
 
 /** Renders the group's page once it loads, or what stands in the way. */
 function ConnectButton({ group }: { group: string }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   return (
     <Button
@@ -28,7 +30,7 @@ function ConnectButton({ group }: { group: string }) {
         api.connect(group).then((r) => go(r.url), () => setBusy(false));
       }}
     >
-      Connect
+      {t.group.connect}
     </Button>
   );
 }
@@ -44,18 +46,17 @@ export function GroupGate({
   skeleton?: ReactNode;
   children: (view: GroupView) => ReactNode;
 }) {
+  const t = useT();
   const { view, error } = state;
   if (error?.error === 'NotConnected')
     return (
       <section className="card card-pink notice">
-        <h1 className="display small">Connect this group</h1>
-        <p>Connect this group to Afterm.at to see its ledger. The group host asks you to approve it.</p>
+        <h1 className="display small">{t.group.connectTitle}</h1>
+        <p>{t.group.connectText}</p>
         <ConnectButton group={group} />
       </section>
     );
-  if (error?.error === 'NotAMember')
-    return <p className="card notice error">You are not a member of this group.</p>;
-  if (error) return <p className="card notice error">{error.message}</p>;
+  if (error) return <p className="card notice error">{errorText(t, error)}</p>;
   if (!view) return <>{skeleton}</>;
   return <>{children(view)}</>;
 }

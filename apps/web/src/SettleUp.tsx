@@ -6,6 +6,7 @@ import { groupName } from './names.ts';
 import { PaymentForm } from './PaymentForm.tsx';
 import { navigate, paths } from './router.ts';
 import { GroupGate, useGroup } from './useGroup.tsx';
+import { errorText, useT } from './i18n/index.tsx';
 
 const Dashes = () => (
   <svg width="48" height="16" viewBox="0 0 48 16" fill="none" stroke="#17695B" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -15,11 +16,12 @@ const Dashes = () => (
 );
 
 export function SettleUp({ group, me }: { group: string; me: string }) {
+  const t = useT();
   const state = useGroup(group);
   const [picked, setPicked] = useState(0);
   const [other, setOther] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const back = () => navigate(paths.group(group));
 
   return (
@@ -43,7 +45,7 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
 
           return (
             <>
-              <PageHead crumbs={<><Link to={paths.group(group)}>{gname}</Link> / Settle up</>} title="Settle up" />
+              <PageHead crumbs={<><Link to={paths.group(group)}>{gname}</Link> / {t.common.settleUp}</>} title={t.common.settleUp} />
               {sel ? (
                 <div className="split-panels">
                   <section className={`panel settle-visual ${sel.to === me ? 'owed' : 'owing'}`} aria-live="polite">
@@ -52,32 +54,30 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
                       <Dashes />
                       <Avatar did={sel.to} people={view.people} index={color(sel.to)} size={68} ring="#FFFFFF" />
                     </div>
-                    <p className="settle-who">{sel.to === me ? `${name(sel.from)} pays you` : `You pay ${name(sel.to)}`}</p>
+                    <p className="settle-who">{sel.to === me ? t.settle.paysYou(name(sel.from)) : t.settle.youPay(name(sel.to))}</p>
                     <p className={`display huge ${sel.to === me ? 'pos' : 'neg'}`}>{money(sel.amount, sel.currency)}</p>
                     <p className="small-note">
-                      {sel.to === me
-                        ? `Clears everything ${name(sel.from)} owes you in ${gname}`
-                        : `Clears everything you owe ${name(sel.to)} in ${gname}`}
+                      {sel.to === me ? t.settle.clearsOwedYou(name(sel.from), gname) : t.settle.clearsYouOwe(name(sel.to), gname)}
                     </p>
                   </section>
                   <section className="card panel panel-gap">
                     <div role="group" aria-labelledby="settling" className="stack-xs">
                       <h2 id="settling" className="field-label">
-                        Who's settling?
+                        {t.settle.whoSettling}
                       </h2>
-                      {moves.map((t, i) => {
-                        const them = t.to === me ? t.from : t.to;
+                      {moves.map((tr, i) => {
+                        const them = tr.to === me ? tr.from : tr.to;
                         return (
                           <button
-                            key={`${t.currency}-${t.from}-${t.to}`}
+                            key={`${tr.currency}-${tr.from}-${tr.to}`}
                             className="settle-option"
-                            aria-pressed={t === sel}
+                            aria-pressed={tr === sel}
                             onClick={() => setPicked(i)}
                           >
                             <Avatar did={them} people={view.people} index={color(them)} size={34} />
                             <span className="person-name">{name(them)}</span>
-                            <span className={`mono ${t.to === me ? 'pos' : 'neg'}`}>
-                              {t.to === me ? 'owes' : 'you owe'} {money(t.amount, t.currency)}
+                            <span className={`mono ${tr.to === me ? 'pos' : 'neg'}`}>
+                              {tr.to === me ? t.settle.owes : t.settle.youOwe} {money(tr.amount, tr.currency)}
                             </span>
                           </button>
                         );
@@ -85,12 +85,12 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
                     </div>
                     <p className="small-note info">
                       <Info />
-                      Afterm.at only keeps the tally. No money moves through the app.
+                      {t.settle.tallyOnly}
                     </p>
-                    {error && <p className="error">{error}</p>}
+                    {error !== null && <p className="error">{errorText(t, error)}</p>}
                     <div className="actions">
                       <Link to={paths.group(group)} className="btn btn-soft btn-lg">
-                        Cancel
+                        {t.common.cancel}
                       </Link>
                       <Button
                         className="btn btn-dark btn-lg"
@@ -99,27 +99,27 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
                           setBusy(true);
                           setError(null);
                           record({ from: sel.from, to: sel.to, amount: sel.amount, currency: sel.currency }).catch((e) => {
-                            setError(e.message);
+                            setError(e);
                             setBusy(false);
                           });
                         }}
                       >
-                        Record {money(sel.amount, sel.currency)} payment
+                        {t.settle.record(money(sel.amount, sel.currency))}
                       </Button>
                     </div>
                   </section>
                 </div>
               ) : (
-                <p className="card notice">You're all square in {gname}: nobody owes you, and you owe nobody.</p>
+                <p className="card notice">{t.settle.allSquare(gname)}</p>
               )}
               {sel && !other ? (
                 <button className="link" onClick={() => setOther(true)}>
-                  Record a different payment
+                  {t.settle.different}
                 </button>
               ) : (
                 <PaymentForm
-                  title="Record a payment"
-                  submitLabel="Record payment"
+                  title={t.settle.formTitle}
+                  submitLabel={t.settle.formSubmit}
                   me={me}
                   members={members}
                   people={view.people}

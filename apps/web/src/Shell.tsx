@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
-import { Button, HomeIcon, Link, LogoMark, MenuIcon, PanelIcon, Plus } from './bits.tsx';
+import { Button, GearIcon, HomeIcon, Link, LogoMark, MenuIcon, PanelIcon, Plus } from './bits.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { type Route, paths } from './router.ts';
 import { SideGroupsSkeleton } from './Skeleton.tsx';
 import { Wordmark } from './Wordmark.tsx';
+import { useT } from './i18n/index.tsx';
 
 type Props = { me: Me; route: Route; onSignOut: () => Promise<unknown>; children: ReactNode };
 
 export function Shell({ me, route, onSignOut, children }: Props) {
+  const t = useT();
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   useEffect(() => {
     api.groups().then((r) => setGroups(r.groups), () => setGroups([]));
@@ -37,8 +39,8 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             className="side-toggle"
             aria-expanded={open}
             aria-controls="side-body"
-            aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'}
-            title={open ? 'Collapse sidebar' : 'Expand sidebar'}
+            aria-label={open ? t.shell.collapse : t.shell.expand}
+            title={open ? t.shell.collapse : t.shell.expand}
             onClick={() => setOpen(!open)}
           >
             <span className="when-rail">
@@ -54,26 +56,35 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             <Link
               to={paths.addExpense(current)}
               className="btn btn-accent"
-              title="Add expense"
+              title={t.common.addExpense}
               aria-current={route.page === 'addExpense' ? 'page' : undefined}
             >
               <Plus />
-              <span className="label">Add expense</span>
+              <span className="label">{t.common.addExpense}</span>
             </Link>
             <SideScroll>
-              <nav aria-label="Main" className="side-list">
+              <nav aria-label={t.shell.main} className="side-list">
                 <Link
                   to={paths.home}
                   className="side-link"
-                  title="Overview"
+                  title={t.common.overview}
                   aria-current={route.page === 'home' ? 'page' : undefined}
                 >
                   <HomeIcon />
-                  <span className="label">Overview</span>
+                  <span className="label">{t.common.overview}</span>
+                </Link>
+                <Link
+                  to={paths.settings}
+                  className="side-link"
+                  title={t.shell.settings}
+                  aria-current={route.page === 'settings' ? 'page' : undefined}
+                >
+                  <GearIcon />
+                  <span className="label">{t.shell.settings}</span>
                 </Link>
               </nav>
-              <nav aria-label="Groups" className="side-list">
-                <span className="eyebrow">Groups</span>
+              <nav aria-label={t.common.groups} className="side-list">
+                <span className="eyebrow">{t.common.groups}</span>
                 {groups === null && <SideGroupsSkeleton />}
                 {groups?.map((g, i) => (
                   <Link
@@ -90,11 +101,11 @@ export function Shell({ me, route, onSignOut, children }: Props) {
                 <Link
                   to={paths.newGroup}
                   className="side-link quiet"
-                  title="New group"
+                  title={t.common.newGroup}
                   aria-current={route.page === 'newGroup' ? 'page' : undefined}
                 >
                   <span className="side-plus">+</span>
-                  <span className="label">New group</span>
+                  <span className="label">{t.common.newGroup}</span>
                 </Link>
               </nav>
             </SideScroll>
@@ -121,7 +132,7 @@ export function Shell({ me, route, onSignOut, children }: Props) {
                       onSignOut().catch(() => setSigningOut(false));
                     }}
                   >
-                    Sign out
+                    {t.shell.signOut}
                   </Button>
                 </span>
               </div>

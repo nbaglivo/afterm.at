@@ -11,34 +11,31 @@ import { groupName, nameOf } from './names.ts';
 import { PaymentForm } from './PaymentForm.tsx';
 import { navigate, paths } from './router.ts';
 import { GroupGate, useGroup } from './useGroup.tsx';
-import { useLocale } from './i18n/index.tsx';
+import { type Dict, errorText, useI18n } from './i18n/index.tsx';
 
 type People = Record<string, string | null>;
 
-function summary(record: Expense | Payment | null, people: People) {
+function summary(t: Dict, record: Expense | Payment | null, people: People) {
   if (!record) return '';
   if (record.$type === 'at.afterm.expense')
-    return `${record.title}: ${money(record.amount, record.currency)}, paid by ${nameOf(record.paidBy, people)}`;
-  return `${nameOf(record.from, people)} paid ${nameOf(record.to, people)} ${money(record.amount, record.currency)}`;
+    return t.item.expenseSummary(record.title, money(record.amount, record.currency), nameOf(record.paidBy, people));
+  return t.item.paymentSummary(nameOf(record.from, people), nameOf(record.to, people), money(record.amount, record.currency));
 }
 
-const verb = { create: 'Created', update: 'Edited', delete: 'Deleted' } as const;
 const when = (iso: string, locale: string) =>
   new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 
 function History({ steps, people }: { steps: HistoryStep[]; people: People }) {
-  const locale = useLocale();
+  const { t, locale } = useI18n();
   return (
-    <section aria-label="History" className="card panel stack-xs">
-      <h2 className="display sm">History</h2>
+    <section aria-label={t.item.history} className="card panel stack-xs">
+      <h2 className="display sm">{t.item.history}</h2>
       <ol className="history">
         {[...steps].reverse().map((s) => (
           <li key={s.uri}>
-            <span>
-              {verb[s.action]} by {nameOf(s.createdBy, people)}
-            </span>
+            <span>{t.item.step[s.action](nameOf(s.createdBy, people))}</span>
             <span className="mono small-note">{when(s.createdAt, locale)}</span>
-            {s.record && <span className="muted">{summary(s.record, people)}</span>}
+            {s.record && <span className="muted">{summary(t, s.record, people)}</span>}
           </li>
         ))}
       </ol>
@@ -47,8 +44,9 @@ function History({ steps, people }: { steps: HistoryStep[]; people: People }) {
 }
 
 export function ItemPage({ group, uri, me }: { group: string; uri: string; me: string }) {
+  const { t } = useI18n();
   const state = useGroup(group);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState(false);
   const back = () => navigate(paths.group(group));
 
@@ -62,22 +60,22 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
               <Link to={paths.group(group)}>{groupName(view.group)}</Link> / {label}
             </>
           );
-          if (!item) return <PageHead crumbs={crumbs('Not found')} title="This item is not in the ledger" />;
+          if (!item) return <PageHead crumbs={crumbs(t.item.notFound)} title={t.item.notInLedger} />;
           const r = shownRecord(item);
           const members = view.members.map((m) => m.did);
-          const title = r?.$type === 'at.afterm.expense' ? r.title : 'Payment';
+          const title = r?.$type === 'at.afterm.expense' ? r.title : t.item.payment;
           const edit = async (draft: object) => {
             await api.edit(group, uri, draft);
             back();
           };
           return (
             <>
-              <PageHead crumbs={crumbs(item.deleted ? 'Deleted' : 'Edit')} title={title} />
-              {item.deleted && <p className="card notice">This was deleted. It stays in the history.</p>}
+              <PageHead crumbs={crumbs(item.deleted ? t.item.deletedCrumb : t.item.editCrumb)} title={title} />
+              {item.deleted && <p className="card notice">{t.item.deletedNotice}</p>}
               {!item.deleted && item.current?.$type === 'at.afterm.expense' && (
                 <ExpenseForm
-                  title="Edit expense"
-                  submitLabel="Save"
+                  title={t.item.editExpense}
+                  submitLabel={t.common.save}
                   me={me}
                   members={members}
                   people={view.people}
@@ -88,8 +86,8 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
               )}
               {!item.deleted && item.current?.$type === 'at.afterm.payment' && (
                 <PaymentForm
-                  title="Edit payment"
-                  submitLabel="Save"
+                  title={t.item.editPayment}
+                  submitLabel={t.common.save}
                   me={me}
                   members={members}
                   people={view.people}
@@ -105,19 +103,19 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
                     className="btn btn-danger"
                     busy={deleting}
                     onClick={() => {
-                      if (!confirm('Delete this? It stays in the history.')) return;
+                      if (!confirm(t.item.confirmDelete)) return;
                       setDeleting(true);
                       api.remove(group, uri).then(back, (e) => {
-                        setError(e.message);
+                        setError(e);
                         setDeleting(false);
                       });
                     }}
                   >
-                    Delete
+                    {t.item.delete}
                   </Button>
                 </div>
               )}
-              {error && <p className="error">{error}</p>}
+              {error !== null && <p className="error">{errorText(t, error)}</p>}
             </>
           );
         }}

@@ -6,7 +6,7 @@ import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { Bone, GroupCardsSkeleton } from './Skeleton.tsx';
-import { useLocale } from './i18n/index.tsx';
+import { type Dict, errorText, useI18n, useRedirectError } from './i18n/index.tsx';
 
 type Totals = { owed: Record<string, number>; owe: Record<string, number>; spent: Record<string, number> };
 
@@ -33,29 +33,30 @@ function Others({ book, main }: { book: Record<string, number>; main: string }) 
   return <span className="tile-more">{rest.map(([c, v]) => `+ ${money(v, c)}`).join(' · ')}</span>;
 }
 
-function headline(net: number, currency: string, anyActivity: boolean) {
-  if (net > 0) return `You're owed ${money(net, currency)}`;
-  if (net < 0) return `You owe ${money(-net, currency)}`;
-  return anyActivity ? "You're all square" : 'Nothing to split yet';
+function headline(t: Dict, net: number, currency: string, anyActivity: boolean) {
+  if (net > 0) return t.home.owedHeadline(money(net, currency));
+  if (net < 0) return t.home.oweHeadline(money(-net, currency));
+  return anyActivity ? t.home.square : t.home.nothing;
 }
 
 function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupSummary; index: number }) {
+  const { t } = useI18n();
   const chips = summary ? byMagnitude(summary.balance) : [];
   return (
     <Link to={paths.group(info.did)} className="group-card" style={{ background: pick(CARD, index) }}>
       <div className="group-card-top">
         <span className="group-card-name">{groupName(info)}</span>
-        {summary && <span className="small-note">{summary.members === 1 ? '1 person' : `${summary.members} people`}</span>}
+        {summary && <span className="small-note">{t.home.people(summary.members)}</span>}
       </div>
       <div className="chip-row">
         {!summary ? (
-          info.connected === false ? <span className="chip">connect to open</span> : <Bone w={150} h={30} r={999} />
+          info.connected === false ? <span className="chip">{t.home.connectToOpen}</span> : <Bone w={150} h={30} r={999} />
         ) : chips.length === 0 ? (
-          <span className="chip">all settled up</span>
+          <span className="chip">{t.home.allSettled}</span>
         ) : (
           chips.map(([c, v]) => (
             <span key={c} className={`chip ${v > 0 ? 'pos' : 'neg'}`}>
-              {v > 0 ? `you're owed ${money(v, c)}` : `you owe ${money(-v, c)}`}
+              {v > 0 ? t.home.chipOwed(money(v, c)) : t.home.chipOwe(money(-v, c))}
             </span>
           ))
         )}
@@ -65,14 +66,15 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
 }
 
 export function Home({ me }: { me: string }) {
-  const locale = useLocale();
+  const { t: dict, locale } = useI18n();
+  const failed = useRedirectError();
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [summary, setSummary] = useState<GroupSummary[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    api.groups().then((r) => setGroups(r.groups), (e) => setError(e.message));
+    api.groups().then((r) => setGroups(r.groups), setError);
     api.summary(monthStart()).then((r) => setSummary(r.groups), () => setSummary([]));
     api.invites().then((r) => setInvites(r.invites), () => setInvites([]));
   }, []);
@@ -83,7 +85,7 @@ export function Home({ me }: { me: string }) {
     api.accept(i.group.did, i.uri).then(
       (r) => go(r.url),
       (e) => {
-        setError(e.message);
+        setError(e);
         setAccepting(null);
       }
     );
@@ -97,17 +99,20 @@ export function Home({ me }: { me: string }) {
 
   return (
     <div className="stack">
+      {failed && (
+        <p className="card banner error" role="alert">
+          {dict.errors[failed]}
+        </p>
+      )}
       <section className="hero">
         <HeroBubbles />
         <div className="hero-text">
-          {summary.length > 0 && (
-            <p className="hero-kicker">Across your {summary.length === 1 ? 'group' : `${summary.length} groups`}</p>
-          )}
-          <h1 className="display xl">{headline(net, main, summary.length > 0)}</h1>
+          {summary.length > 0 && <p className="hero-kicker">{dict.home.across(summary.length)}</p>}
+          <h1 className="display xl">{headline(dict, net, main, summary.length > 0)}</h1>
         </div>
         {settleable && (
           <Link to={paths.settle(settleIn.did)} className="btn btn-dark btn-lg">
-            Settle up
+            {dict.common.settleUp}
             <Arrow />
           </Link>
         )}
@@ -115,30 +120,30 @@ export function Home({ me }: { me: string }) {
 
       <div className="tiles">
         <div className="tile" style={{ background: '#DDF4EB' }}>
-          <span className="tile-label">Owed to you</span>
+          <span className="tile-label">{dict.home.owedToYou}</span>
           <span className="tile-value pos">{money(t.owed[main] ?? 0, main)}</span>
           <Others book={t.owed} main={main} />
         </div>
         <div className="tile" style={{ background: '#FFE8D9' }}>
-          <span className="tile-label">You owe</span>
+          <span className="tile-label">{dict.home.youOwe}</span>
           <span className="tile-value neg">{money(t.owe[main] ?? 0, main)}</span>
           <Others book={t.owe} main={main} />
         </div>
         <div className="tile" style={{ background: '#ECE6FF' }}>
-          <span className="tile-label">Spent together in {monthName(locale)}</span>
+          <span className="tile-label">{dict.home.spentIn(monthName(locale))}</span>
           <span className="tile-value">{money(t.spent[main] ?? 0, main)}</span>
           <Others book={t.spent} main={main} />
         </div>
       </div>
 
       {invites.length > 0 && (
-        <section className="stack-sm" aria-label="Invites">
-          <h2 className="display md">Invites</h2>
+        <section className="stack-sm" aria-label={dict.home.invites}>
+          <h2 className="display md">{dict.home.invites}</h2>
           <ul className="invite-list">
             {invites.map((i) => (
               <li key={i.group.did} className="card invite">
                 <div>
-                  <strong>{groupName(i.group)}</strong> invited you
+                  <strong>{groupName(i.group)}</strong> {dict.home.invitedYou}
                   {i.message && <span className="muted"> — “{i.message}”</span>}
                 </div>
                 <Button
@@ -147,7 +152,7 @@ export function Home({ me }: { me: string }) {
                   disabled={accepting !== null}
                   onClick={() => accept(i)}
                 >
-                  Accept
+                  {dict.home.accept}
                 </Button>
               </li>
             ))}
@@ -156,12 +161,12 @@ export function Home({ me }: { me: string }) {
       )}
 
       <section className="stack-sm">
-        <h2 className="display md">Your groups</h2>
+        <h2 className="display md">{dict.home.yourGroups}</h2>
         {groups === null ? (
           <GroupCardsSkeleton />
         ) : groups.length === 0 ? (
           <p className="muted">
-            No groups yet. <Link to={paths.newGroup}>Start one</Link>.
+            {dict.home.noGroups} <Link to={paths.newGroup}>{dict.common.startOne}</Link>.
           </p>
         ) : (
           <div className="group-grid">
@@ -171,7 +176,7 @@ export function Home({ me }: { me: string }) {
           </div>
         )}
       </section>
-      {error && <p className="error">{error}</p>}
+      {error !== null && <p className="error">{errorText(dict, error)}</p>}
     </div>
   );
 }

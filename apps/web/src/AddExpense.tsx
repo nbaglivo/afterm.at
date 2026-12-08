@@ -7,8 +7,10 @@ import { CARD, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { navigate, paths } from './router.ts';
 import { GroupGate, useGroup } from './useGroup.tsx';
+import { useT } from './i18n/index.tsx';
 
 export function AddExpense({ group, me }: { group: string; me: string }) {
+  const t = useT();
   const state = useGroup(group);
   return (
     <div className="narrow stack">
@@ -16,12 +18,12 @@ export function AddExpense({ group, me }: { group: string; me: string }) {
         {(view) => (
           <>
             <PageHead
-              crumbs={<><Link to={paths.group(group)}>{groupName(view.group)}</Link> / New expense</>}
-              title="What did you pay for?"
+              crumbs={<><Link to={paths.group(group)}>{groupName(view.group)}</Link> / {t.common.newExpense}</>}
+              title={t.addExpense.title}
             />
             <ExpenseForm
-              title="Add an expense"
-              submitLabel="Save expense"
+              title={t.addExpense.formTitle}
+              submitLabel={t.addExpense.submit}
               me={me}
               members={view.members.map((m) => m.did)}
               people={view.people}
@@ -41,18 +43,22 @@ export function AddExpense({ group, me }: { group: string; me: string }) {
 
 /** Add expense from outside a group: pick the group first. */
 export function PickGroup() {
+  const t = useT();
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   useEffect(() => {
     api.groups().then((r) => setGroups(r.groups), () => setGroups([]));
   }, []);
   return (
     <div className="narrow stack">
-      <PageHead crumbs={<><Link to={paths.home}>Overview</Link> / New expense</>} title="Which group is it for?" />
+      <PageHead
+        crumbs={<><Link to={paths.home}>{t.common.overview}</Link> / {t.common.newExpense}</>}
+        title={t.addExpense.pickTitle}
+      />
       {groups === null ? (
         <GroupCardsSkeleton chips={false} />
       ) : groups.length === 0 ? (
         <p className="muted">
-          You're in no group yet. <Link to={paths.newGroup}>Start one</Link>.
+          {t.addExpense.noGroups} <Link to={paths.newGroup}>{t.common.startOne}</Link>.
         </p>
       ) : (
         <div className="group-grid">

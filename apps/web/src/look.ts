@@ -34,9 +34,9 @@ export const pick = <T>(palette: readonly T[], index: number): T => palette[(ind
 
 type People = Record<string, string | null | undefined>;
 
-/** A short name: "You", the handle's first label ("alice" for alice.bsky.social), else a short DID. */
-export function shortName(did: string, people: People, me?: string): string {
-  if (did === me) return 'You';
+/** A short name: `you` (in the UI language), the handle's first label ("alice" for alice.bsky.social), else a short DID. */
+export function shortName(did: string, people: People, me?: string, you = 'You'): string {
+  if (did === me) return you;
   const handle = people[did];
   return handle ? handle.split('.')[0]! : `${did.slice(8, 14)}…`;
 }
@@ -47,10 +47,12 @@ export function initials(did: string, people: People): string {
   return base.slice(0, 2).toUpperCase();
 }
 
-/** "You, alice and bob": me first, then the others in order. */
-export function namesList(dids: string[], people: People, me: string): string {
-  const names = [...dids.filter((d) => d === me), ...dids.filter((d) => d !== me)].map((d) => shortName(d, people, me));
-  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+/** "You, alice and bob": me first, then the others in order, with the UI language's words. */
+export function namesList(dids: string[], people: People, me: string, words = { you: 'You', and: 'and' }): string {
+  const names = [...dids.filter((d) => d === me), ...dids.filter((d) => d !== me)].map((d) =>
+    shortName(d, people, me, words.you)
+  );
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${words.and} ${names.at(-1)}`;
 }
 
 /** "Dec 08" or "8 dic", in the UI locale (a two-digit day reads "08-dic" in Spanish). */

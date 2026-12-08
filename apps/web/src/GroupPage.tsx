@@ -8,11 +8,12 @@ import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { GroupPageSkeleton } from './Skeleton.tsx';
 import { GroupGate, useGroup } from './useGroup.tsx';
-import { useLocale } from './i18n/index.tsx';
+import { useI18n } from './i18n/index.tsx';
 
 export function GroupPage({ group, me }: { group: string; me: string }) {
   const state = useGroup(group);
-  const locale = useLocale();
+  const { t, locale } = useI18n();
+  const words = { you: t.common.you, and: t.common.and };
   const [inviting, setInviting] = useState(false);
 
   return (
@@ -32,7 +33,7 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
             <header className="hero hero-pink">
               <div className="hero-text">
                 <span className="crumbs">
-                  <Link to={paths.home}>Groups</Link> / {groupName(view.group)}
+                  <Link to={paths.home}>{t.common.groups}</Link> / {groupName(view.group)}
                 </span>
                 <h1 className="display xl">{groupName(view.group)}</h1>
                 <div className="members">
@@ -42,9 +43,12 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
                     ))}
                   </div>
                   <span className="hero-kicker">
-                    {namesList(members, view.people, me)}
+                    {namesList(members, view.people, me, words)}
                     {admins.length > 0 && (
-                      <span className="muted"> · admin{admins.length > 1 ? 's' : ''}: {namesList(admins, view.people, me)}</span>
+                      <span className="muted">
+                        {' '}
+                        · {t.group.admins(admins.length)}: {namesList(admins, view.people, me, words)}
+                      </span>
                     )}
                   </span>
                 </div>
@@ -52,14 +56,14 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
               <div className="hero-actions">
                 <Link to={paths.addExpense(group)} className="btn btn-dark btn-md">
                   <Plus />
-                  Add expense
+                  {t.common.addExpense}
                 </Link>
                 <Link to={paths.settle(group)} className="btn btn-white btn-md">
-                  Settle up
+                  {t.common.settleUp}
                 </Link>
                 {view.me.isAdmin && (
                   <button className="btn btn-white btn-md" aria-expanded={inviting} onClick={() => setInviting((v) => !v)}>
-                    Invite people
+                    {t.group.invitePeople}
                   </button>
                 )}
               </div>
@@ -69,7 +73,7 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
             <div className="columns">
               <section className="card ledger-card">
                 <div className="card-head">
-                  <h2 className="display md">Expenses</h2>
+                  <h2 className="display md">{t.group.expenses}</h2>
                   <span className="mono small-note">
                     {monthName(locale)} · {spentLine}
                   </span>
