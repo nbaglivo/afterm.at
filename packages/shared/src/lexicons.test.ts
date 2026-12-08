@@ -59,6 +59,12 @@ describe('generated lexicon validators', () => {
     expect(at.afterm.revision.$safeParse(revision).success).toBe(true);
   });
 
+  it('accepts a preferences record with a language', () => {
+    const prefs = { $type: 'at.afterm.preferences', language: 'es', createdAt: now };
+    expect(at.afterm.preferences.$safeParse(prefs).success).toBe(true);
+    expect(at.afterm.preferences.$safeParse({ ...prefs, createdAt: undefined }).success).toBe(false);
+  });
+
   it('declares the ledger space type', () => {
     expect(ledgerSpace.spaceType).toBe('at.afterm.ledger');
   });

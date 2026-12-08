@@ -4,4 +4,5 @@
 
 export * as expense from "./afterm/expense.ts";
 export * as payment from "./afterm/payment.ts";
+export * as preferences from "./afterm/preferences.ts";
 export * as revision from "./afterm/revision.ts";
