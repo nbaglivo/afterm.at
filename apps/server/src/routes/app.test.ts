@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
-import { FakeAuth, MemoryStorage } from './fakes.test-util.ts';
+import { FakeAuth, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
 
 const secret = 'x'.repeat(32);
 const group = 'did:plc:group0000000000000000000';
@@ -12,6 +12,7 @@ const mallory = 'did:plc:mmmmmmmmmmmmmmmmmmmmmmmm';
 
 let auth: FakeAuth;
 let storage: MemoryStorage;
+let preferences: MemoryPreferences;
 let app: ReturnType<typeof createApp>;
 
 const as = (user: string | null) => {
@@ -36,9 +37,11 @@ const as = (user: string | null) => {
 beforeEach(() => {
   auth = new FakeAuth();
   storage = new MemoryStorage();
+  preferences = new MemoryPreferences();
   app = createApp({
     auth,
     storage,
+    preferences,
     config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
   });
   for (const [did, handle] of [
@@ -108,7 +111,44 @@ describe('sessions', () => {
   });
 
   it('answers who is signed in', async () => {
-    expect(await (await as(alice).get('/api/me')).json()).toEqual({ did: alice, handle: 'alice.test' });
+    expect(await (await as(alice).get('/api/me')).json()).toEqual({ did: alice, handle: 'alice.test', language: null });
+  });
+});
+
+describe('preferences', () => {
+  it('answers the saved language with who is signed in', async () => {
+    preferences.languages.set(alice, 'es');
+    expect(await (await as(alice).get('/api/me')).json()).toMatchObject({ did: alice, language: 'es' });
+  });
+
+  it('answers no language when it cannot be read', async () => {
+    preferences.refuse = 'UpstreamFailure';
+    expect(await (await as(alice).get('/api/me')).json()).toMatchObject({ did: alice, language: null });
+  });
+
+  it('saves the language in the person own repo', async () => {
+    const res = await as(alice).put('/api/preferences', { language: 'es' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ language: 'es' });
+    expect(preferences.languages.get(alice)).toBe('es');
+  });
+
+  it('refuses a language it does not know', async () => {
+    const res = await as(alice).put('/api/preferences', { language: 'fr' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'InvalidLanguage' });
+    expect(preferences.languages.has(alice)).toBe(false);
+  });
+
+  it('needs a signed-in user', async () => {
+    expect((await as(null).put('/api/preferences', { language: 'es' })).status).toBe(401);
+  });
+
+  it('passes on the PDS refusing the write, as for a session without the scope', async () => {
+    preferences.refuse = 'ScopeMissingError';
+    const res = await as(alice).put('/api/preferences', { language: 'es' });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'ScopeMissingError' });
   });
 });
 

@@ -17,10 +17,11 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import { StorageError } from '../storage/errors.ts';
-import type { GroupInfo, GroupSession, GroupStorage, LedgerWrite, Member } from '../storage/types.ts';
+import { isLanguage } from '../storage/preferences.ts';
+import type { GroupInfo, GroupSession, GroupStorage, LedgerWrite, Member, PreferenceStorage } from '../storage/types.ts';
 
 export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
-type Deps = { auth: AuthService; storage: GroupStorage; config: AppConfig };
+type Deps = { auth: AuthService; storage: GroupStorage; preferences: PreferenceStorage; config: AppConfig };
 const LOGIN_COOKIE = 'afterm_login';
 type Env = { Variables: { user: string; session: GroupSession; member: Member } };
 
@@ -59,7 +60,7 @@ const validSplit = (split: any) =>
 
 const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
 
-export function createApp({ auth, storage, config }: Deps) {
+export function createApp({ auth, storage, preferences, config }: Deps) {
   const app = new Hono<Env>();
   const secure = config.publicUrl.startsWith('https:');
 
@@ -176,9 +177,26 @@ export function createApp({ auth, storage, config }: Deps) {
     await next();
   });
 
+  // The saved language comes along so the web app needs no extra request at boot.
   app.get('/api/me', async (c) => {
     const did = c.get('user');
-    return c.json({ did, handle: await auth.handleOf(did) });
+    const personal = await auth.personalAgent(did);
+    const [handle, language] = await Promise.all([
+      auth.handleOf(did),
+      personal ? preferences.getLanguage({ agent: personal, user: did }).catch(() => null) : null
+    ]);
+    return c.json({ did, handle, language });
+  });
+
+  // A session from before the preferences scope gets the PDS's refusal back.
+  app.put('/api/preferences', async (c) => {
+    const user = c.get('user');
+    const { language } = await body(c);
+    if (!isLanguage(language)) return c.json({ error: 'InvalidLanguage', message: 'Choose en or es' }, 400);
+    const agent = await auth.personalAgent(user);
+    if (!agent) return c.json({ error: 'AuthRequired' }, 401);
+    await preferences.setLanguage({ agent, user }, language);
+    return c.json({ language });
   });
 
   app.post('/api/logout', async (c) => {

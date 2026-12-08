@@ -6,7 +6,7 @@ const collections = LEDGER_COLLECTIONS.map((c) => `collection=${c}`).join('&');
 /** What the ledger space's policy lets member and admin do as the group: append only. */
 export const ledgerWritePermission = `space:${LEDGER_SPACE_TYPE}?skey=self&${collections}&action=create`;
 
-/** A person's own session at their PDS: inbox, confirmation, join and leave. */
+/** A person's own session at their PDS: inbox, confirmation, join and leave, and their preferences record. */
 export function personalScope(n: Names): string {
   return [
     'atproto',
@@ -16,7 +16,8 @@ export function personalScope(n: Names): string {
     `rpc:${n.leaveGroup}?aud=*`,
     `rpc:${n.getActorInvites}?aud=*`,
     `rpc:${n.getActorGroups}?aud=*`,
-    `rpc:${n.createGroup}?aud=*`
+    `rpc:${n.createGroup}?aud=*`,
+    'repo:at.afterm.preferences?action=create&action=update'
   ].join(' ');
 }
 

@@ -126,4 +126,12 @@ describe('personal scope', () => {
     const { namesFor } = await import('../storage/names.ts');
     expect(personalScope(namesFor('org.atgrp')).split(' ')).toContain('rpc:org.atgrp.internal.createGroup?aud=*');
   });
+
+  it('lets the person save their preferences in their own repo', async () => {
+    const { personalScope } = await import('./scopes.ts');
+    const { namesFor } = await import('../storage/names.ts');
+    expect(personalScope(namesFor('org.atgrp')).split(' ')).toContain(
+      'repo:at.afterm.preferences?action=create&action=update'
+    );
+  });
 });

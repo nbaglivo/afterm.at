@@ -1,4 +1,5 @@
 import type { Expense, LedgerEntry, Payment, Revision } from '@aftermath/shared';
+import type { Language } from './preferences.ts';
 
 /** A session the storage module calls XRPC through (an OAuthSession is one). */
 export type Agent = {
@@ -60,4 +61,11 @@ export interface GroupStorage {
   /** requestJoin with the invite, then the member's confirmation. */
   acceptInvite(p: PersonalSession, group: string, invite?: string): Promise<void>;
   leaveGroup(p: PersonalSession, group: string): Promise<void>;
+}
+
+/** The person's own preferences, in their repo. */
+export interface PreferenceStorage {
+  /** The saved UI language, or null when there is none. */
+  getLanguage(p: PersonalSession): Promise<Language | null>;
+  setLanguage(p: PersonalSession, language: Language): Promise<void>;
 }

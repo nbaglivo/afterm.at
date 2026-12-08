@@ -8,8 +8,10 @@ import type {
   LedgerWrite,
   Member,
   PendingInvite,
-  PersonalSession
+  PersonalSession,
+  PreferenceStorage
 } from '../storage/types.ts';
+import type { Language } from '../storage/preferences.ts';
 
 const agent = (did: string) => ({ did, fetchHandler: async () => new Response('{}') });
 
@@ -95,6 +97,20 @@ export class MemoryStorage implements GroupStorage {
   }
   async leaveGroup(p: PersonalSession, group: string) {
     this.memberships.get(group)?.delete(p.user);
+  }
+}
+
+/** Each person's saved language, as their repo would hold it. */
+export class MemoryPreferences implements PreferenceStorage {
+  languages = new Map<string, Language>();
+  refuse = '';
+  async getLanguage(p: PersonalSession) {
+    if (this.refuse) throw new StorageError(403, this.refuse);
+    return this.languages.get(p.user) ?? null;
+  }
+  async setLanguage(p: PersonalSession, language: Language) {
+    if (this.refuse) throw new StorageError(403, this.refuse);
+    this.languages.set(p.user, language);
   }
 }
 
