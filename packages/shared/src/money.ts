@@ -30,18 +30,33 @@ export function currencyDecimals(code: string): number {
   return decimals;
 }
 
+/** Why an amount was refused: a stable code to translate, with what the text needs. */
+export class AmountError extends Error {
+  readonly code: 'NotAnAmount' | 'TooManyDecimals' | 'AmountTooLarge';
+  readonly params: Record<string, string | number>;
+  constructor(code: AmountError['code'], message: string, params: Record<string, string | number> = {}) {
+    super(message);
+    this.code = code;
+    this.params = params;
+    this.name = 'AmountError';
+  }
+}
+
 /** Parses a decimal string ("10.5" or "10,5") into minor units of `currency`. */
 export function parseAmount(input: string, currency: string): number {
   const decimals = currencyDecimals(currency);
   const match = /^(\d+)(?:[.,](\d+))?$/.exec(input.trim());
-  if (!match) throw new Error(`Not an amount: "${input}"`);
+  if (!match) throw new AmountError('NotAnAmount', `Not an amount: "${input}"`);
   const whole = match[1]!;
   const fraction = match[2] ?? '';
   if (fraction.length > decimals) {
-    throw new Error(`${currency} has ${decimals} decimal${decimals === 1 ? '' : 's'}`);
+    throw new AmountError('TooManyDecimals', `${currency} has ${decimals} decimal${decimals === 1 ? '' : 's'}`, {
+      currency,
+      decimals
+    });
   }
   const minor = BigInt(whole + fraction.padEnd(decimals, '0'));
-  if (minor > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('Amount too large');
+  if (minor > BigInt(Number.MAX_SAFE_INTEGER)) throw new AmountError('AmountTooLarge', 'Amount too large');
   return Number(minor);
 }
 

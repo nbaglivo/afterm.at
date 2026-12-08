@@ -35,7 +35,7 @@ describe('expenseFromForm', () => {
     const form = { ...emptyExpenseForm(a, members), title: 'Ramen', amount: '1000', currency: 'JPY' };
     expect(expenseFromForm(form, members).draft?.amount).toBe(1000);
     expect(expenseFromForm({ ...form, amount: '10.5' }, members).errors).toContainEqual(
-      expect.objectContaining({ field: 'amount' })
+      expect.objectContaining({ field: 'amount', code: 'TooManyDecimals', params: { currency: 'JPY', decimals: 0 } })
     );
   });
 
@@ -47,7 +47,18 @@ describe('expenseFromForm', () => {
       splitType: 'percent' as const,
       percents: { [a]: '50', [b]: '30', [c]: '10' }
     };
-    expect(expenseFromForm(form, members).errors).toContainEqual(expect.objectContaining({ field: 'split' }));
+    expect(expenseFromForm(form, members).errors).toContainEqual(
+      expect.objectContaining({ field: 'split', code: 'PercentsDontAddUp' })
+    );
+    expect(expenseFromForm({ ...form, percents: { [a]: '33.333' } }, members).errors).toContainEqual(
+      expect.objectContaining({ field: 'split', code: 'PercentDecimals' })
+    );
+    expect(expenseFromForm({ ...form, currency: 'XYZ' }, members).errors).toContainEqual(
+      expect.objectContaining({ field: 'currency', code: 'UnknownCurrency' })
+    );
+    expect(
+      expenseFromForm({ ...form, splitType: 'absolute', absolutes: { [a]: 'x' } }, members).errors
+    ).toContainEqual(expect.objectContaining({ field: 'split', code: 'InvalidShare' }));
   });
 
   it('builds absolute shares for a subset', () => {
@@ -108,6 +119,6 @@ describe('paymentFromForm', () => {
 
   it('refuses paying yourself', () => {
     const out = paymentFromForm({ from: a, to: a, amount: '1', currency: 'EUR', note: '' }, members);
-    expect(out.errors).toContainEqual(expect.objectContaining({ field: 'to' }));
+    expect(out.errors).toContainEqual(expect.objectContaining({ field: 'to', code: 'RecipientIsPayer' }));
   });
 });

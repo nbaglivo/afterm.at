@@ -1,4 +1,4 @@
-import { currencyDecimals, formatAmount, isCurrency, parseAmount } from '@aftermath/shared/money';
+import { AmountError, currencyDecimals, formatAmount, isCurrency, parseAmount } from '@aftermath/shared/money';
 import {
   type Did,
   type Expense,
@@ -59,6 +59,11 @@ const minorToInput = (minor: number, currency: string) => {
   return formatted.slice(0, formatted.lastIndexOf(' '));
 };
 
+const amountError = (e: unknown): FieldError =>
+  e instanceof AmountError
+    ? { field: 'amount', code: e.code, message: e.message, params: e.params }
+    : { field: 'amount', code: 'NotAnAmount', message: (e as Error).message };
+
 export type FormResult<D> = { draft: D | null; errors: FieldError[] };
 
 export function expenseFromForm(
@@ -68,12 +73,12 @@ export function expenseFromForm(
   const errors: FieldError[] = [];
   const currency = form.currency.trim().toUpperCase();
   let amount = NaN;
-  if (!isCurrency(currency)) errors.push({ field: 'currency', message: 'Unknown ISO 4217 currency code' });
+  if (!isCurrency(currency)) errors.push({ field: 'currency', code: 'UnknownCurrency', message: 'Unknown ISO 4217 currency code' });
   else {
     try {
       amount = parseAmount(form.amount, currency);
     } catch (e) {
-      errors.push({ field: 'amount', message: (e as Error).message });
+      errors.push(amountError(e));
     }
   }
   // List order decides who gets leftover units: keep the form's order, so
@@ -86,7 +91,7 @@ export function expenseFromForm(
   } else if (form.splitType === 'percent') {
     const shares = people.map((member) => ({ member, basisPoints: percentToBasisPoints(form.percents[member] ?? '0') }));
     if (shares.some((s) => s.basisPoints === null))
-      errors.push({ field: 'split', message: 'Percentages take up to two decimals' });
+      errors.push({ field: 'split', code: 'PercentDecimals', message: 'Percentages take up to two decimals' });
     split = {
       $type: 'at.afterm.expense#percent',
       shares: shares.map((s) => ({ member: s.member, basisPoints: s.basisPoints ?? 0 }))
@@ -96,7 +101,7 @@ export function expenseFromForm(
       try {
         return { member, amount: isCurrency(currency) ? parseAmount(form.absolutes[member] || '0', currency) : 0 };
       } catch {
-        errors.push({ field: 'split', message: `Invalid share for a participant` });
+        errors.push({ field: 'split', code: 'InvalidShare', message: 'Invalid share for a participant' });
         return { member, amount: 0 };
       }
     });
@@ -142,12 +147,12 @@ export function paymentFromForm(form: PaymentForm, members: string[]): FormResul
   const errors: FieldError[] = [];
   const currency = form.currency.trim().toUpperCase();
   let amount = NaN;
-  if (!isCurrency(currency)) errors.push({ field: 'currency', message: 'Unknown ISO 4217 currency code' });
+  if (!isCurrency(currency)) errors.push({ field: 'currency', code: 'UnknownCurrency', message: 'Unknown ISO 4217 currency code' });
   else {
     try {
       amount = parseAmount(form.amount, currency);
     } catch (e) {
-      errors.push({ field: 'amount', message: (e as Error).message });
+      errors.push(amountError(e));
     }
   }
   const draft: PaymentDraft & { from: string } = { from: form.from, to: form.to, amount, currency };

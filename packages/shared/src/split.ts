@@ -6,7 +6,11 @@ export type Payment = at.afterm.payment.Main;
 export type Split = Expense['split'];
 export type Did = Expense["paidBy"];
 export type Share = { member: Did; amount: number };
-export type FieldError = { field: string; message: string };
+/**
+ * A refused field: `code` is stable for translating, `params` fill its text,
+ * and `message` is the English fallback.
+ */
+export type FieldError = { field: string; code: string; message: string; params?: Record<string, string | number> };
 
 export const BASIS_POINTS_TOTAL = 10_000;
 export const LIMITS = { title: 100, description: 2000, note: 500 } as const;
@@ -79,23 +83,23 @@ export type ExpenseDraft = {
 
 function validateSplit(amount: number, split: Split, members: readonly string[]): FieldError[] {
   const errors: FieldError[] = [];
-  const err = (message: string) => errors.push({ field: 'split', message });
+  const err = (code: string, message: string) => errors.push({ field: 'split', code, message });
   const named = splitMembers(split);
-  if (named.length === 0) err('Pick at least one participant');
-  if (new Set(named).size !== named.length) err('A participant is listed twice');
-  if (named.some((m) => !members.includes(m))) err('Every participant must be a member');
+  if (named.length === 0) err('NoParticipants', 'Pick at least one participant');
+  if (new Set(named).size !== named.length) err('DuplicateParticipant', 'A participant is listed twice');
+  if (named.some((m) => !members.includes(m))) err('ParticipantNotMember', 'Every participant must be a member');
   if (split.$type === 'at.afterm.expense#percent') {
     if (split.shares.some((s) => !isMinor(s.basisPoints) || s.basisPoints < 0)) {
-      err('Percentages must be whole basis points');
+      err('PercentNotWhole', 'Percentages must be whole basis points');
     } else if (split.shares.reduce((s, x) => s + x.basisPoints, 0) !== BASIS_POINTS_TOTAL) {
-      err('Percentages must add up to exactly 100%');
+      err('PercentsDontAddUp', 'Percentages must add up to exactly 100%');
     }
   }
   if (split.$type === 'at.afterm.expense#absolute') {
     if (split.shares.some((s) => !isMinor(s.amount) || s.amount < 0)) {
-      err('Shares must be whole minor units');
+      err('SharesNotWhole', 'Shares must be whole minor units');
     } else if (split.shares.reduce((s, x) => s + x.amount, 0) !== amount) {
-      err('Shares must add up to exactly the total');
+      err('SharesDontAddUp', 'Shares must add up to exactly the total');
     }
   }
   return errors;
@@ -108,20 +112,25 @@ export function validateExpense(
 ): FieldError[] {
   const errors: FieldError[] = [];
   const title = draft.title?.trim() ?? '';
-  if (!title) errors.push({ field: 'title', message: 'A title is required' });
+  if (!title) errors.push({ field: 'title', code: 'TitleRequired', message: 'A title is required' });
   else if (graphemes(title) > LIMITS.title || bytes(title) > BYTE_LIMITS.title)
-    errors.push({ field: 'title', message: `At most ${LIMITS.title} characters` });
+    errors.push({ field: 'title', code: 'TitleTooLong', message: `At most ${LIMITS.title} characters`, params: { max: LIMITS.title } });
   if (
     draft.description &&
     (graphemes(draft.description) > LIMITS.description || bytes(draft.description) > BYTE_LIMITS.description)
   )
-    errors.push({ field: 'description', message: `At most ${LIMITS.description} characters` });
+    errors.push({
+      field: 'description',
+      code: 'DescriptionTooLong',
+      message: `At most ${LIMITS.description} characters`,
+      params: { max: LIMITS.description }
+    });
   const amountOk = isMinor(draft.amount) && draft.amount > 0 && draft.amount <= MAX_AMOUNT;
-  if (!amountOk) errors.push({ field: 'amount', message: 'The amount must be more than zero and not huge' });
+  if (!amountOk) errors.push({ field: 'amount', code: 'InvalidAmount', message: 'The amount must be more than zero and not huge' });
   if (!isCurrency(draft.currency))
-    errors.push({ field: 'currency', message: 'Unknown ISO 4217 currency code' });
+    errors.push({ field: 'currency', code: 'UnknownCurrency', message: 'Unknown ISO 4217 currency code' });
   if (!members.includes(draft.paidBy))
-    errors.push({ field: 'paidBy', message: 'The payer must be a member' });
+    errors.push({ field: 'paidBy', code: 'PayerNotMember', message: 'The payer must be a member' });
   if (amountOk) errors.push(...validateSplit(draft.amount, draft.split, members));
   return errors;
 }
@@ -139,16 +148,16 @@ export function validatePayment(
   members: readonly string[]
 ): FieldError[] {
   const errors: FieldError[] = [];
-  if (!members.includes(draft.from)) errors.push({ field: 'from', message: 'The payer must be a member' });
-  if (!members.includes(draft.to)) errors.push({ field: 'to', message: 'The recipient must be a member' });
+  if (!members.includes(draft.from)) errors.push({ field: 'from', code: 'PayerNotMember', message: 'The payer must be a member' });
+  if (!members.includes(draft.to)) errors.push({ field: 'to', code: 'RecipientNotMember', message: 'The recipient must be a member' });
   else if (draft.to === draft.from)
-    errors.push({ field: 'to', message: 'The recipient must differ from the payer' });
+    errors.push({ field: 'to', code: 'RecipientIsPayer', message: 'The recipient must differ from the payer' });
   if (!isMinor(draft.amount) || draft.amount <= 0 || draft.amount > MAX_AMOUNT)
-    errors.push({ field: 'amount', message: 'The amount must be more than zero and not huge' });
+    errors.push({ field: 'amount', code: 'InvalidAmount', message: 'The amount must be more than zero and not huge' });
   if (!isCurrency(draft.currency))
-    errors.push({ field: 'currency', message: 'Unknown ISO 4217 currency code' });
+    errors.push({ field: 'currency', code: 'UnknownCurrency', message: 'Unknown ISO 4217 currency code' });
   if (draft.note && (graphemes(draft.note) > LIMITS.note || bytes(draft.note) > BYTE_LIMITS.note))
-    errors.push({ field: 'note', message: `At most ${LIMITS.note} characters` });
+    errors.push({ field: 'note', code: 'NoteTooLong', message: `At most ${LIMITS.note} characters`, params: { max: LIMITS.note } });
   return errors;
 }
 

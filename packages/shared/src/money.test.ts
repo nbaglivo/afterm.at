@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currencyDecimals, formatAmount, isCurrency, parseAmount } from './money.ts';
+import { AmountError, currencyDecimals, formatAmount, isCurrency, parseAmount } from './money.ts';
 
 describe('currencies', () => {
   it('knows ISO 4217 decimals', () => {
@@ -19,6 +19,19 @@ describe('currencies', () => {
 });
 
 describe('parseAmount', () => {
+  it('says why an amount is refused, by code', () => {
+    const codeOf = (input: string, currency: string) => {
+      try {
+        parseAmount(input, currency);
+      } catch (e) {
+        return e instanceof AmountError ? { code: e.code, params: e.params } : 'not an AmountError';
+      }
+    };
+    expect(codeOf('abc', 'EUR')).toEqual({ code: 'NotAnAmount', params: {} });
+    expect(codeOf('1.5', 'JPY')).toEqual({ code: 'TooManyDecimals', params: { currency: 'JPY', decimals: 0 } });
+    expect(codeOf('99999999999999999999', 'EUR')).toEqual({ code: 'AmountTooLarge', params: {} });
+  });
+
   it('parses to minor units with the currency decimals', () => {
     expect(parseAmount('10', 'EUR')).toBe(1000);
     expect(parseAmount('10.5', 'EUR')).toBe(1050);

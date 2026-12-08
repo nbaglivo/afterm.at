@@ -388,7 +388,7 @@ export function createApp({ auth, storage, preferences, config }: Deps) {
 
   app.post('/api/groups/:group/expenses', async (c) => {
     const draft = expenseDraft(await body(c));
-    if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', message: 'Invalid split' }] }, 400);
+    if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] }, 400);
     const built = buildExpense(draft, await author(c));
     if (!built.ok) return c.json({ errors: built.errors }, 400);
     return write(c, stripStamp(built.record));
@@ -419,7 +419,7 @@ export function createApp({ auth, storage, preferences, config }: Deps) {
     if (item.kind === 'expense') {
       const draft = expenseDraft(input);
       draft.paidBy ||= (item.current as { paidBy: string }).paidBy;
-      if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', message: 'Invalid split' }] }, 400);
+      if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] }, 400);
       const built = buildExpense(draft, await author(c, already));
       if (!built.ok) return c.json({ errors: built.errors }, 400);
       content = stripStamp(built.record);

@@ -82,36 +82,38 @@ describe('validateExpense', () => {
 
   it('rejects basis points that do not add up to 10000', () => {
     const errors = validateExpense({ ...draft, paidBy: a, split: percent([a, 5000], [b, 4000]) }, members);
-    expect(errors).toContainEqual(expect.objectContaining({ field: 'split' }));
+    expect(errors).toContainEqual(expect.objectContaining({ field: 'split', code: 'PercentsDontAddUp' }));
   });
 
   it('rejects absolute shares that do not add up to the amount', () => {
     const errors = validateExpense({ ...draft, paidBy: a, split: absolute([a, 500], [b, 400]) }, members);
-    expect(errors).toContainEqual(expect.objectContaining({ field: 'split' }));
+    expect(errors).toContainEqual(expect.objectContaining({ field: 'split', code: 'SharesDontAddUp' }));
   });
 
   it('rejects non-members as payer or participants, and duplicates', () => {
     const stranger: Did = 'did:plc:zzzzzzzzzzzzzzzzzzzzzzzz';
     expect(validateExpense({ ...draft, paidBy: stranger }, members)).toContainEqual(
-      expect.objectContaining({ field: 'paidBy' })
+      expect.objectContaining({ field: 'paidBy', code: 'PayerNotMember' })
     );
     expect(validateExpense({ ...draft, paidBy: a, split: equal(a, stranger) }, members)).toContainEqual(
-      expect.objectContaining({ field: 'split' })
+      expect.objectContaining({ field: 'split', code: 'ParticipantNotMember' })
     );
     expect(validateExpense({ ...draft, paidBy: a, split: equal(a, a) }, members)).toContainEqual(
-      expect.objectContaining({ field: 'split' })
+      expect.objectContaining({ field: 'split', code: 'DuplicateParticipant' })
     );
   });
 
   it('rejects unknown currencies, bad amounts, empty or long titles', () => {
     const v = (patch: object) => validateExpense({ ...draft, paidBy: a, ...patch }, members);
-    expect(v({ currency: 'XYZ' })).toContainEqual(expect.objectContaining({ field: 'currency' }));
-    expect(v({ amount: 0 })).toContainEqual(expect.objectContaining({ field: 'amount' }));
-    expect(v({ amount: 1.5 })).toContainEqual(expect.objectContaining({ field: 'amount' }));
-    expect(v({ title: '  ' })).toContainEqual(expect.objectContaining({ field: 'title' }));
-    expect(v({ title: 'x'.repeat(101) })).toContainEqual(expect.objectContaining({ field: 'title' }));
+    expect(v({ currency: 'XYZ' })).toContainEqual(expect.objectContaining({ field: 'currency', code: 'UnknownCurrency' }));
+    expect(v({ amount: 0 })).toContainEqual(expect.objectContaining({ field: 'amount', code: 'InvalidAmount' }));
+    expect(v({ amount: 1.5 })).toContainEqual(expect.objectContaining({ field: 'amount', code: 'InvalidAmount' }));
+    expect(v({ title: '  ' })).toContainEqual(expect.objectContaining({ field: 'title', code: 'TitleRequired' }));
+    expect(v({ title: 'x'.repeat(101) })).toContainEqual(
+      expect.objectContaining({ field: 'title', code: 'TitleTooLong', params: { max: 100 } })
+    );
     expect(v({ description: 'x'.repeat(2001) })).toContainEqual(
-      expect.objectContaining({ field: 'description' })
+      expect.objectContaining({ field: 'description', code: 'DescriptionTooLong', params: { max: 2000 } })
     );
   });
 
@@ -121,7 +123,7 @@ describe('validateExpense', () => {
     expect(v({ title: family.repeat(60) })).toContainEqual(expect.objectContaining({ field: 'title' }));
     expect(
       validatePayment({ from: a, to: b, amount: 1, currency: 'EUR', note: family.repeat(250) }, members)
-    ).toContainEqual(expect.objectContaining({ field: 'note' }));
+    ).toContainEqual(expect.objectContaining({ field: 'note', code: 'NoteTooLong' }));
   });
 
   it('rejects amounts above the safe ceiling', () => {
@@ -130,9 +132,18 @@ describe('validateExpense', () => {
     );
   });
 
+  it('rejects shares that are not whole units', () => {
+    expect(validateExpense({ ...draft, paidBy: a, split: percent([a, 5000.5], [b, 4999.5]) }, members)).toContainEqual(
+      expect.objectContaining({ field: 'split', code: 'PercentNotWhole' })
+    );
+    expect(validateExpense({ ...draft, paidBy: a, split: absolute([a, 500.5], [b, 499.5]) }, members)).toContainEqual(
+      expect.objectContaining({ field: 'split', code: 'SharesNotWhole' })
+    );
+  });
+
   it('rejects an empty split', () => {
     expect(validateExpense({ ...draft, paidBy: a, split: equal() }, members)).toContainEqual(
-      expect.objectContaining({ field: 'split' })
+      expect.objectContaining({ field: 'split', code: 'NoParticipants' })
     );
   });
 });
@@ -178,15 +189,20 @@ describe('payments', () => {
 
   it('rejects paying yourself, non-members, bad amounts and long notes', () => {
     const p = { from: a, to: b, amount: 500, currency: 'EUR' };
-    expect(validatePayment({ ...p, to: a }, members)).toContainEqual(expect.objectContaining({ field: 'to' }));
+    expect(validatePayment({ ...p, to: a }, members)).toContainEqual(
+      expect.objectContaining({ field: 'to', code: 'RecipientIsPayer' })
+    );
     expect(validatePayment({ ...p, to: 'did:plc:zzzzzzzzzzzzzzzzzzzzzzzz' }, members)).toContainEqual(
-      expect.objectContaining({ field: 'to' })
+      expect.objectContaining({ field: 'to', code: 'RecipientNotMember' })
+    );
+    expect(validatePayment({ ...p, from: 'did:plc:zzzzzzzzzzzzzzzzzzzzzzzz' }, members)).toContainEqual(
+      expect.objectContaining({ field: 'from', code: 'PayerNotMember' })
     );
     expect(validatePayment({ ...p, amount: 0 }, members)).toContainEqual(
-      expect.objectContaining({ field: 'amount' })
+      expect.objectContaining({ field: 'amount', code: 'InvalidAmount' })
     );
     expect(validatePayment({ ...p, note: 'x'.repeat(501) }, members)).toContainEqual(
-      expect.objectContaining({ field: 'note' })
+      expect.objectContaining({ field: 'note', code: 'NoteTooLong', params: { max: 500 } })
     );
     expect(validatePayment(p, members)).toEqual([]);
   });
