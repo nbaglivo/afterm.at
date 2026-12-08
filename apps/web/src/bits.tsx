@@ -1,9 +1,9 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, ReactNode } from 'react';
 import { DOT, initials, pick } from './look.ts';
 import { navigate } from './router.ts';
 
 /** An in-app link: a real href, navigated without a reload. */
-export function Link({ to, ...rest }: { to: string } & AnchorHTMLAttributes<HTMLAnchorElement>) {
+export function Link({ to, ...rest }: { to: string } & ComponentPropsWithRef<'a'>) {
   return (
     <a
       href={to}

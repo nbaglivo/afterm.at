@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
 import { Button, HomeIcon, Link, LogoMark, MenuIcon, PanelIcon, Plus } from './bits.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
@@ -6,6 +6,7 @@ import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { type Route, paths } from './router.ts';
 import { SideGroupsSkeleton } from './Skeleton.tsx';
+import { Wordmark } from './Wordmark.tsx';
 
 type Props = { me: Me; route: Route; onSignOut: () => Promise<unknown>; children: ReactNode };
 
@@ -18,16 +19,18 @@ export function Shell({ me, route, onSignOut, children }: Props) {
   const people = { [me.did]: me.handle ?? null };
   const [open, setOpen] = useSidebar(route);
   const [signingOut, setSigningOut] = useState(false);
+  const isNarrow = useNarrow();
+  const markRef = useRef<HTMLAnchorElement>(null);
 
   return (
     <div className="shell">
       <aside className={open ? 'sidebar' : 'sidebar collapsed'}>
         <div className="side-head">
           <Link to={paths.home} className="brand">
-            Afterm<span>.at</span>
+            <Wordmark melted={!open && !isNarrow} target={() => markRef.current?.querySelector('svg') ?? null} />
             <span className="alpha">alpha</span>
           </Link>
-          <Link to={paths.home} className="brand-mark" title="Afterm.at" aria-label="Afterm.at">
+          <Link ref={markRef} to={paths.home} className="brand-mark" title="Afterm.at" aria-label="Afterm.at">
             <LogoMark />
           </Link>
           <button
@@ -146,6 +149,16 @@ function storedOpen(): boolean {
     return true;
   }
 }
+
+function subscribeNarrow(onChange: () => void) {
+  if (typeof matchMedia !== 'function') return () => {};
+  const query = matchMedia(NARROW);
+  query.addEventListener?.('change', onChange);
+  return () => query.removeEventListener?.('change', onChange);
+}
+
+/** Whether the sidebar sits above the content, following the window as it resizes. */
+const useNarrow = () => useSyncExternalStore(subscribeNarrow, narrow, () => false);
 
 /** How the sidebar first shows: collapsed on narrow screens (as the boot frame shows it), otherwise as last left. */
 const sidebarStartsOpen = () => !narrow() && storedOpen();

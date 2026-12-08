@@ -111,7 +111,7 @@ export function Boot() {
       <aside className="sidebar boot">
         <div className="side-head">
           <span className="brand">
-            Afterm<span>.at</span>
+            Afterm<span className="at">.at</span>
             <span className="alpha">alpha</span>
           </span>
           <span className="side-toggle" aria-hidden="true">

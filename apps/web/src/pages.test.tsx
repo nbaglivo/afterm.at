@@ -220,6 +220,31 @@ describe('sidebar', () => {
     expect(await screen.findByRole('button', { name: /expand sidebar/i })).toBeTruthy();
   });
 
+  it('melts the name into the mark when collapsed on wide screens', async () => {
+    narrow(false);
+    localStorage.setItem('afterm.animations', 'off');
+    at('/groups/new');
+    mockApi(signedIn);
+    const { container } = render(<App />);
+    const toggle = await screen.findByRole('button', { name: /collapse sidebar/i });
+    const melt = () => container.querySelector('.sidebar .wm')!.getAttribute('data-melt');
+    expect(melt()).toBe('text');
+    fireEvent.click(toggle);
+    expect(melt()).toBe('mark');
+    fireEvent.click(toggle);
+    expect(melt()).toBe('text');
+  });
+
+  it('keeps the name in the bar on narrow screens', async () => {
+    narrow(true);
+    localStorage.setItem('afterm.animations', 'off');
+    at('/groups/new');
+    mockApi(signedIn);
+    const { container } = render(<App />);
+    await screen.findByRole('button', { name: /expand sidebar/i });
+    expect(container.querySelector('.sidebar .wm')!.getAttribute('data-melt')).toBe('text');
+  });
+
   it('starts collapsed on narrow screens and folds back after navigating', async () => {
     narrow(true);
     at('/groups/new');

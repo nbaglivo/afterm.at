@@ -2,6 +2,7 @@ import { type CSSProperties, type FormEvent, type ReactNode, useState } from "re
 import { api, go } from "./api.ts";
 import { Button, Link } from "./bits.tsx";
 import { Footer, HeroBubbles } from "./Flourish.tsx";
+import { Wordmark } from "./Wordmark.tsx";
 import { type IconName, iconParts } from "./icons.ts";
 import { paths } from "./router.ts";
 
@@ -11,7 +12,7 @@ export function Login({ signup = false }: { signup?: boolean }) {
     <main className="landing">
       <header className="landing-top">
         <span className="brand">
-          Afterm<span>.at</span>
+          <Wordmark melted={false} intro />
           <span className="alpha">alpha</span>
         </span>
         {signup ? (
