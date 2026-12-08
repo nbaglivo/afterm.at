@@ -126,6 +126,17 @@ describe('preferences', () => {
     expect(await (await as(alice).get('/api/me')).json()).toMatchObject({ did: alice, language: null });
   });
 
+  it('answers without a language when the PDS is too slow to read it', async () => {
+    app = createApp({
+      auth,
+      storage,
+      preferences: { getLanguage: () => new Promise(() => {}), setLanguage: async () => {} },
+      config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
+      preferencesTimeoutMs: 20
+    });
+    expect(await (await as(alice).get('/api/me')).json()).toMatchObject({ did: alice, language: null });
+  });
+
   it('saves the language in the person own repo', async () => {
     const res = await as(alice).put('/api/preferences', { language: 'es' });
     expect(res.status).toBe(200);

@@ -18,10 +18,25 @@ import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../a
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import { StorageError } from '../storage/errors.ts';
 import { isLanguage } from '../storage/preferences.ts';
-import type { GroupInfo, GroupSession, GroupStorage, LedgerWrite, Member, PreferenceStorage } from '../storage/types.ts';
+import type {
+  GroupInfo,
+  GroupSession,
+  GroupStorage,
+  LedgerWrite,
+  Member,
+  PersonalSession,
+  PreferenceStorage
+} from '../storage/types.ts';
 
 export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
-type Deps = { auth: AuthService; storage: GroupStorage; preferences: PreferenceStorage; config: AppConfig };
+type Deps = {
+  auth: AuthService;
+  storage: GroupStorage;
+  preferences: PreferenceStorage;
+  config: AppConfig;
+  /** How long boot waits for the saved language before going on without it. */
+  preferencesTimeoutMs?: number;
+};
 const LOGIN_COOKIE = 'afterm_login';
 type Env = { Variables: { user: string; session: GroupSession; member: Member } };
 
@@ -60,7 +75,7 @@ const validSplit = (split: any) =>
 
 const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
 
-export function createApp({ auth, storage, preferences, config }: Deps) {
+export function createApp({ auth, storage, preferences, config, preferencesTimeoutMs = 1500 }: Deps) {
   const app = new Hono<Env>();
   const secure = config.publicUrl.startsWith('https:');
 
@@ -177,13 +192,20 @@ export function createApp({ auth, storage, preferences, config }: Deps) {
     await next();
   });
 
+  // A slow or failing PDS never holds up boot: the app goes on with the browser's language.
+  const savedLanguage = (p: PersonalSession) =>
+    Promise.race([
+      preferences.getLanguage(p).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(resolve, preferencesTimeoutMs, null).unref?.())
+    ]);
+
   // The saved language comes along so the web app needs no extra request at boot.
   app.get('/api/me', async (c) => {
     const did = c.get('user');
     const personal = await auth.personalAgent(did);
     const [handle, language] = await Promise.all([
       auth.handleOf(did),
-      personal ? preferences.getLanguage({ agent: personal, user: did }).catch(() => null) : null
+      personal ? savedLanguage({ agent: personal, user: did }) : null
     ]);
     return c.json({ did, handle, language });
   });
