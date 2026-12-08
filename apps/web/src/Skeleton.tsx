@@ -122,14 +122,16 @@ export function Boot() {
           </span>
         </div>
         <div className="side-body">
-          <Bone h={46} r={999} />
-          <div className="side-scroll">
-            <div className="side-list">
-              <SideGroupsSkeleton count={1} />
-            </div>
-            <div className="side-list">
-              <span className="eyebrow">Groups</span>
-              <SideGroupsSkeleton />
+          <div className="side-inner">
+            <Bone h={46} r={999} />
+            <div className="side-scroll">
+              <div className="side-list">
+                <SideGroupsSkeleton count={1} />
+              </div>
+              <div className="side-list">
+                <span className="eyebrow">Groups</span>
+                <SideGroupsSkeleton />
+              </div>
             </div>
           </div>
         </div>

@@ -73,6 +73,15 @@ export const PanelIcon = () => (
   </svg>
 );
 
+/** The app's mark: two overlapping circles, as in the favicon. */
+export const LogoMark = () => (
+  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+    <circle cx="12" cy="16" r="8.5" fill="#FFC7DA" />
+    <circle cx="20" cy="16" r="8.5" fill="#BDE9D9" />
+    <path d="M16 8.6a8.5 8.5 0 0 1 0 14.8 8.5 8.5 0 0 1 0-14.8z" fill="#2A2438" />
+  </svg>
+);
+
 export const Info = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ flex: 'none', marginTop: 2 }}>
     <circle cx="12" cy="12" r="9" />

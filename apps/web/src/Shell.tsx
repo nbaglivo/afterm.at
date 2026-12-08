@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
-import { HomeIcon, Link, PanelIcon, Plus } from './bits.tsx';
+import { HomeIcon, Link, LogoMark, PanelIcon, Plus } from './bits.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
@@ -34,77 +34,85 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             title={open ? 'Collapse sidebar' : 'Expand sidebar'}
             onClick={() => setOpen(!open)}
           >
-            <PanelIcon />
+            <span className="side-toggle-logo">
+              <LogoMark />
+            </span>
+            <span className="side-toggle-panel">
+              <PanelIcon />
+            </span>
           </button>
         </div>
         <div id="side-body" className="side-body">
-          <Link
-            to={paths.addExpense(current)}
-            className="btn btn-accent"
-            title="Add expense"
-            aria-current={route.page === 'addExpense' ? 'page' : undefined}
-          >
-            <Plus />
-            <span className="label">Add expense</span>
-          </Link>
-          <SideScroll>
-            <nav aria-label="Main" className="side-list">
-              <Link
-                to={paths.home}
-                className="side-link"
-                title="Overview"
-                aria-current={route.page === 'home' ? 'page' : undefined}
-              >
-                <HomeIcon />
-                <span className="label">Overview</span>
-              </Link>
-            </nav>
-            <nav aria-label="Groups" className="side-list">
-              <span className="eyebrow">Groups</span>
-              {groups === null && <SideGroupsSkeleton />}
-              {groups?.map((g, i) => (
+          <div className="side-inner">
+            <Link
+              to={paths.addExpense(current)}
+              className="btn btn-accent"
+              title="Add expense"
+              aria-current={route.page === 'addExpense' ? 'page' : undefined}
+            >
+              <Plus />
+              <span className="label">Add expense</span>
+            </Link>
+            <SideScroll>
+              <nav aria-label="Main" className="side-list">
                 <Link
-                  key={g.did}
-                  to={paths.group(g.did)}
+                  to={paths.home}
                   className="side-link"
-                  title={groupName(g)}
-                  aria-current={current === g.did ? 'page' : undefined}
+                  title="Overview"
+                  aria-current={route.page === 'home' ? 'page' : undefined}
                 >
-                  <span className="swatch" style={{ background: pick(DOT, i) }} />
-                  <span className="label">{groupName(g)}</span>
+                  <HomeIcon />
+                  <span className="label">Overview</span>
                 </Link>
-              ))}
-              <Link
-                to={paths.newGroup}
-                className="side-link quiet"
-                title="New group"
-                aria-current={route.page === 'newGroup' ? 'page' : undefined}
-              >
-                +<span className="label"> New group</span>
-              </Link>
-            </nav>
-          </SideScroll>
-          <div className="side-foot">
-            <div className="me">
-              <span
-                className="avatar"
-                style={{
-                  width: 36,
-                  height: 36,
-                  fontSize: 12,
-                  background: DOT[0]
-                }}
-              >
-                {initials(me.did, people)}
-              </span>
-              <span className="me-text">
-                <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
-                <button className="link" onClick={onSignOut}>
-                  Sign out
-                </button>
-              </span>
+              </nav>
+              <nav aria-label="Groups" className="side-list">
+                <span className="eyebrow">Groups</span>
+                {groups === null && <SideGroupsSkeleton />}
+                {groups?.map((g, i) => (
+                  <Link
+                    key={g.did}
+                    to={paths.group(g.did)}
+                    className="side-link"
+                    title={groupName(g)}
+                    aria-current={current === g.did ? 'page' : undefined}
+                  >
+                    <span className="swatch" style={{ background: pick(DOT, i) }} />
+                    <span className="label">{groupName(g)}</span>
+                  </Link>
+                ))}
+                <Link
+                  to={paths.newGroup}
+                  className="side-link quiet"
+                  title="New group"
+                  aria-current={route.page === 'newGroup' ? 'page' : undefined}
+                >
+                  <span className="side-plus">+</span>
+                  <span className="label">New group</span>
+                </Link>
+              </nav>
+            </SideScroll>
+            <div className="side-foot">
+              <div className="me">
+                <span
+                  className="avatar"
+                  style={{
+                    width: 36,
+                    height: 36,
+                    fontSize: 12,
+                    background: DOT[0]
+                  }}
+                >
+                  {initials(me.did, people)}
+                </span>
+                <span className="me-text">
+                  <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
+                  <button className="link" onClick={onSignOut}>
+                    Sign out
+                  </button>
+                </span>
+              </div>
+              <AnimationsSwitch />
             </div>
-            <AnimationsSwitch />
           </div>
         </div>
       </aside>
