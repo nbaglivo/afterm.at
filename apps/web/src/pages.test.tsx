@@ -334,3 +334,62 @@ describe('group page', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/c'));
   });
 });
+
+describe('language when signed in', () => {
+  const home = (language: string | null) => ({
+    'GET /api/me': { json: { did: alice, handle: 'alice.test', language } },
+    'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }] } },
+    [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: {
+      json: { groups: [{ did: group, displayName: 'Trip', members: 3, balance: { USD: 9620 }, spent: { ARS: 5050 } }] }
+    },
+    'GET /api/invites': { json: { invites: [] } }
+  });
+
+  it('uses the saved language over the browser, and money keeps its own format', async () => {
+    browserLanguages(['en-US']);
+    mockApi(home('es'));
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Te deben $96.20' })).toBeTruthy();
+    expect(screen.getByText('+ $ 50,50')).toBeTruthy();
+    expect(screen.getByText('3 personas')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ajustes' }).getAttribute('href')).toBe('/settings');
+  });
+
+  it('follows the browser until a language is saved', async () => {
+    browserLanguages(['es-AR']);
+    mockApi(home(null));
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Te deben $96.20' })).toBeTruthy();
+  });
+
+  it('switches at once in Settings and saves the choice', async () => {
+    browserLanguages(['en-US']);
+    at('/settings');
+    const calls = mockApi({ ...home(null), 'PUT /api/preferences': { json: { language: 'es' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Español' }));
+    expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Español' }).getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByText('Listo. Tu idioma te sigue a otros dispositivos.')).toBeTruthy();
+    expect(calls.find((c) => c.key === 'PUT /api/preferences')!.body).toEqual({ language: 'es' });
+  });
+
+  it('keeps the language for this visit and asks to sign in again when it cannot be saved', async () => {
+    browserLanguages(['en-US']);
+    at('/settings');
+    mockApi({
+      ...home(null),
+      'PUT /api/preferences': { status: 403, json: { error: 'ScopeMissingError', message: 'Missing scope' } },
+      'POST /api/logout': { json: { ok: true } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Español' }));
+    expect(
+      await screen.findByText('Volvé a ingresar para guardar tu idioma. Hasta entonces vale solo para esta visita.')
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a ingresar' }));
+    expect(await screen.findByLabelText(/handle/i)).toBeTruthy();
+  });
+});
