@@ -86,8 +86,7 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
   position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -6px -6px -6px auto;
   border: 0; border-radius: 14px; background: transparent; color: var(--muted); cursor: pointer; transition: background .15s, color .15s;
 }
-.side-toggle > span { grid-area: 1 / 1; display: grid; place-items: center; transition: opacity .15s, transform .25s; }
-.side-toggle-logo { opacity: 0; transform: scale(.6); }
+.brand-mark { display: none; }
 .side-toggle:hover { background: #fff; color: var(--ink); }
 .side-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .side-scroll { display: flex; flex-direction: column; gap: 28px; }
@@ -111,7 +110,7 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
     overflow: hidden; transition: flex-grow .3s ease, flex-basis .3s ease;
   }
   .side-body, .side-inner { display: contents; }
-  .side-head { min-height: 64px; align-items: flex-start; }
+  .side-head { min-height: 64px; align-items: flex-start; transition: min-height .3s ease; }
   .side-toggle { margin-top: 0; transition: background .15s, color .15s, margin .3s ease; }
   .side-scroll {
     flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin;
@@ -131,13 +130,13 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
   /* Collapsed: a rail of icons, the icons staying where they were while the labels fade. */
   .sidebar.collapsed { flex-grow: 0; flex-basis: 78px; }
   .sidebar.collapsed .brand { position: absolute; opacity: 0; pointer-events: none; transition: opacity .1s; }
-  .sidebar.collapsed .side-toggle { margin-right: 1px; }
-  .sidebar.collapsed .side-toggle-logo { opacity: 1; transform: none; }
-  .sidebar.collapsed .side-toggle-panel { opacity: 0; transform: scale(.6); }
-  .sidebar.collapsed .side-toggle:hover .side-toggle-logo,
-  .sidebar.collapsed .side-toggle:focus-visible .side-toggle-logo { opacity: 0; transform: scale(.6); }
-  .sidebar.collapsed .side-toggle:hover .side-toggle-panel,
-  .sidebar.collapsed .side-toggle:focus-visible .side-toggle-panel { opacity: 1; transform: none; }
+  .brand-mark {
+    display: grid; place-items: center; position: absolute; top: 26px; left: 19px; width: 40px; height: 40px;
+    border-radius: 14px; opacity: 0; pointer-events: none; transform: scale(.6); transition: opacity .15s, transform .25s;
+  }
+  .sidebar.collapsed .side-head { min-height: 96px; }
+  .sidebar.collapsed .brand-mark { opacity: 1; pointer-events: auto; transform: none; transition-delay: .15s; }
+  .sidebar.collapsed .side-toggle { margin: 52px 1px 0 auto; }
   .sidebar.collapsed .label, .sidebar.collapsed .eyebrow, .sidebar.collapsed .me-text, .sidebar.collapsed .side-foot .switch {
     opacity: 0; visibility: hidden; transition: opacity .1s, visibility 0s .3s;
   }

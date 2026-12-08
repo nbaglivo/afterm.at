@@ -26,6 +26,9 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             Afterm<span>.at</span>
             <span className="alpha">alpha</span>
           </Link>
+          <Link to={paths.home} className="brand-mark" title="Afterm.at" aria-label="Afterm.at">
+            <LogoMark />
+          </Link>
           <button
             className="side-toggle"
             aria-expanded={open}
@@ -34,12 +37,7 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             title={open ? 'Collapse sidebar' : 'Expand sidebar'}
             onClick={() => setOpen(!open)}
           >
-            <span className="side-toggle-logo">
-              <LogoMark />
-            </span>
-            <span className="side-toggle-panel">
-              <PanelIcon />
-            </span>
+            <PanelIcon />
           </button>
         </div>
         <div id="side-body" className="side-body">
