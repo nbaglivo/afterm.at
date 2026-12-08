@@ -188,13 +188,13 @@ describe('overview', () => {
       'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } }
     });
     render(<App />);
-    expect(await screen.findByRole('heading', { name: "You're owed €58.20" })).toBeTruthy();
-    expect(screen.getByText('€96.20')).toBeTruthy();
-    expect(screen.getByText('€38.00')).toBeTruthy();
-    expect(screen.getByText('€252.10')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: "You're owed 58,20\u00a0€" })).toBeTruthy();
+    expect(screen.getByText('96,20 €')).toBeTruthy();
+    expect(screen.getByText('38,00 €')).toBeTruthy();
+    expect(screen.getByText('252,10 €')).toBeTruthy();
     expect(screen.getByText('+ $5.00')).toBeTruthy();
-    expect(screen.getByText("you're owed €96.20")).toBeTruthy();
-    expect(screen.getByText('you owe €38.00')).toBeTruthy();
+    expect(screen.getByText("you're owed 96,20 €")).toBeTruthy();
+    expect(screen.getByText('you owe 38,00 €')).toBeTruthy();
     expect(screen.getByRole('link', { name: /settle up/i }).getAttribute('href')).toBe(`/groups/${encodeURIComponent(group)}/settle`);
     expect(await screen.findByText(/Come!/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /accept/i }));
@@ -212,7 +212,7 @@ describe('overview', () => {
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector('.hero .bubble')).toBeTruthy());
     const first = container.querySelector('.hero .bubble')!;
-    expect(first.textContent).toBe('Ana pizza night · €42.00');
+    expect(first.textContent).toBe('Ana pizza night · 42,00\u00a0€');
     expect(first.querySelector('svg.ic')).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: /animations/i }));
     expect(container.querySelector('.hero .bubble')).toBeNull();

@@ -1,5 +1,7 @@
 import { type CSSProperties, useEffect, useRef } from 'react';
 import { type IconName, coloured, iconElement, iconParts } from './icons.ts';
+import { useT } from './i18n/index.tsx';
+import { money } from './look.ts';
 import { setAnimations, useAnimations } from './motion.ts';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -31,22 +33,25 @@ function useTicker(tick: () => void, ms: number, on: boolean) {
   }, [ms, on]);
 }
 
-type Bubble = { icon: IconName; who: string; what: string };
+type Bubble = { icon: IconName; who: string; amount: number };
 
-/** Made-up expenses for the hero: real ones would show people's spending to anyone looking at the screen. */
+/**
+ * Made-up expenses for the hero: real ones would show people's spending to
+ * anyone looking at the screen. Their words are the dictionary's `bubbles`, in order.
+ */
 const BUBBLES: Bubble[] = [
-  { icon: 'pizza', who: 'Ana', what: 'pizza night · €42.00' },
-  { icon: 'train', who: 'Leo', what: 'train to Lyon · €118.50' },
-  { icon: 'wine', who: 'Sam', what: 'aperitivo · €27.00' },
-  { icon: 'cart', who: 'Marta', what: 'groceries · €63.10' },
-  { icon: 'home', who: 'Leo', what: 'Airbnb, two nights · €340.00' },
-  { icon: 'receipt', who: 'Ana', what: 'electricity bill · €58.40' },
-  { icon: 'plane', who: 'Sam', what: 'flights to Porto · €210.00' },
-  { icon: 'coffee', who: 'Marta', what: 'coffees · €6.80' },
-  { icon: 'taxi', who: 'Ana', what: 'taxi home · €19.20' },
-  { icon: 'cake', who: 'Leo', what: 'birthday cake · €24.00' },
-  { icon: 'ticket', who: 'Sam', what: 'concert tickets · €75.00' },
-  { icon: 'fuel', who: 'Marta', what: 'fuel · €52.30' }
+  { icon: 'pizza', who: 'Ana', amount: 4200 },
+  { icon: 'train', who: 'Leo', amount: 11850 },
+  { icon: 'wine', who: 'Sam', amount: 2700 },
+  { icon: 'cart', who: 'Marta', amount: 6310 },
+  { icon: 'home', who: 'Leo', amount: 34000 },
+  { icon: 'receipt', who: 'Ana', amount: 5840 },
+  { icon: 'plane', who: 'Sam', amount: 21000 },
+  { icon: 'coffee', who: 'Marta', amount: 680 },
+  { icon: 'taxi', who: 'Ana', amount: 1920 },
+  { icon: 'cake', who: 'Leo', amount: 2400 },
+  { icon: 'ticket', who: 'Sam', amount: 7500 },
+  { icon: 'fuel', who: 'Marta', amount: 5230 }
 ];
 
 /**
@@ -54,6 +59,7 @@ const BUBBLES: Bubble[] = [
  * the hero: it stays between the hero's text and its right edge.
  */
 export function HeroBubbles() {
+  const t = useT();
   const on = useAnimations();
   const sky = useRef<HTMLDivElement>(null);
   const next = useRef(0);
@@ -61,7 +67,8 @@ export function HeroBubbles() {
   const bubble = () => {
     const root = sky.current;
     if (!root) return;
-    const b = BUBBLES[next.current++ % BUBBLES.length]!;
+    const i = next.current++ % BUBBLES.length;
+    const b = BUBBLES[i]!;
     const el = document.createElement('span');
     el.className = 'bubble';
     const e = document.createElement('span');
@@ -69,7 +76,7 @@ export function HeroBubbles() {
     e.append(iconElement(b.icon));
     const who = document.createElement('b');
     who.textContent = b.who;
-    el.append(e, who, ` ${b.what}`);
+    el.append(e, who, ` ${t.bubbles[i]} · ${money(b.amount, 'EUR')}`);
     const hero = root.getBoundingClientRect();
     const heading = root.parentElement?.querySelector('.hero-text')?.getBoundingClientRect();
     const from = (heading ? heading.right - hero.left : 0) + 12;
@@ -104,10 +111,11 @@ export function Footer() {
 
 /** The switch for the animations: a pizza that rolls across, in colour when on. */
 export function AnimationsSwitch() {
+  const t = useT();
   const on = useAnimations();
   return (
     <button className="switch" role="switch" aria-checked={on} onClick={() => setAnimations(!on)}>
-      Animations
+      {t.common.animations}
       <span className="switch-track" aria-hidden="true">
         <span className="switch-knob">
           <svg

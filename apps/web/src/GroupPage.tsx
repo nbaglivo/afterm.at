@@ -8,9 +8,11 @@ import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { GroupPageSkeleton } from './Skeleton.tsx';
 import { GroupGate, useGroup } from './useGroup.tsx';
+import { useLocale } from './i18n/index.tsx';
 
 export function GroupPage({ group, me }: { group: string; me: string }) {
   const state = useGroup(group);
+  const locale = useLocale();
   const [inviting, setInviting] = useState(false);
 
   return (
@@ -69,7 +71,7 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
                 <div className="card-head">
                   <h2 className="display md">Expenses</h2>
                   <span className="mono small-note">
-                    {monthName()} · {spentLine}
+                    {monthName(locale)} · {spentLine}
                   </span>
                 </div>
                 <Ledger group={group} items={view.items} me={me} members={members} people={view.people} />

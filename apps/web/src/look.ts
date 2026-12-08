@@ -1,9 +1,16 @@
 import { currencyDecimals } from '@aftermath/shared/money';
 
-/** Minor units as the design shows money: "€54.30", "$3.00", "¥500". */
+/**
+ * Money follows its currency's own convention, not the UI language: USD is
+ * "$1,234.50" even in Spanish. Currencies not listed use English.
+ */
+export const CURRENCY_LOCALE: Record<string, string> = { USD: 'en-US', ARS: 'es-AR', EUR: 'es-ES' };
+const currencyLocale = (currency: string) => CURRENCY_LOCALE[currency] ?? 'en';
+
+/** Minor units as the currency writes them: "$3.00", "$ 1.234,50", "54,30 €", "¥500". */
 export function money(minor: number, currency: string): string {
   const decimals = currencyDecimals(currency);
-  return new Intl.NumberFormat('en', {
+  return new Intl.NumberFormat(currencyLocale(currency), {
     style: 'currency',
     currency,
     minimumFractionDigits: decimals,
@@ -14,7 +21,7 @@ export function money(minor: number, currency: string): string {
 /** The currency's symbol on its own, for the big amount field. */
 export function currencySymbol(currency: string): string {
   return (
-    new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+    new Intl.NumberFormat(currencyLocale(currency), { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
       .formatToParts(0)
       .find((p) => p.type === 'currency')?.value ?? currency
   );
@@ -46,8 +53,10 @@ export function namesList(dids: string[], people: People, me: string): string {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-export const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en', { month: 'short', day: '2-digit' });
-export const monthName = (d = new Date()) => d.toLocaleDateString('en', { month: 'long' });
+/** "Dec 08" or "8 dic", in the UI locale (a two-digit day reads "08-dic" in Spanish). */
+export const shortDate = (iso: string, locale: string) =>
+  new Date(iso).toLocaleDateString(locale, { month: 'short', day: locale.startsWith('en') ? '2-digit' : 'numeric' });
+export const monthName = (locale: string, d = new Date()) => d.toLocaleDateString(locale, { month: 'long' });
 export const monthStart = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
 
 /** Per-currency amounts, largest first. */

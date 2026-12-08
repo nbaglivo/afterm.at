@@ -3,6 +3,7 @@ import { type Expense, type Payment, allocate } from '@aftermath/shared/split';
 import { Avatar, Link } from './bits.tsx';
 import { money, shortDate, shortName } from './look.ts';
 import { paths } from './router.ts';
+import { useLocale } from './i18n/index.tsx';
 
 type People = Record<string, string | null>;
 
@@ -28,6 +29,7 @@ export const shownRecord = (item: LedgerItem) =>
 type Props = { group: string; items: LedgerItem[]; me: string; members: string[]; people: People };
 
 export function Ledger({ group, items, me, members, people }: Props) {
+  const locale = useLocale();
   if (items.length === 0) return <p className="muted empty">Nothing here yet. Add the first expense.</p>;
   const color = (did: string) => members.indexOf(did);
   return (
@@ -54,7 +56,7 @@ export function Ledger({ group, items, me, members, people }: Props) {
                 : `${shortName(r.from, people, me)} paid ${r.to === me ? 'you' : shortName(r.to, people)}`;
             return (
               <tr key={item.uri} className={item.deleted ? 'deleted' : ''}>
-                <td className="mono muted nowrap">{shortDate(item.createdAt)}</td>
+                <td className="mono muted nowrap">{shortDate(item.createdAt, locale)}</td>
                 <td className="what">
                   <Link to={paths.item(group, item.uri)}>{what}</Link>
                   {r.$type === 'at.afterm.payment' && r.note && <span className="muted"> — {r.note}</span>}

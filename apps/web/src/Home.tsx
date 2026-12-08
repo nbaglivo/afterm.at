@@ -6,6 +6,7 @@ import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { Bone, GroupCardsSkeleton } from './Skeleton.tsx';
+import { useLocale } from './i18n/index.tsx';
 
 type Totals = { owed: Record<string, number>; owe: Record<string, number>; spent: Record<string, number> };
 
@@ -64,6 +65,7 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
 }
 
 export function Home({ me }: { me: string }) {
+  const locale = useLocale();
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [summary, setSummary] = useState<GroupSummary[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -123,7 +125,7 @@ export function Home({ me }: { me: string }) {
           <Others book={t.owe} main={main} />
         </div>
         <div className="tile" style={{ background: '#ECE6FF' }}>
-          <span className="tile-label">Spent together in {monthName()}</span>
+          <span className="tile-label">Spent together in {monthName(locale)}</span>
           <span className="tile-value">{money(t.spent[main] ?? 0, main)}</span>
           <Others book={t.spent} main={main} />
         </div>

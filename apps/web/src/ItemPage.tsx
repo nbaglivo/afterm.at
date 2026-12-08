@@ -11,6 +11,7 @@ import { groupName, nameOf } from './names.ts';
 import { PaymentForm } from './PaymentForm.tsx';
 import { navigate, paths } from './router.ts';
 import { GroupGate, useGroup } from './useGroup.tsx';
+import { useLocale } from './i18n/index.tsx';
 
 type People = Record<string, string | null>;
 
@@ -22,9 +23,11 @@ function summary(record: Expense | Payment | null, people: People) {
 }
 
 const verb = { create: 'Created', update: 'Edited', delete: 'Deleted' } as const;
-const when = (iso: string) => new Date(iso).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string, locale: string) =>
+  new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 
 function History({ steps, people }: { steps: HistoryStep[]; people: People }) {
+  const locale = useLocale();
   return (
     <section aria-label="History" className="card panel stack-xs">
       <h2 className="display sm">History</h2>
@@ -34,7 +37,7 @@ function History({ steps, people }: { steps: HistoryStep[]; people: People }) {
             <span>
               {verb[s.action]} by {nameOf(s.createdBy, people)}
             </span>
-            <span className="mono small-note">{when(s.createdAt)}</span>
+            <span className="mono small-note">{when(s.createdAt, locale)}</span>
             {s.record && <span className="muted">{summary(s.record, people)}</span>}
           </li>
         ))}
