@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
@@ -197,6 +197,40 @@ describe('overview', () => {
     fireEvent.click(screen.getByRole('button', { name: /create a group/i }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/create'));
     expect(calls.find((c) => c.key === 'POST /api/groups')!.body).toEqual({ name: 'Ski trip 2027!', handle: 'ski-trip-2027' });
+  });
+});
+
+describe('sidebar', () => {
+  const signedIn = { 'GET /api/me': { json: { did: alice } }, 'GET /api/groups': { json: { groups: [] } } };
+  const narrow = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches }));
+
+  it('collapses on wide screens and remembers it', async () => {
+    narrow(false);
+    at('/groups/new');
+    mockApi(signedIn);
+    const { container } = render(<App />);
+    const toggle = await screen.findByRole('button', { name: /collapse sidebar/i });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.sidebar.collapsed')).toBeTruthy();
+    expect(localStorage.getItem('afterm.sidebar')).toBe('collapsed');
+    cleanup();
+    render(<App />);
+    expect(await screen.findByRole('button', { name: /expand sidebar/i })).toBeTruthy();
+  });
+
+  it('starts collapsed on narrow screens and folds back after navigating', async () => {
+    narrow(true);
+    at('/groups/new');
+    mockApi(signedIn);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /expand sidebar/i }));
+    expect(screen.getByRole('button', { name: /collapse sidebar/i })).toBeTruthy();
+    at('/');
+    act(() => window.dispatchEvent(new PopStateEvent('popstate')));
+    expect(await screen.findByRole('button', { name: /expand sidebar/i })).toBeTruthy();
+    expect(localStorage.getItem('afterm.sidebar')).toBeNull();
   });
 });
 

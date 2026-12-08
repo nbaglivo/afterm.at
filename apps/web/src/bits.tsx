@@ -66,6 +66,13 @@ export const HomeIcon = () => (
   </svg>
 );
 
+export const PanelIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="4" />
+    <path d="M9.5 4v16" />
+  </svg>
+);
+
 export const Info = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ flex: 'none', marginTop: 2 }}>
     <circle cx="12" cy="12" r="9" />

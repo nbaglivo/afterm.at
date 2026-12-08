@@ -108,19 +108,29 @@ export function PageSkeleton() {
 export function Boot() {
   return (
     <div className="shell" aria-busy="true" aria-label="Loading Afterm.at">
-      <aside className="sidebar">
-        <span className="brand">
-          Afterm<span>.at</span>
-          <span className="alpha">alpha</span>
-        </span>
-        <Bone h={46} r={999} />
-        <div className="side-scroll">
-          <div className="side-list">
-            <SideGroupsSkeleton count={1} />
-          </div>
-          <div className="side-list">
-            <span className="eyebrow">Groups</span>
-            <SideGroupsSkeleton />
+      <aside className="sidebar boot">
+        <div className="side-head">
+          <span className="brand">
+            Afterm<span>.at</span>
+            <span className="alpha">alpha</span>
+          </span>
+          <span className="side-toggle" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <rect x="3" y="4" width="18" height="16" rx="4" />
+              <path d="M9.5 4v16" />
+            </svg>
+          </span>
+        </div>
+        <div className="side-body">
+          <Bone h={46} r={999} />
+          <div className="side-scroll">
+            <div className="side-list">
+              <SideGroupsSkeleton count={1} />
+            </div>
+            <div className="side-list">
+              <span className="eyebrow">Groups</span>
+              <SideGroupsSkeleton />
+            </div>
           </div>
         </div>
       </aside>

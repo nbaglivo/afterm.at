@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
-import { HomeIcon, Link, Plus } from './bits.tsx';
+import { HomeIcon, Link, PanelIcon, Plus } from './bits.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
 import { DOT, initials, pick } from './look.ts';
 import { groupName } from './names.ts';
@@ -16,61 +16,96 @@ export function Shell({ me, route, onSignOut, children }: Props) {
   }, []);
   const current = 'group' in route ? route.group : undefined;
   const people = { [me.did]: me.handle ?? null };
+  const [open, setOpen] = useSidebar(route);
 
   return (
     <div className="shell">
-      <aside className="sidebar">
-        <Link to={paths.home} className="brand">
-          Afterm<span>.at</span>
-          <span className="alpha">alpha</span>
-        </Link>
-        <Link
-          to={paths.addExpense(current)}
-          className="btn btn-accent"
-          aria-current={route.page === 'addExpense' ? 'page' : undefined}
-        >
-          <Plus />
-          Add expense
-        </Link>
-        <SideScroll>
-          <nav aria-label="Main" className="side-list">
-            <Link to={paths.home} className="side-link" aria-current={route.page === 'home' ? 'page' : undefined}>
-              <HomeIcon />
-              Overview
-            </Link>
-          </nav>
-          <nav aria-label="Groups" className="side-list">
-            <span className="eyebrow">Groups</span>
-            {groups === null && <SideGroupsSkeleton />}
-            {groups?.map((g, i) => (
+      <aside className={open ? 'sidebar' : 'sidebar collapsed'}>
+        <div className="side-head">
+          <Link to={paths.home} className="brand">
+            Afterm<span>.at</span>
+            <span className="alpha">alpha</span>
+          </Link>
+          <button
+            className="side-toggle"
+            aria-expanded={open}
+            aria-controls="side-body"
+            aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'}
+            title={open ? 'Collapse sidebar' : 'Expand sidebar'}
+            onClick={() => setOpen(!open)}
+          >
+            <PanelIcon />
+          </button>
+        </div>
+        <div id="side-body" className="side-body">
+          <Link
+            to={paths.addExpense(current)}
+            className="btn btn-accent"
+            title="Add expense"
+            aria-current={route.page === 'addExpense' ? 'page' : undefined}
+          >
+            <Plus />
+            <span className="label">Add expense</span>
+          </Link>
+          <SideScroll>
+            <nav aria-label="Main" className="side-list">
               <Link
-                key={g.did}
-                to={paths.group(g.did)}
+                to={paths.home}
                 className="side-link"
-                aria-current={current === g.did ? 'page' : undefined}
+                title="Overview"
+                aria-current={route.page === 'home' ? 'page' : undefined}
               >
-                <span className="swatch" style={{ background: pick(DOT, i) }} />
-                {groupName(g)}
+                <HomeIcon />
+                <span className="label">Overview</span>
               </Link>
-            ))}
-            <Link to={paths.newGroup} className="side-link quiet" aria-current={route.page === 'newGroup' ? 'page' : undefined}>
-              + New group
-            </Link>
-          </nav>
-        </SideScroll>
-        <div className="side-foot">
-          <div className="me">
-            <span className="avatar" style={{ width: 36, height: 36, fontSize: 12, background: DOT[0] }}>
-              {initials(me.did, people)}
-            </span>
-            <span className="me-text">
-              <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
-              <button className="link" onClick={onSignOut}>
-                Sign out
-              </button>
-            </span>
+            </nav>
+            <nav aria-label="Groups" className="side-list">
+              <span className="eyebrow">Groups</span>
+              {groups === null && <SideGroupsSkeleton />}
+              {groups?.map((g, i) => (
+                <Link
+                  key={g.did}
+                  to={paths.group(g.did)}
+                  className="side-link"
+                  title={groupName(g)}
+                  aria-current={current === g.did ? 'page' : undefined}
+                >
+                  <span className="swatch" style={{ background: pick(DOT, i) }} />
+                  <span className="label">{groupName(g)}</span>
+                </Link>
+              ))}
+              <Link
+                to={paths.newGroup}
+                className="side-link quiet"
+                title="New group"
+                aria-current={route.page === 'newGroup' ? 'page' : undefined}
+              >
+                +<span className="label"> New group</span>
+              </Link>
+            </nav>
+          </SideScroll>
+          <div className="side-foot">
+            <div className="me">
+              <span
+                className="avatar"
+                style={{
+                  width: 36,
+                  height: 36,
+                  fontSize: 12,
+                  background: DOT[0]
+                }}
+              >
+                {initials(me.did, people)}
+              </span>
+              <span className="me-text">
+                <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
+                <button className="link" onClick={onSignOut}>
+                  Sign out
+                </button>
+              </span>
+            </div>
+            <AnimationsSwitch />
           </div>
-          <AnimationsSwitch />
         </div>
       </aside>
       <div className="content">
@@ -78,6 +113,44 @@ export function Shell({ me, route, onSignOut, children }: Props) {
       </div>
     </div>
   );
+}
+
+/** Below this width the sidebar sits above the content: the shell's wrap point plus its padding. */
+const NARROW = '(max-width: 847px)';
+const KEY = 'afterm.sidebar';
+const narrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches;
+
+function storedOpen(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== 'collapsed';
+  } catch {
+    return true;
+  }
+}
+
+/** How the sidebar first shows: collapsed on narrow screens (as the boot frame shows it), otherwise as last left. */
+const sidebarStartsOpen = () => !narrow() && storedOpen();
+
+/**
+ * Whether the sidebar is open. On narrow screens it starts collapsed and folds
+ * back after each navigation; on wide screens the choice is remembered.
+ */
+function useSidebar(route: Route): [boolean, (open: boolean) => void] {
+  const [open, setOpenState] = useState(sidebarStartsOpen);
+  const where = JSON.stringify(route);
+  useEffect(() => {
+    if (narrow()) setOpenState(false);
+  }, [where]);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    if (narrow()) return;
+    try {
+      localStorage.setItem(KEY, next ? 'open' : 'collapsed');
+    } catch {
+      // No storage: the choice lasts until the page closes.
+    }
+  };
+  return [open, setOpen];
 }
 
 /** The sidebar's lists: on wide screens they scroll between the pinned top and the account, fading where more is hidden. */
