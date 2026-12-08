@@ -76,10 +76,10 @@ export function HeroBubbles() {
     const to = hero.width - 330;
     el.style.left = `${to > from ? rnd(from, to) : rnd(10, Math.max(10, hero.width - 260))}px`;
     el.style.setProperty('--sway', `${rnd(-40, 40)}px`);
-    el.style.setProperty('--dur', `${rnd(5, 7.5)}s`);
+    el.style.setProperty('--dur', `${rnd(6, 8)}s`);
     spawn(root, el);
   };
-  useTicker(bubble, 1400, on);
+  useTicker(bubble, 3200, on);
 
   useEffect(() => {
     if (!on) sky.current?.replaceChildren();
