@@ -201,7 +201,8 @@ export const en = {
     languageHint: 'Afterm.at shows its text, dates and numbers in this language. Amounts keep their currency’s own format.',
     saved: 'Saved. Your language follows you to other devices.',
     signInAgain: 'Sign in again to save your language. Until then it applies for this visit only.',
-    signInAgainButton: 'Sign in again'
+    signInAgainButton: 'Sign in again',
+    visitOnly: 'For now your language applies for this visit only.'
   },
   bubbles: [
     'pizza night',

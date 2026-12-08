@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 
-/** An in-memory localStorage: Node's own global hides jsdom's. */
-export function memoryStorage() {
+/** An in-memory localStorage (or sessionStorage): Node's own global hides jsdom's. */
+export function memoryStorage(name: 'localStorage' | 'sessionStorage' = 'localStorage') {
   const data = new Map<string, string>();
   const storage = {
     getItem: (k: string) => data.get(k) ?? null,
@@ -9,7 +9,7 @@ export function memoryStorage() {
     removeItem: (k: string) => void data.delete(k),
     clear: () => data.clear()
   };
-  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal(name, storage);
   return storage;
 }
 

@@ -201,7 +201,8 @@ export const es: Dict = {
     languageHint: 'Afterm.at muestra sus textos, fechas y números en este idioma. Los montos mantienen el formato de su moneda.',
     saved: 'Listo. Tu idioma te sigue a otros dispositivos.',
     signInAgain: 'Volvé a ingresar para guardar tu idioma. Hasta entonces vale solo para esta visita.',
-    signInAgainButton: 'Volver a ingresar'
+    signInAgainButton: 'Volver a ingresar',
+    visitOnly: 'Por ahora tu idioma vale solo para esta visita.'
   },
   bubbles: [
     'noche de pizza',

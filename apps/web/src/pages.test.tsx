@@ -11,6 +11,7 @@ const assign = vi.fn();
 
 beforeEach(() => {
   memoryStorage();
+  memoryStorage('sessionStorage');
   vi.stubGlobal('location', { ...window.location, assign, pathname: '/' });
   window.history.replaceState(null, '', '/');
 });
@@ -375,7 +376,7 @@ describe('language when signed in', () => {
     expect(calls.find((c) => c.key === 'PUT /api/preferences')!.body).toEqual({ language: 'es' });
   });
 
-  it('keeps the language for this visit and asks to sign in again when it cannot be saved', async () => {
+  it('asks to sign in again when the session may not save it, and saves it after signing back in', async () => {
     browserLanguages(['en-US']);
     at('/settings');
     mockApi({
@@ -390,6 +391,26 @@ describe('language when signed in', () => {
     ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Volver a ingresar' }));
-    expect(await screen.findByLabelText(/handle/i)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Una forma simple de compartir gastos con tu grupo' })).toBeTruthy();
+
+    // Back from the OAuth round trip: a new page load, a session that may save it.
+    cleanup();
+    at('/');
+    const calls = mockApi({ ...home(null), 'PUT /api/preferences': { json: { language: 'es' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Te deben $96.20' })).toBeTruthy();
+    await waitFor(() => expect(calls.find((c) => c.key === 'PUT /api/preferences')?.body).toEqual({ language: 'es' }));
+    expect(sessionStorage.getItem('afterm.pendingLanguage')).toBeNull();
+  });
+
+  it('keeps the language for this visit and says why when saving fails for another reason', async () => {
+    browserLanguages(['en-US']);
+    at('/settings');
+    mockApi({ ...home(null), 'PUT /api/preferences': { status: 502, json: { error: 'UpstreamFailure' } } });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Español' }));
+    expect(await screen.findByText('El servidor del grupo no respondió. Probá de nuevo.', { exact: false })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Volver a ingresar' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
   });
 });

@@ -3,7 +3,7 @@ import { AddExpense, PickGroup } from './AddExpense.tsx';
 import { type Me, api } from './api.ts';
 import { GroupPage } from './GroupPage.tsx';
 import { Home } from './Home.tsx';
-import { I18nProvider, detectLanguage, useI18n } from './i18n/index.tsx';
+import { I18nProvider, type Language, detectLanguage, pendingLanguage, useI18n } from './i18n/index.tsx';
 import { ItemPage } from './ItemPage.tsx';
 import { Login } from './Login.tsx';
 import { NewGroup } from './NewGroup.tsx';
@@ -31,25 +31,36 @@ function Root() {
   const load = useCallback(() => {
     api.me().then(
       (m) => {
-        if (m.language) setLanguage(m.language);
+        const pending = pendingLanguage.get();
+        if (m.language) {
+          setLanguage(m.language);
+          pendingLanguage.clear();
+        } else if (pending) {
+          // Chosen in Settings before signing in again: this session may save it.
+          setLanguage(pending);
+          api.setLanguage(pending).then(pendingLanguage.clear, () => {});
+        }
         setMe(m);
       },
       () => setMe(null)
     );
   }, [setLanguage]);
   useEffect(load, [load]);
-  const signOut = () =>
-    api.logout().finally(() => {
-      setLanguage(detectLanguage());
+  // Signing out goes back to the browser's language, unless signing in again to save one.
+  const signOut = (keep?: Language) => {
+    if (keep) pendingLanguage.set(keep);
+    return api.logout().finally(() => {
+      setLanguage(keep ?? detectLanguage());
       setMe(null);
     });
+  };
 
   if (me === undefined) return <Boot />;
   if (me === null) return <Login signup={path === paths.signup} />;
 
   const route = routeOf(path);
   return (
-    <Shell me={me} route={route} onSignOut={signOut}>
+    <Shell me={me} route={route} onSignOut={() => signOut()}>
       {route.page === 'home' && <Home me={me.did} />}
       {route.page === 'newGroup' && <NewGroup />}
       {route.page === 'settings' && <Settings onSignOut={signOut} />}

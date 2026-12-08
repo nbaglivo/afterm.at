@@ -21,13 +21,44 @@ export function detectLanguage(
   return 'en';
 }
 
+const PENDING = 'afterm.pendingLanguage';
+
+/**
+ * A language chosen in Settings that the session could not save. It is kept
+ * for this tab across signing in again, then saved by the new session.
+ */
+export const pendingLanguage = {
+  get(): Language | null {
+    try {
+      const v = sessionStorage.getItem(PENDING);
+      return isLanguage(v) ? v : null;
+    } catch {
+      return null;
+    }
+  },
+  set(language: Language) {
+    try {
+      sessionStorage.setItem(PENDING, language);
+    } catch {
+      // No storage: the choice is lost with the sign-in, as for a reload.
+    }
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(PENDING);
+    } catch {
+      // Nothing kept.
+    }
+  }
+};
+
 type I18n = { language: Language; locale: string; t: Dict; setLanguage: (language: Language) => void };
 
 const Context = createContext<I18n>({ language: 'en', locale: LOCALES.en, t: en, setLanguage: () => {} });
 
 /** Holds the UI language; `initial` defaults to what the browser asks for. */
 export function I18nProvider({ initial, children }: { initial?: Language; children: ReactNode }) {
-  const [language, setLanguage] = useState<Language>(() => initial ?? detectLanguage());
+  const [language, setLanguage] = useState<Language>(() => initial ?? pendingLanguage.get() ?? detectLanguage());
   const value = useMemo(
     () => ({ language, locale: LOCALES[language], t: DICTS[language], setLanguage }),
     [language]
