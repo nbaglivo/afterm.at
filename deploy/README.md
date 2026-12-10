@@ -190,6 +190,16 @@ the host.
   made them; after changing the key, expect people to have to sign in again.
 - **Upgrade:** `docker compose pull && docker compose up -d`. The proxy isn't touched.
 - **Roll back:** set `AFTERM_TAG` to an earlier commit's sha, then `docker compose up -d`.
+  Rolling back to an image from before the ledger moved into `afterm.db` isn't
+  supported once the database has been used: the old backend reads and writes
+  the ledger spaces and ignores `afterm.db`, so entries made during a rollback
+  window won't show after upgrading again unless those groups' rows in
+  `migrated_groups` are deleted. They then re-import; entries already copied are
+  ignored, so nothing duplicates.
+- **Unstick a group:** one created before this deploy whose ledger space was
+  never created can be marked as having nothing to import. With the server
+  stopped, run against `afterm.db`:
+  `INSERT INTO migrated_groups (group_did, migrated_at) VALUES ('<did>', '<iso time>')`.
 - **Logs:** `docker compose logs -f server`.
 - **The atproto packages are alpha builds** (Spaces beta). Run `docs/e2e.md`
   against this deployment before inviting people, and again after moving
