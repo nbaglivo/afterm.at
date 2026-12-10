@@ -2,7 +2,8 @@
 
 Share expenses with a group of friends, on top of
 [Atmosphere Groups](https://www.atmospheregroups.org). Each group is a group
-account; its ledger is a private `at.afterm.ledger` space in the group's own repo.
+account, and groups, membership and invites stay on atproto. The ledger
+(expenses, payments, revisions) lives in the backend's SQLite database.
 
 ```
 apps/web        React SPA (Vite), talks only to the backend
@@ -52,7 +53,7 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 | `HANDLE_RESOLVER` | none (an XRPC service that resolves handles, e.g. the PDS) |
 | `COOKIE_SECRET` | required, 32+ chars |
 | `PRIVATE_KEY_JWK` | required for https |
-| `DATA_DIR` | `.data` (OAuth session state only) |
+| `DATA_DIR` | `.data` (OAuth session state, `afterm.db` with the ledger, and `backups/`) |
 | `GROUP_NAMESPACE` | `org.atgrp` (or `fyi.opensocial`) |
 
 ## Deploy

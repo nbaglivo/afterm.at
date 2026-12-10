@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Usage statistics for a deployed Afterm.at: users who have a saved sign-in, and
 # the groups on the group host with their members and activity. Read-only.
+# Activity comes from afterm.db; groups not yet carried over to it use the
+# group host's counts.
 #
 #   deploy/stats.sh [ssh-host]
 #
@@ -33,15 +35,27 @@ with open(f"{afterm}/oauth-sessions.json") as f:
 users = sorted({key.split(":", 1)[1].split(":did:")[0] for key in sessions})
 
 db = sqlite3.connect(f"file:{group_host}/host.sqlite?mode=ro", uri=True)
+ledger_path = f"{afterm}/afterm.db"
+ledger = None
+migrated = set()
+if os.path.exists(ledger_path):
+    ledger = sqlite3.connect(f"file:{ledger_path}?mode=ro", uri=True)
+    migrated = {row[0] for row in ledger.execute("select group_did from migrated_groups")}
+
 groups = []
 for did, name, created in db.execute("select did, handle, created_at from account order by created_at"):
     spaces = f"at:space/{did}/%"
     members = [row[0] for row in db.execute(
         "select distinct substr(path, instr(path, '/') + 1) from space_record "
         "where space like ? and path like 'org.atgrp.membership/%'", (spaces,))]
-    counts = dict(db.execute(
-        "select substr(path, length('at.afterm.') + 1, instr(path, '/') - length('at.afterm.') - 1), count(*) "
-        "from space_record where space like ? and path like 'at.afterm.%' group by 1", (spaces,)))
+    if ledger is not None and did in migrated:
+        counts = dict(ledger.execute(
+            "select substr(collection, length('at.afterm.') + 1), count(*) "
+            "from ledger_entries where group_did = ? group by 1", (did,)))
+    else:
+        counts = dict(db.execute(
+            "select substr(path, length('at.afterm.') + 1, instr(path, '/') - length('at.afterm.') - 1), count(*) "
+            "from space_record where space like ? and path like 'at.afterm.%' group by 1", (spaces,)))
     groups.append((name, members, counts))
 
 dids = set(users) | {m for _, members, _ in groups for m in members}

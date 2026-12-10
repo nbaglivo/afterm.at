@@ -1,6 +1,27 @@
-# storage: what the group host was checked to support
+# storage: the ledger database, and what the group host was checked to support
 
-The only module that calls Spaces/Groups. Checked against the reference host,
+## 0. Where the ledger lives
+
+The ledger is in the backend's own SQLite file, `$DATA_DIR/afterm.db`
+(`ledger-db.ts`): `ledger_entries(seq, group_did, uri, cid, collection,
+created_by, created_at, record)` holds every expense, payment and revision, and
+`migrated_groups(group_did, migrated_at)` lists the groups already carried over.
+`backup.ts` writes a `VACUUM INTO` snapshot daily to
+`$DATA_DIR/backups/afterm-YYYY-MM-DD.db` (through a `.tmp` file, then renamed)
+and keeps 14.
+
+Groups, membership, invites and sign-in are still on atproto. The group's
+`at.afterm.ledger` space is read only once per group, to carry it over:
+`MigratingLedger` (`ledger.ts`) copies the old space on the group's first use,
+with the reading member's group session, then marks the group migrated. Groups
+created from now on are marked migrated at creation, and the space is not
+created at all. Nothing writes to a ledger space any more. Membership checks
+are cached for 60 seconds (`cached.ts`).
+
+The sections below describe what was checked against the group host; section 4
+(listing the ledger space) is now used only for that one-time copy.
+
+This is the only module that calls Spaces/Groups. Checked against the reference host,
 `bluesky-social/group-host` at commit `71a4abbfae8de45af217a2c23f1abb6a46a0fbc5`
 (2026-12-05), from its docs (`docs/reference/api.md`, `docs/design/spaces.md`,
 `docs/design/signing-in.md`) and its two TypeScript example apps
@@ -16,32 +37,15 @@ opensocial.fyi, which other projects call deprecated. `names.ts` keeps both
 behind one table, defaulting to `org.atgrp`; set `GROUP_NAMESPACE=fyi.opensocial`
 to target the old one.
 
-## 2. The ledger space's policy permissions
+## 2. The group session's scope
 
-A space's `org.atgrp.policy` grant has `read`, `write` and `permissions`: space
-scopes the role holds *acting as the group*, in that space only. They use
-atproto's permission grammar, as the host's own role permissions do
-(`space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create`).
-The ledger grant for `member` and `admin` is:
-
-```
-space:at.afterm.ledger?skey=self&collection=at.afterm.expense&collection=at.afterm.payment&collection=at.afterm.revision&action=create
-```
-
-Create only: records are append-only, so no role may update or delete them as
-the group. `write: true` is also set, as the plan asks; it adds the role's
-members to the writer set for records in their *own* repos, which Afterm.at
-never writes.
-
-The app's own OAuth scope for a group session asks for the same thing
-(`space:at.afterm.ledger?collection=...&action=create` plus `action=read`).
-At approval the host keeps a `space:T?...` scope if some group space of type
-T lets the approving member's roles write what's asked, and checks the roles
-again at every write (`ScopeMissing` / `Forbidden`).
-
-Creating the space needs `manage=create` in the scope and a role holding
-`space.create` (admins hold it). So the creator's group session also asks for
-`space:at.afterm.ledger?manage=create`, which the host keeps only for admins.
+A group session asks only to read the old ledger space, for the one-time copy:
+`space:at.afterm.ledger?skey=self&action=read` (`auth/scopes.ts`). There are no
+create or `manage=create` scopes, and `setupGroup` no longer creates the space.
+At approval the host keeps a `space:T?...` scope if some group space of type T
+lets the approving member's roles read what's asked, and checks the roles again
+on every call (`ScopeMissing` / `Forbidden`). Older groups still have the
+ledger space and its `org.atgrp.policy` grant from when it was written to.
 
 ## 3. Which alpha atproto packages to pin
 
@@ -53,7 +57,7 @@ atproto's `permissioned-data-alpha` branch, commit `1f510f8e`):
 - `@atproto/lex-space`: `SpaceClient`, `SpaceReader`,
   `delegationTokenProviderFor`, `memberspace.policy`.
 
-## 4. How a member lists and reads ledger records
+## 4. How a member lists and reads ledger records (one-time copy)
 
 Two ways, both with the member's group session:
 
@@ -65,7 +69,7 @@ Two ways, both with the member's group session:
   on the group's repo. `SpaceReader.openSpace(...).allRecords()` from
   `@atproto/lex-space` does all of it.
 
-Afterm.at writes every ledger record in the group's own repo, so the
+Afterm.at wrote every ledger record in the group's own repo, so the
 spec-only route reads just one repo. The adapter uses `com.atproto.space.listRecords`
 on the group's repo with the group session (the session reads its own repo in
 a space when its scope reads there and its member reads the space).
@@ -113,11 +117,9 @@ an alpha atproto dev-env build (`GROUP_HOST_DEV_ENV`), and portless's https
 proxy on port 443 (sudo). Check these against a running host before relying on
 them:
 
-- that `org.atgrp.policy` grant `permissions` accept the ledger scope above
-  as written (`createSpace` rejects "a grant whose permissions include one
-  that's no space permission");
-- that the console's approval page keeps `space:at.afterm.ledger?...` for a
-  plain `member` when the space exists;
+- that the console's approval page keeps
+  `space:at.afterm.ledger?skey=self&action=read` for a plain `member` when the
+  space exists;
 - the exact `com.atproto.space.listRecords` response shape for the group's
   session.
 
