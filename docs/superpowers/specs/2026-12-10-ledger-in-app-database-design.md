@@ -47,7 +47,7 @@ easier to evolve than Spaces records.
 
 - One 1 GB server, shared with the group host and other services: no extra
   database container.
-- Node 26 (`node:sqlite` is built in), Hono backend, Docker compose deploy with
+- Node 24+ (the image is `node:24`; `node:sqlite` is built in), Hono backend, Docker compose deploy with
   `/var/lib/afterm` mounted at `/data`.
 - The backend only reads a group's ledger space through a member's own group
   session. It has no group-wide credential.
