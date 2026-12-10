@@ -36,5 +36,21 @@ harbor.test (password `password`).
    the ledger moved to `afterm.db`, open it after the upgrade: its expenses
    and payments appear (copied once from the old space). Add an expense,
    restart the backend, and it is still there.
+8. **A confirmed expense lands in the person's private history.** As alice, add
+   "Dinner 30 EUR" split equally with bob. It is already in alice's history (she
+   added it). As bob, the group page shows it as "unconfirmed" with a Confirm
+   button; the first time, approve the extra history scope at bob's PDS and
+   confirm again. The badge goes away, and bob's PDS has an
+   `at.afterm.historyEntry` in `at:space/<bob did>/at.afterm.history/self`, key
+   the expense's tid, with `myShare` 1500 and `status` `active`. Read it with
+   bob's session. Then call `com.atproto.space.getRecord` on bob's PDS for that
+   record with no authorization: it answers 401 `AuthMissing`. As alice, edit
+   the amount: bob sees "changed", confirms, and his record keeps the old
+   version in `previous`. Delete it as alice: bob sees "removed", acknowledges,
+   and the record's `status` is `deleted`.
+9. **Past expenses are added in batches.** For a group with expenses from
+   before this feature, Settings shows how many are left. Press "Add my past
+   expenses to my history": the count falls 10 at a time until 0, and a second
+   run writes nothing.
 
 Also confirm the storage README's "Not yet verified live" items.

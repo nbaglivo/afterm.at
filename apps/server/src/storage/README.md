@@ -18,6 +18,43 @@ created from now on are marked migrated at creation, and the space is not
 created at all. Nothing writes to a ledger space any more. Membership checks
 are cached for 60 seconds (`cached.ts`).
 
+## Personal expense history
+
+Each person can keep their own copy of the expenses they take part in, in a
+private space on their own PDS: type `at.afterm.history`, skey `self`, no
+members and no public read. The app creates it on the first confirmation
+(`com.atproto.space.createSpace` with a `com.atproto.personalspace.policy`;
+`SpaceAlreadyExists` means it is there). Its ref is
+`at:space/<did>/at.afterm.history/self` (`spaceRef` in `names.ts`), not an
+`at://` uri. Records are `at.afterm.historyEntry`, written with
+`com.atproto.space.putRecord`; the record key is the expense's ledger tid, so
+confirming again overwrites it, and the entry keeps up to 20 earlier versions in
+`previous`. Its `status` is `active`, `deleted` or `removedMe`.
+
+Checked on 2026-12-10 against a real bsky.social PDS: an unauthenticated
+`getRecord` answers 401 `AuthMissing`; a write the session isn't granted answers
+403 `ScopeMissingError`, which the app turns into `ConsentRequired` (a re-consent
+redirect). The personal scope is
+`space:at.afterm.history?action=read&action=create&action=update&manage=create&collection=at.afterm.historyEntry`
+(`auth/scopes.ts`). It has no delete, so the app can't remove a history record.
+
+Who confirmed what is app state, not the ledger: the `confirmations` table in
+`afterm.db` (`confirmations.ts`), `(group_did, uri, user_did, cid, history_uri,
+confirmed_at)`, primary key `(uri, user_did)`, updated in place. `cid` is the
+version of the expense the person confirmed; an expense is pending for them when
+it differs from the current version's, or there is no row. Schema version 2
+seeded a row for every participant of every existing expense, and the lazy
+carry-over of a group seeds them the same way.
+
+A null `history_uri` means "counted as confirmed, but not yet in the person's
+history". Such a row never makes a deleted expense, or one that no longer
+involves the person, pending, since there is nothing in their history to mark.
+Settings' "Add my past expenses to my history" fills those in, 10 a time:
+`GET /api/history/past` gives `remaining`, and `POST /api/history/past` writes
+the next batch with the person's own session and returns `written` and
+`remaining`. The page loops while it is open; leaving stops it, and the next run
+picks up the rows still null.
+
 The sections below describe what was checked against the group host; section 4
 (listing the ledger space) is now used only for that one-time copy.
 

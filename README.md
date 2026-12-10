@@ -3,7 +3,8 @@
 Share expenses with a group of friends, on top of
 [Atmosphere Groups](https://www.atmospheregroups.org). Each group is a group
 account, and groups, membership and invites stay on atproto. The ledger
-(expenses, payments, revisions) lives in the backend's SQLite database.
+(expenses, payments, revisions) lives in the backend's SQLite database. Each person can confirm expenses into a
+private personal history on their own PDS, and add past ones in batches.
 
 ```
 apps/web        React SPA (Vite), talks only to the backend
