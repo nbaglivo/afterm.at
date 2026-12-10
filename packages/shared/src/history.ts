@@ -28,7 +28,9 @@ export function shareOf(e: Expense, did: Did): number {
 /**
  * Whether a confirmation into the user's history is waiting: unconfirmed (never
  * confirmed), changed (confirmed an older version) or removed (confirmed, but
- * the expense was deleted or no longer involves them). Payments never are.
+ * the expense was deleted or no longer involves them). Payments never are. Once they
+ * have confirmed a version that left them out (acknowledged the removal), later
+ * edits or a delete don't bring "removed" back.
  */
 export function pendingStatus(item: LedgerItem, user: Did, row: ConfirmationRow | undefined): Pending | null {
   if (item.kind !== 'expense') return null;
@@ -37,8 +39,12 @@ export function pendingStatus(item: LedgerItem, user: Did, row: ConfirmationRow 
     if (!row) return 'unconfirmed';
     return row.cid === item.versionCid ? null : 'changed';
   }
-  if (row && row.historyUri !== null && row.cid !== item.versionCid) return 'removed';
-  return null;
+  if (!row || row.historyUri === null || row.cid === item.versionCid) return null;
+  const confirmed = item.history.find((s) => s.cid === row.cid);
+  if (confirmed && (confirmed.action === 'delete' || !confirmed.record || !participants(confirmed.record as Expense).includes(user))) {
+    return null;
+  }
+  return 'removed';
 }
 
 /** The last path segment of a URI: the record key. */

@@ -17,6 +17,12 @@ const row = (item: { uri: string; cid: string }, user: string, over: Partial<Con
 const one = (entries: ReturnType<typeof expense>[]) => resolveLedger(entries, { now: '2026-12-06T00:00:00.000Z' })[0]!;
 
 describe('versionCid', () => {
+  it('each history step carries its entry cid', () => {
+    const e = expense(0, 100, 'EUR', a, [a, b]);
+    const edit = revise(1, e, 'update', a, { ...(e.record as Expense), amount: 200 });
+    expect(one([e, edit]).history.map((s) => s.cid)).toEqual([e.cid, edit.cid]);
+  });
+
   it('is the original cid without revisions, the latest revision cid after an edit or delete', () => {
     const e = expense(0, 100, 'EUR', a, [a, b]);
     expect(one([e]).versionCid).toBe(e.cid);
@@ -68,6 +74,29 @@ describe('pendingStatus', () => {
     const item = one([e, edit]);
     expect(pendingStatus(item, b, row(e, b))).toBe('removed');
     expect(pendingStatus(item, b, row(e, b, { historyUri: null }))).toBeNull();
+  });
+  describe('after the removal was acknowledged', () => {
+    const removeB = { ...(e.record as Expense), split: { $type: 'at.afterm.expense#equal' as const, participants: [a] } };
+    const edit = revise(1, e, 'update', a, removeB);
+
+    it('a later edit that still leaves them out is null', () => {
+      const again = revise(2, e, 'update', a, { ...removeB, amount: 300 });
+      expect(pendingStatus(one([e, edit, again]), b, row(edit, b))).toBeNull();
+    });
+    it('a later delete is null', () => {
+      const del = revise(2, e, 'delete', a);
+      expect(pendingStatus(one([e, edit, del]), b, row(edit, b))).toBeNull();
+    });
+  });
+  it('confirmed, then edited and deleted, is still removed', () => {
+    const edit = revise(1, e, 'update', a, { ...(e.record as Expense), amount: 200 });
+    const del = revise(2, e, 'delete', a);
+    expect(pendingStatus(one([e, edit, del]), b, row(edit, b))).toBe('removed');
+    expect(pendingStatus(one([e, edit, del]), b, row(e, b))).toBe('removed');
+  });
+  it('a confirmed cid not in the history keeps the old answer: removed', () => {
+    const item = one([e, revise(1, e, 'delete', a)]);
+    expect(pendingStatus(item, b, row(e, b, { cid: 'unknown' }))).toBe('removed');
   });
   it('deleted and never confirmed is null', () => {
     const item = one([e, revise(1, e, 'delete', a)]);

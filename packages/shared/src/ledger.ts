@@ -9,6 +9,8 @@ export type LedgerEntry = { uri: string; cid: string; record: LedgerRecord };
 
 export type HistoryStep = {
   uri: string;
+  /** The cid of the entry behind this step: the original's or the revision's. */
+  cid: string;
   action: 'create' | 'update' | 'delete';
   createdBy: Did;
   createdAt: string;
@@ -68,13 +70,12 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
       createdBy: r.createdBy,
       createdAt: r.createdAt,
       updatedAt: r.createdAt,
-      history: [{ uri, action: 'create', createdBy: r.createdBy, createdAt: r.createdAt, record: r }]
+      history: [{ uri, cid, action: 'create', createdBy: r.createdBy, createdAt: r.createdAt, record: r }]
     });
   }
 
   const revisions: HistoryStep[] = [];
   const subjects = new Map<HistoryStep, LedgerItem>();
-  const cids = new Map<HistoryStep, string>();
   for (const { uri, cid, record } of entries) {
     if (record.$type !== 'at.afterm.revision') continue;
     const item = items.get(record.subject.uri);
@@ -90,6 +91,7 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
     }
     const step: HistoryStep = {
       uri,
+      cid,
       action: action as 'update' | 'delete',
       createdBy: record.createdBy,
       createdAt: record.createdAt,
@@ -97,7 +99,6 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
     };
     revisions.push(step);
     subjects.set(step, item);
-    cids.set(step, cid);
   }
 
   revisions.sort(byTime);
@@ -105,7 +106,7 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
     const item = subjects.get(step)!;
     item.history.push(step);
     item.current = step.record;
-    item.versionCid = cids.get(step)!;
+    item.versionCid = step.cid;
     item.deleted = step.action === 'delete';
     item.updatedAt = step.createdAt;
   }
