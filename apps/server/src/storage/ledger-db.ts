@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { LedgerEntry } from '@aftermath/shared';
 import { at } from '@aftermath/shared/lexicon';
+import { seedConfirmations } from './confirmations.ts';
 import { StorageError } from './errors.ts';
 import type { LedgerWrite } from './types.ts';
 
@@ -14,7 +15,6 @@ export const recordParsers: Record<string, (v: unknown) => { success: boolean }>
   'at.afterm.revision': (v) => at.afterm.revision.$safeParse(v)
 };
 
-const SCHEMA_VERSION = 1;
 
 /** Opens the app database (`':memory:'` allowed), in WAL mode, with the schema applied by `user_version`. */
 export function openDatabase(path: string): DatabaseSync {
@@ -40,9 +40,45 @@ export function openDatabase(path: string): DatabaseSync {
         group_did TEXT PRIMARY KEY,
         migrated_at TEXT NOT NULL
       );
-      PRAGMA user_version = ${SCHEMA_VERSION};
+      PRAGMA user_version = 1;
       COMMIT;
     `);
+  }
+  if (version < 2) {
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+        CREATE TABLE confirmations (
+          group_did TEXT NOT NULL,
+          uri TEXT NOT NULL,
+          user_did TEXT NOT NULL,
+          cid TEXT NOT NULL,
+          history_uri TEXT,
+          confirmed_at TEXT NOT NULL,
+          PRIMARY KEY (uri, user_did)
+        );
+        CREATE INDEX confirmations_group ON confirmations (group_did);
+        CREATE INDEX confirmations_pending_history ON confirmations (user_did) WHERE history_uri IS NULL;
+      `);
+      const now = new Date().toISOString();
+      const groups = db.prepare('SELECT DISTINCT group_did FROM ledger_entries').all() as { group_did: string }[];
+      for (const { group_did: group } of groups) {
+        const rows = db
+          .prepare('SELECT uri, cid, record FROM ledger_entries WHERE group_did = ? ORDER BY seq')
+          .all(group) as { uri: string; cid: string; record: string }[];
+        seedConfirmations(
+          db,
+          group,
+          rows.map((r) => ({ uri: r.uri, cid: r.cid, record: JSON.parse(r.record) })),
+          now
+        );
+      }
+      db.exec('PRAGMA user_version = 2');
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
   }
   return db;
 }
@@ -135,6 +171,7 @@ export class SqliteLedger {
     this.db.exec('BEGIN');
     try {
       for (const e of entries) this.insert(group, e, true);
+      seedConfirmations(this.db, group, entries, this.now());
       this.markMigrated(group);
       this.db.exec('COMMIT');
     } catch (e) {
