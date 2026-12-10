@@ -119,4 +119,36 @@ describe('history in a personal space', () => {
       ConsentRequired
     );
   });
+
+  describe('a PDS that never answers', () => {
+    const silent = () => {
+      const signals: (AbortSignal | undefined)[] = [];
+      const agent: Agent = {
+        did: alice,
+        fetchHandler(_path, init) {
+          signals.push(init?.signal ?? undefined);
+          return new Promise(() => {});
+        }
+      };
+      return { agent, signals };
+    };
+
+    it('get and put fail with UpstreamTimeout after the timeout, and abort the request', async () => {
+      const { agent, signals } = silent();
+      const history = new PdsHistory({ timeoutMs: 20 });
+      await expect(history.get({ agent, user: alice }, 'k1')).rejects.toMatchObject({ status: 504, error: 'UpstreamTimeout' });
+      await expect(history.put({ agent, user: alice }, 'k1', entry)).rejects.toMatchObject({ status: 504, error: 'UpstreamTimeout' });
+      expect(signals.length).toBeGreaterThan(0);
+      expect(signals.every((s) => s?.aborted)).toBe(true);
+    });
+
+    it('a timed-out createSpace is tried again on the next call', async () => {
+      const { agent } = silent();
+      const history = new PdsHistory({ timeoutMs: 20 });
+      await expect(history.get({ agent, user: alice }, 'k1')).rejects.toMatchObject({ status: 504 });
+      const { agent: ok, calls } = fakeAgent({ 'com.atproto.space.getRecord': { json: { value: entry } } });
+      expect(await history.get({ agent: ok, user: alice }, 'k1')).toEqual(entry);
+      expect(calls.map((c) => c.nsid)).toEqual(['com.atproto.space.createSpace', 'com.atproto.space.getRecord']);
+    });
+  });
 });
