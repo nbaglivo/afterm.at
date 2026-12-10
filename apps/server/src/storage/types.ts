@@ -39,7 +39,7 @@ export type LedgerWrite =
 
 /** The only way the backend touches Spaces/Groups. */
 export interface GroupStorage {
-  /** On a new group, or an admin connecting: join policy `invite`,  */
+  /** On a new group, or an admin connecting: sets the join policy to `invite`. */
   setupGroup(s: GroupSession): Promise<void>;
   groupInfo(s: GroupSession): Promise<GroupInfo>;
   /** The caller's membership record, or null. Only membership grants access. */

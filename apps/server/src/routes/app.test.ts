@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
+import { CachedDirectory } from '../storage/cached.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 import { FakeAuth, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
 
@@ -393,6 +394,22 @@ describe('ledger', () => {
     expect(view.balances.EUR).toEqual({ [alice]: -100, [bob]: -100, [carol]: 200 });
     expect(view.people[carol]).toBe('carol.test');
     expect((await as(alice).put(`/api/groups/${group}/items`, { uri, ...taxi, amount: 600 })).status).toBe(201);
+  });
+
+  it('refuses a member who just left, even with membership cached', async () => {
+    const cached = new CachedDirectory(storage);
+    app = createApp({
+      auth,
+      storage: cached,
+      ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), cached),
+      preferences,
+      config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
+    });
+    expect((await as(carol).get(`/api/groups/${group}`)).status).toBe(200);
+    await as(carol).post(`/api/leave/${group}`);
+    const res = await as(carol).get(`/api/groups/${group}`);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'NotAMember' });
   });
 
   it('serves balances with simplified transfers per currency', async () => {

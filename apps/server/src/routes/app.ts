@@ -32,7 +32,7 @@ import type {
 export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
 type Deps = {
   auth: AuthService;
-  storage: GroupStorage;
+  storage: GroupStorage & { forget?(group: string, user: string): void };
   ledger: LedgerStore;
   preferences: PreferenceStorage;
   config: AppConfig;
@@ -292,7 +292,9 @@ export function createApp({ auth, storage, ledger, preferences, config, preferen
     const user = c.get('user');
     const agent = await auth.personalAgent(user);
     if (!agent) return c.json({ error: 'AuthRequired' }, 401);
-    await storage.leaveGroup({ agent, user }, c.req.param('group'));
+    const group = c.req.param('group');
+    await storage.leaveGroup({ agent, user }, group);
+    storage.forget?.(group, user);
     return c.json({ ok: true });
   });
 
