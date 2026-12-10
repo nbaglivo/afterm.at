@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -46,6 +46,23 @@ describe('backupDatabase', () => {
     backupDatabase(source, dir, new Date('2026-12-10T01:00:00Z'));
     backupDatabase(source, dir, new Date('2026-12-10T23:00:00Z'));
     expect(readdirSync(dir)).toEqual(['afterm-2026-12-10.db']);
+  });
+
+  it('replaces a stale temp file left by an interrupted run', () => {
+    const source = openDatabase(':memory:');
+    const dir = tempDir();
+    writeFileSync(join(dir, 'afterm-2026-12-10.db.tmp'), 'truncated');
+    backupDatabase(source, dir, new Date('2026-12-10T01:00:00Z'));
+    expect(readdirSync(dir)).toEqual(['afterm-2026-12-10.db']);
+    openDatabase(join(dir, 'afterm-2026-12-10.db')).close();
+  });
+
+  it('leaves no file behind when the vacuum fails', () => {
+    const source = openDatabase(':memory:');
+    source.close();
+    const dir = tempDir();
+    expect(() => backupDatabase(source, dir, new Date('2026-12-10T01:00:00Z'))).toThrow();
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   it('keeps only the 14 newest', () => {

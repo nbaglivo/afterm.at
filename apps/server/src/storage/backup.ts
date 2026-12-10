@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -10,7 +10,16 @@ export function backupDatabase(db: DatabaseSync, dir: string, date: Date, keep =
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `afterm-${date.toISOString().slice(0, 10)}.db`);
   if (!existsSync(path)) {
-    db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`);
+    // Vacuum to a temp name and rename, so an interrupted run never leaves a truncated final file.
+    const tmp = `${path}.tmp`;
+    rmSync(tmp, { force: true });
+    try {
+      db.exec(`VACUUM INTO '${tmp.replaceAll("'", "''")}'`);
+      renameSync(tmp, path);
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    }
   }
   const names = readdirSync(dir).filter((n) => BACKUP_NAME.test(n)).sort();
   for (const name of names.slice(0, Math.max(0, names.length - keep))) {
