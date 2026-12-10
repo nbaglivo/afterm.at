@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Usage statistics for a deployed Afterm.at: users who have a saved sign-in, and
 # the groups on the group host with their members and activity. Read-only.
-# Activity and confirmations come from afterm.db; groups not yet carried over to it use the
-# group host's counts.
+# Activity and confirmations come from afterm.db; groups not yet carried over to
+# it use the group host's counts.
 #
 #   deploy/stats.sh [ssh-host]
 #
@@ -67,7 +67,9 @@ print(f"Users with a saved sign-in: {len(users)}")
 for did in sorted(users, key=lambda d: handles[d]):
     print(f"  {handles[did]}" + ("" if did in in_group else "  (in no group)"))
 
-if ledger is not None:
+has_confirmations = ledger is not None and ledger.execute(
+    "select 1 from sqlite_master where type = 'table' and name = 'confirmations'").fetchone()
+if has_confirmations:
     confirmed, not_in_history = ledger.execute(
         "select count(*), coalesce(sum(history_uri is null), 0) from confirmations").fetchone()
     print(f"\nConfirmations: {confirmed} ({not_in_history} not yet in the person's history)")

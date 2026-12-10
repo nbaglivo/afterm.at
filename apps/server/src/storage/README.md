@@ -49,8 +49,8 @@ carry-over of a group seeds them the same way.
 A null `history_uri` means "counted as confirmed, but not yet in the person's
 history". Such a row never makes a deleted expense, or one that no longer
 involves the person, pending, since there is nothing in their history to mark.
-Settings' "Add my past expenses to my history" fills those in, 10 a time:
-`GET /api/history/past` gives `remaining`, and `POST /api/history/past` writes
+Settings' "Past expenses" row, with its "Add past expenses" button, fills those
+in, 10 a time: `GET /api/history/past` gives `remaining`, and `POST /api/history/past` writes
 the next batch with the person's own session and returns `written` and
 `remaining`. The page loops while it is open; leaving stops it, and the next run
 picks up the rows still null.

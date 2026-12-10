@@ -49,8 +49,8 @@ harbor.test (password `password`).
    version in `previous`. Delete it as alice: bob sees "removed", acknowledges,
    and the record's `status` is `deleted`.
 9. **Past expenses are added in batches.** For a group with expenses from
-   before this feature, Settings shows how many are left. Press "Add my past
-   expenses to my history": the count falls 10 at a time until 0, and a second
-   run writes nothing.
+   before this feature, open Settings, "Past expenses", and press "Add past
+   expenses": it shows "Added n, m to go" as the count falls 10 at a time, then
+   "Done". A second run writes nothing.
 
 Also confirm the storage README's "Not yet verified live" items.
