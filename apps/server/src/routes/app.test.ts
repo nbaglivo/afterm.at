@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
@@ -541,7 +541,10 @@ describe('history', () => {
 
   it("adding still answers 201 when the adder's history write fails, and shows it unconfirmed for them", async () => {
     history.refuse = 'consent';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const res = await as(alice).post(`/api/groups/${group}/expenses`, taxi);
+    expect(warn).toHaveBeenCalledWith(`history write for ${alice} failed: ConsentRequired`);
+    warn.mockRestore();
     expect(res.status).toBe(201);
     const { uri } = await res.json();
     expect((await view(alice)).confirmations[uri].mine).toBe('unconfirmed');
@@ -598,7 +601,10 @@ describe('history', () => {
   it('confirm without the scope answers 403 ConsentRequired', async () => {
     const item = await add();
     history.refuse = 'consent';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const res = await confirm(bob, item);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: 'ConsentRequired' });
   });
@@ -656,6 +662,28 @@ describe('history', () => {
     expect((await confirm(bob, { uri: item.uri, cid: current.versionCid })).status).toBe(200);
     expect(entryOf(bob, item.uri)).toMatchObject({ status: 'removedMe' });
     expect((await view(bob)).confirmations[item.uri].mine).toBeNull();
+  });
+
+  it('an editor who is not in the expense gets no confirmation row and cannot confirm', async () => {
+    const item = await add(alice, { ...taxi, split: { $type: 'at.afterm.expense#equal', participants: [alice, bob] } });
+    const res = await as(carol).put(`/api/groups/${group}/items`, {
+      ...taxi,
+      uri: item.uri,
+      paidBy: alice,
+      split: { $type: 'at.afterm.expense#equal', participants: [alice, bob] }
+    });
+    expect(res.status).toBe(201);
+    expect(history.entries.get(carol)).toBeUndefined();
+    const current = (await view(carol)).items.find((i: any) => i.uri === item.uri);
+    const c = await confirm(carol, { uri: item.uri, cid: current.versionCid });
+    expect(c.status).toBe(403);
+    expect(await c.json()).toMatchObject({ error: 'NotAParticipant' });
+  });
+
+  it('someone added by an edit sees unconfirmed', async () => {
+    const item = await add(alice, { ...taxi, split: { $type: 'at.afterm.expense#equal', participants: [alice, bob] } });
+    await as(alice).put(`/api/groups/${group}/items`, { ...taxi, uri: item.uri });
+    expect((await view(carol)).confirmations[item.uri].mine).toBe('unconfirmed');
   });
 
   it('summary counts pending expenses per group', async () => {

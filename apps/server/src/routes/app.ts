@@ -412,6 +412,14 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
     return c.json({ ...out, did: invitee }, 201);
   });
 
+  // Payer or split member of this version or any earlier one; writing a revision doesn't count.
+  function tookPart(item: LedgerItem, user: string): boolean {
+    return item.history.some((step) => {
+      const r: any = step.record;
+      return r?.$type === 'at.afterm.expense' && [r.paidBy, ...splitMembers(r.split)].includes(user);
+    });
+  }
+
   // After a ledger write: the writer's own history entry, when they take part.
   // The ledger answer never depends on it.
   async function recordHistory(c: Context<Env>, uri: string) {
@@ -420,7 +428,7 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
       const agent = await auth.personalAgent(user);
       if (!agent) return;
       const item = await findItem(c, uri);
-      if (!item || item.kind !== 'expense' || !involved([item]).has(user)) return;
+      if (!item || item.kind !== 'expense' || !tookPart(item, user)) return;
       const session = c.get('session');
       await history.record({ agent, user }, await storage.groupInfo(session), item);
     } catch (e) {
@@ -428,9 +436,10 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
     }
   }
 
-  const write = async (c: Context<Env>, record: LedgerWrite, itemUri?: string) => {
+  // `itemUri` null: not an expense, so no history.
+  const write = async (c: Context<Env>, record: LedgerWrite, itemUri?: string | null) => {
     const out = await ledger.write(c.get('session'), record);
-    await recordHistory(c, itemUri ?? out.uri);
+    if (itemUri !== null) await recordHistory(c, itemUri ?? out.uri);
     return c.json(out, 201);
   };
   const author = async (c: Context<Env>, extra: Iterable<string> = []) => ({
@@ -450,7 +459,7 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
   app.post('/api/groups/:group/payments', async (c) => {
     const built = buildPayment(paymentDraft(await body(c)), await author(c));
     if (!built.ok) return c.json({ errors: built.errors }, 400);
-    return write(c, stripStamp(built.record));
+    return write(c, stripStamp(built.record), null);
   });
 
   async function findItem(c: Context<Env>, uri: unknown) {
@@ -488,14 +497,14 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
       subject: { uri: item.uri, cid: item.cid } as never,
       action: 'update',
       record: content
-    }, item.uri);
+    }, item.kind === 'expense' ? item.uri : null);
   });
 
   app.delete('/api/groups/:group/items', async (c) => {
     const item = await findItem(c, (await body(c)).uri);
     if (!item) return c.json({ error: 'NotFound' }, 404);
     if (item.deleted) return c.json({ error: 'Deleted' }, 409);
-    return write(c, { $type: 'at.afterm.revision', subject: { uri: item.uri, cid: item.cid } as never, action: 'delete' }, item.uri);
+    return write(c, { $type: 'at.afterm.revision', subject: { uri: item.uri, cid: item.cid } as never, action: 'delete' }, item.kind === 'expense' ? item.uri : null);
   });
 
   // Confirm an expense into the person's own history, as the version they saw.
