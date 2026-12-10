@@ -284,6 +284,7 @@ export function createApp({ auth, storage, ledger, preferences, config, preferen
     if (!agent) return c.json({ error: 'AuthRequired' }, 401);
     const { invite } = await body(c);
     await storage.acceptInvite({ agent, user }, group, typeof invite === 'string' ? invite : undefined);
+    storage.forget?.(group, user);
     // Now a member: they still need their own group session to use the ledger.
     return c.json({ url: await auth.connectGroupUrl(user, group) });
   });

@@ -260,6 +260,22 @@ describe('invites', () => {
     expect((await res.json()).url).toContain(`group=${group}`);
     expect((await storage.membership({ agent: null as any, group, user: mallory }))?.roles).toEqual(['member']);
   });
+
+  it('lets a new member in right after accepting, with a non-member lookup cached', async () => {
+    const cached = new CachedDirectory(storage);
+    app = createApp({
+      auth,
+      storage: cached,
+      ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), cached),
+      preferences,
+      config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
+    });
+    auth.connect(mallory, group);
+    expect((await as(mallory).get(`/api/groups/${group}`)).status).toBe(403);
+    await as(alice).post(`/api/groups/${group}/invites`, { handle: 'mallory.test' });
+    expect((await as(mallory).post(`/api/invites/${group}/accept`)).status).toBe(200);
+    expect((await as(mallory).get(`/api/groups/${group}`)).status).toBe(200);
+  });
 });
 
 describe('access', () => {
