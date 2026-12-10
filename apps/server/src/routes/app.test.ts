@@ -552,6 +552,34 @@ describe('history', () => {
     expect((await view(alice)).confirmations[uri].mine).toBe('unconfirmed');
   });
 
+  it("adding answers 201 without waiting for a slow history write, and logs it once", async () => {
+    const db = openDatabase(':memory:');
+    const stuck = new MemoryHistory();
+    let started = 0;
+    stuck.put = () => {
+      started++;
+      return new Promise(() => {});
+    };
+    app = createApp({
+      auth,
+      storage,
+      ledger: new MigratingLedger(new SqliteLedger(db), storage),
+      history: new HistoryService(new SqliteConfirmations(db), stuck),
+      preferences,
+      config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
+      historyTimeoutMs: 20
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t0 = Date.now();
+    const res = await as(alice).post(`/api/groups/${group}/expenses`, taxi);
+    expect(res.status).toBe(201);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(started).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(`history write for ${alice} still running after 20ms`);
+    warn.mockRestore();
+  });
+
   it('adding skips history silently when the adder has no personal session', async () => {
     auth.personalAgent = async () => null as never;
     expect((await as(alice).post(`/api/groups/${group}/expenses`, taxi)).status).toBe(201);

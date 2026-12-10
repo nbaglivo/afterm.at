@@ -41,6 +41,8 @@ type Deps = {
   config: AppConfig;
   /** How long boot waits for the saved language before going on without it. */
   preferencesTimeoutMs?: number;
+  /** How long a ledger write waits for the writer's history entry before answering; the entry still finishes. */
+  historyTimeoutMs?: number;
 };
 const LOGIN_COOKIE = 'afterm_login';
 type Env = { Variables: { user: string; session: GroupSession; member: Member } };
@@ -80,7 +82,7 @@ const validSplit = (split: any) =>
 
 const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
 
-export function createApp({ auth, storage, ledger, history, preferences, config, preferencesTimeoutMs = 1500 }: Deps) {
+export function createApp({ auth, storage, ledger, history, preferences, config, preferencesTimeoutMs = 1500, historyTimeoutMs = 3000 }: Deps) {
   const app = new Hono<Env>();
   const secure = config.publicUrl.startsWith('https:');
 
@@ -436,10 +438,23 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
     }
   }
 
+  // A slow PDS never holds up the ledger answer: past the timeout the entry finishes in the background.
+  async function boundedHistory(c: Context<Env>, uri: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = await Promise.race([
+      recordHistory(c, uri).then(() => true),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(resolve, historyTimeoutMs, false);
+      })
+    ]);
+    clearTimeout(timer);
+    if (!done) console.warn(`history write for ${c.get('user')} still running after ${historyTimeoutMs}ms`);
+  }
+
   // `itemUri` null: not an expense, so no history.
   const write = async (c: Context<Env>, record: LedgerWrite, itemUri?: string | null) => {
     const out = await ledger.write(c.get('session'), record);
-    if (itemUri !== null) await recordHistory(c, itemUri ?? out.uri);
+    if (itemUri !== null) await boundedHistory(c, itemUri ?? out.uri);
     return c.json(out, 201);
   };
   const author = async (c: Context<Env>, extra: Iterable<string> = []) => ({
