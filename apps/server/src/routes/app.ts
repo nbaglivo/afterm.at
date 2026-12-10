@@ -262,6 +262,7 @@ export function createApp({ auth, storage, ledger, preferences, config, preferen
     const personal = await auth.personalAgent(user);
     if (!personal) return c.json({ error: 'AuthRequired' }, 401);
     const { did } = await storage.createGroup({ agent: personal, user }, { name: name.trim(), label: handle });
+    ledger.markNew(did);
     return c.json({ group: did, url: await auth.createdGroupUrl(user, did) });
   });
 
