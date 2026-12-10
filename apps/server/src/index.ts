@@ -4,6 +4,7 @@ import { Auth } from './auth/oauth.ts';
 import { FileStore } from './auth/store.ts';
 import { loadConfig } from './config.ts';
 import { createApp } from './routes/app.ts';
+import { scheduleBackups } from './storage/backup.ts';
 import { openDatabase, SqliteLedger } from './storage/ledger-db.ts';
 import { MigratingLedger } from './storage/ledger.ts';
 import { CachedDirectory } from './storage/cached.ts';
@@ -16,7 +17,9 @@ const auth = await Auth.create(config, {
   sessions: new FileStore(join(config.dataDir, 'oauth-sessions.json'))
 });
 const storage = new CachedDirectory(new HostStorage(auth.names, hostInfoFrom(config.groupHostUrl)));
-const ledger = new MigratingLedger(new SqliteLedger(openDatabase(join(config.dataDir, 'afterm.db'))), storage);
+const db = openDatabase(join(config.dataDir, 'afterm.db'));
+scheduleBackups(db, join(config.dataDir, 'backups'));
+const ledger = new MigratingLedger(new SqliteLedger(db), storage);
 const app = createApp({ auth, storage, ledger, preferences: { getLanguage, setLanguage }, config });
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port }) => {
