@@ -50,9 +50,9 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
                 <div className="split-panels">
                   <section className={`panel settle-visual ${sel.to === me ? 'owed' : 'owing'}`} aria-live="polite">
                     <div className="settle-people">
-                      <Avatar did={sel.from} people={view.people} index={color(sel.from)} size={68} ring="#FFFFFF" />
+                      <Avatar did={sel.from} people={view.people} index={color(sel.from)} size={68} ring="#FFFFFF" src={view.avatars?.[sel.from]} />
                       <Dashes />
-                      <Avatar did={sel.to} people={view.people} index={color(sel.to)} size={68} ring="#FFFFFF" />
+                      <Avatar did={sel.to} people={view.people} index={color(sel.to)} size={68} ring="#FFFFFF" src={view.avatars?.[sel.to]} />
                     </div>
                     <p className="settle-who">{sel.to === me ? t.settle.paysYou(name(sel.from)) : t.settle.youPay(name(sel.to))}</p>
                     <p className={`display huge ${sel.to === me ? 'pos' : 'neg'}`}>{money(sel.amount, sel.currency)}</p>
@@ -74,7 +74,7 @@ export function SettleUp({ group, me }: { group: string; me: string }) {
                             aria-pressed={tr === sel}
                             onClick={() => setPicked(i)}
                           >
-                            <Avatar did={them} people={view.people} index={color(them)} size={34} />
+                            <Avatar did={them} people={view.people} index={color(them)} size={34} src={view.avatars?.[them]} />
                             <span className="person-name">{name(them)}</span>
                             <span className={`mono ${tr.to === me ? 'pos' : 'neg'}`}>
                               {tr.to === me ? t.settle.owes : t.settle.youOwe} {money(tr.amount, tr.currency)}

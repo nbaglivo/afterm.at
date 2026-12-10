@@ -39,7 +39,7 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
                 <div className="members">
                   <div className="avatar-stack">
                     {members.map((d, i) => (
-                      <Avatar key={d} did={d} people={view.people} index={i} ring="#FFE4EE" />
+                      <Avatar key={d} did={d} people={view.people} index={i} ring="#FFE4EE" src={view.avatars?.[d]} />
                     ))}
                   </div>
                   <span className="hero-kicker">
@@ -78,7 +78,7 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
                     {monthName(locale)} · {spentLine}
                   </span>
                 </div>
-                <Ledger group={group} items={view.items} me={me} members={members} people={view.people} />
+                <Ledger group={group} items={view.items} me={me} members={members} people={view.people} avatars={view.avatars} />
               </section>
               <Balances balances={view.balances} transfers={view.transfers} people={view.people} me={me} />
             </div>

@@ -101,6 +101,22 @@ describe('group page', () => {
   });
 });
 
+describe('avatars', () => {
+  it('shows real pictures in the member stack and the sidebar', async () => {
+    mockApi(
+      routes({
+        'GET /api/me': { json: { did: alice, handle: 'alice.test', avatar: 'https://cdn.test/me.jpg' } },
+        [`GET ${G}`]: { json: { ...view, avatars: { [alice]: 'https://cdn.test/alice.jpg' } } }
+      })
+    );
+    const { container } = render(<App />);
+    await screen.findByRole('complementary', { name: /balances/i });
+    const stack = [...container.querySelectorAll('.avatar-stack .avatar')];
+    expect(stack.map((a) => a.querySelector('img')?.getAttribute('src') ?? null)).toEqual(['https://cdn.test/alice.jpg', null, null]);
+    expect(container.querySelector('.me .avatar img')?.getAttribute('src')).toBe('https://cdn.test/me.jpg');
+  });
+});
+
 describe('add expense', () => {
   beforeEach(() => at(`${P}/expenses/new`));
 

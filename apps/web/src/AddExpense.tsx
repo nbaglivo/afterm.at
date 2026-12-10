@@ -27,6 +27,7 @@ export function AddExpense({ group, me }: { group: string; me: string }) {
               me={me}
               members={view.members.map((m) => m.did)}
               people={view.people}
+              avatars={view.avatars}
               defaultCurrency={view.items.find((i) => i.current)?.current?.currency ?? 'EUR'}
               onSubmit={async (draft) => {
                 await api.addExpense(group, draft);

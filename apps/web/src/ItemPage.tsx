@@ -79,6 +79,7 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
                   me={me}
                   members={members}
                   people={view.people}
+                  avatars={view.avatars}
                   initial={expenseToForm(item.current, members)}
                   onSubmit={edit}
                   onCancel={back}

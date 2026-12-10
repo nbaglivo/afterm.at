@@ -12,6 +12,7 @@ type Props = {
   me: string;
   members: string[];
   people: Record<string, string | null>;
+  avatars?: Record<string, string>;
   initial?: Form;
   defaultCurrency?: string;
   onSubmit: (draft: object) => Promise<void>;
@@ -20,7 +21,7 @@ type Props = {
 
 const MODES: SplitType[] = ['equal', 'percent', 'absolute'];
 
-export function ExpenseForm({ title, submitLabel, me, members, people, initial, defaultCurrency, onSubmit, onCancel }: Props) {
+export function ExpenseForm({ title, submitLabel, me, members, people, avatars, initial, defaultCurrency, onSubmit, onCancel }: Props) {
   const t = useT();
   const [form, setForm] = useState<Form>(initial ?? emptyExpenseForm(me, members, defaultCurrency));
   const [touched, setTouched] = useState(Boolean(initial));
@@ -155,7 +156,7 @@ export function ExpenseForm({ title, submitLabel, me, members, people, initial, 
                 <div className="person-row" key={d}>
                   <label className="person-check">
                     <input type="checkbox" checked={on} onChange={(e) => toggle(d, e.target.checked)} />
-                    <Avatar did={d} people={people} index={i} />
+                    <Avatar did={d} people={people} index={i} src={avatars?.[d]} />
                     <span className="person-name" title={nameOf(d, people)}>
                       {name}
                     </span>

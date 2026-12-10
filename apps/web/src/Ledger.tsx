@@ -28,9 +28,9 @@ export function mySide(record: Expense | Payment, me: string): { side: Side; amo
 export const shownRecord = (item: LedgerItem) =>
   item.current ?? [...item.history].reverse().find((h) => h.record)?.record ?? null;
 
-type Props = { group: string; items: LedgerItem[]; me: string; members: string[]; people: People };
+type Props = { group: string; items: LedgerItem[]; me: string; members: string[]; people: People; avatars?: Record<string, string> };
 
-export function Ledger({ group, items, me, members, people }: Props) {
+export function Ledger({ group, items, me, members, people, avatars }: Props) {
   const { t, locale } = useI18n();
   if (items.length === 0) return <p className="muted empty">{t.ledger.empty}</p>;
   const color = (did: string) => members.indexOf(did);
@@ -70,7 +70,7 @@ export function Ledger({ group, items, me, members, people }: Props) {
                 </td>
                 <td>
                   <span className="payer">
-                    <Avatar did={payer} people={people} index={color(payer)} size={24} />
+                    <Avatar did={payer} people={people} index={color(payer)} size={24} src={avatars?.[payer]} />
                     {shortName(payer, people, me, t.common.you)}
                   </span>
                 </td>

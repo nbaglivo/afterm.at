@@ -35,11 +35,13 @@ export type GroupView = {
   me: { did: string; roles: string[]; isAdmin: boolean };
   members: Member[];
   people: Record<string, string | null>;
+  /** Profile picture per DID, for those who have one. */
+  avatars?: Record<string, string>;
   items: LedgerItem[];
   balances: Balances;
   transfers: Transfer[];
 };
-export type Me = { did: string; handle?: string; language?: 'en' | 'es' | null };
+export type Me = { did: string; handle?: string; avatar?: string; language?: 'en' | 'es' | null };
 export type GroupSummary = GroupInfo & {
   members: number;
   /** My net balance per currency, in minor units: positive is owed to me. */

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, ComponentPropsWithRef, ReactNode } from 'react';
+import { type ButtonHTMLAttributes, type CSSProperties, type ComponentPropsWithRef, type ReactNode, useState } from 'react';
 import { type IconName, iconParts } from './icons.ts';
 import { DOT, initials, pick } from './look.ts';
 import { navigate } from './router.ts';
@@ -39,14 +39,19 @@ export function Avatar({
   people,
   index,
   size = 32,
-  ring
+  ring,
+  src
 }: {
   did: string;
   people: Record<string, string | null>;
   index: number;
   size?: number;
   ring?: string;
+  /** A profile picture; the initials show when there is none or it fails to load. */
+  src?: string;
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = src && failed !== src ? src : null;
   return (
     <span
       className="avatar"
@@ -59,7 +64,7 @@ export function Avatar({
         ...(ring ? { border: `${size > 48 ? 3 : 2}px solid ${ring}` } : {})
       }}
     >
-      {initials(did, people)}
+      {picture ? <img src={picture} alt="" onError={() => setFailed(picture)} /> : initials(did, people)}
     </span>
   );
 }

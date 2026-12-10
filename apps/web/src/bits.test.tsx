@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Button } from './bits.tsx';
+import { Avatar, Button } from './bits.tsx';
 
 afterEach(cleanup);
 
@@ -19,5 +19,30 @@ describe('button', () => {
     const button = screen.getByRole('button', { name: 'Save' });
     expect(button.getAttribute('aria-busy')).toBeNull();
     expect(button.hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('avatar', () => {
+  const people = { 'did:plc:a': 'alice.test' };
+
+  it('shows the picture when given a src', () => {
+    const { container } = render(<Avatar did="did:plc:a" people={people} index={0} src="https://cdn.test/a.jpg" />);
+    const img = container.querySelector('.avatar img')!;
+    expect(img.getAttribute('src')).toBe('https://cdn.test/a.jpg');
+    expect(img.getAttribute('alt')).toBe('');
+    expect(container.querySelector('.avatar')!.textContent).toBe('');
+  });
+
+  it('falls back to initials when the image fails', () => {
+    const { container } = render(<Avatar did="did:plc:a" people={people} index={0} src="https://cdn.test/a.jpg" />);
+    fireEvent.error(container.querySelector('.avatar img')!);
+    expect(container.querySelector('.avatar img')).toBeNull();
+    expect(container.querySelector('.avatar')!.textContent).toBe('AL');
+  });
+
+  it('shows initials without a src', () => {
+    const { container } = render(<Avatar did="did:plc:a" people={people} index={0} />);
+    expect(container.querySelector('.avatar img')).toBeNull();
+    expect(container.querySelector('.avatar')!.textContent).toBe('AL');
   });
 });

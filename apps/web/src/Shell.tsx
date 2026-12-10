@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { type GroupInfo, type Me, api } from './api.ts';
-import { Button, GearIcon, HomeIcon, Link, LogoMark, MenuIcon, PanelIcon, Plus } from './bits.tsx';
+import { Avatar, Button, GearIcon, HomeIcon, Link, LogoMark, MenuIcon, PanelIcon, Plus } from './bits.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
-import { DOT, initials, pick } from './look.ts';
+import { DOT, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { type Route, paths } from './router.ts';
 import { SideGroupsSkeleton } from './Skeleton.tsx';
@@ -102,17 +102,7 @@ export function Shell({ me, route, onSignOut, children }: Props) {
             </SideScroll>
             <div className="side-foot">
               <div className="me">
-                <span
-                  className="avatar"
-                  style={{
-                    width: 36,
-                    height: 36,
-                    fontSize: 12,
-                    background: DOT[0]
-                  }}
-                >
-                  {initials(me.did, people)}
-                </span>
+                <Avatar did={me.did} people={people} index={0} size={36} src={me.avatar} />
                 <span className="me-text">
                   <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
                   <Button

@@ -285,8 +285,9 @@ td .chip.neg { background: var(--neg-bg); }
 .members { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .avatar {
   border-radius: 999px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
-  flex: none; color: var(--ink);
+  flex: none; color: var(--ink); overflow: hidden;
 }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatar-stack { display: flex; }
 .avatar-stack .avatar + .avatar { margin-left: -8px; }
 .columns { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
