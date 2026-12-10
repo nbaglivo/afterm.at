@@ -1,7 +1,7 @@
 import { LEDGER_SPACE_TYPE, type LedgerEntry } from '@aftermath/shared';
-import { at } from '@aftermath/shared/lexicon';
 import { ledgerWritePermission } from '../auth/scopes.ts';
 import { StorageError } from './errors.ts';
+import { recordParsers } from './ledger-db.ts';
 import { type Names, spaceRef } from './names.ts';
 import { xrpc } from './xrpc.ts';
 import type {
@@ -15,12 +15,6 @@ import type {
   PendingInvite,
   PersonalSession
 } from './types.ts';
-
-const recordParsers: Record<string, (v: unknown) => { success: boolean }> = {
-  'at.afterm.expense': (v) => at.afterm.expense.$safeParse(v),
-  'at.afterm.payment': (v) => at.afterm.payment.$safeParse(v),
-  'at.afterm.revision': (v) => at.afterm.revision.$safeParse(v)
-};
 
 /**
  * The only module that calls Spaces/Groups, against a group host serving
