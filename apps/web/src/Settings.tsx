@@ -1,16 +1,24 @@
-import { useRef, useState } from 'react';
-import { ApiError, api } from './api.ts';
-import { PageHead } from './bits.tsx';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { ApiError, type Me, api } from './api.ts';
+import { Button, Icon, PageHead } from './bits.tsx';
+import { AnimationsSwitch } from './Flourish.tsx';
+import type { IconName } from './icons.ts';
 import { LANGUAGES, type Language, errorText, useI18n } from './i18n/index.tsx';
+
+/** Each language as it names Afterm.at in itself, whatever the page's language. */
+const IN_ITSELF: Record<Language, string> = { en: 'Afterm.at in English', es: 'Afterm.at en español' };
+
+type Props = { me: Me; onSignOut: (keep?: Language) => Promise<unknown> };
 
 /**
  * The language switches at once, then is saved in the person's own repo. A
  * session from before the preferences permission can't save it: the language
  * stays for this visit, and signing in again grants the permission.
  */
-export function Settings({ onSignOut }: { onSignOut: (keep: Language) => Promise<unknown> }) {
+export function Settings({ me, onSignOut }: Props) {
   const { t, language, setLanguage } = useI18n();
   const [status, setStatus] = useState<'saved' | 'signInAgain' | { failed: unknown } | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   // Only the last choice's answer counts, when choices race.
   const latest = useRef(0);
 
@@ -33,39 +41,220 @@ export function Settings({ onSignOut }: { onSignOut: (keep: Language) => Promise
   return (
     <div className="narrow stack">
       <PageHead crumbs={t.common.overview} title={t.shell.settings} />
-      <section className="card panel panel-gap">
-        <div role="group" aria-labelledby="language" className="stack-xs">
-          <h2 id="language" className="field-label">
-            {t.language.label}
-          </h2>
-          <div className="segmented">
-            {LANGUAGES.map((l) => (
-              <button key={l} type="button" lang={l} aria-pressed={language === l} onClick={() => choose(l)}>
-                {t.language[l]}
-              </button>
-            ))}
-          </div>
-          <p className="small-note">{t.settings.languageHint}</p>
-        </div>
-        {status === 'saved' && (
-          <p className="ok" role="status">
-            {t.settings.saved}
-          </p>
-        )}
-        {status !== null && typeof status === 'object' && (
-          <p className="error" role="status">
-            {errorText(t, status.failed)} {t.settings.visitOnly}
-          </p>
-        )}
-        {status === 'signInAgain' && (
-          <div className="stack-xs" role="status">
-            <p>{t.settings.signInAgain}</p>
-            <button type="button" className="btn btn-dark btn-md" onClick={() => void onSignOut(language)}>
-              {t.settings.signInAgainButton}
-            </button>
-          </div>
-        )}
+      <section className="card setting-rows">
+        <Row
+          icon="globe"
+          tint="var(--lav)"
+          title={
+            <>
+              <span id="language">{t.language.label}</span> <span className="soon-chip">✦ {t.settings.moreSoon}</span>
+            </>
+          }
+          hint={t.settings.languageHint}
+        >
+          <LanguageSelect labelledBy="language" value={language} onChange={choose} />
+        </Row>
+        <Row icon="pizza" tint="var(--neg-bg)" title={t.common.animations} hint={t.settings.animationsHint}>
+          <AnimationsSwitch bare />
+        </Row>
+        <Row icon="person" tint="var(--pos-bg)" title={me.handle ? `@${me.handle}` : me.did} hint={t.settings.accountHint}>
+          <Button
+            className="btn btn-soft btn-sm"
+            busy={signingOut}
+            onClick={() => {
+              setSigningOut(true);
+              onSignOut().catch(() => setSigningOut(false));
+            }}
+          >
+            <SignOutIcon />
+            {t.shell.signOut}
+          </Button>
+        </Row>
       </section>
+      {status === 'saved' && (
+        <p className="ok" role="status">
+          {t.settings.saved}
+        </p>
+      )}
+      {status !== null && typeof status === 'object' && (
+        <p className="error" role="status">
+          {errorText(t, status.failed)} {t.settings.visitOnly}
+        </p>
+      )}
+      {status === 'signInAgain' && (
+        <div className="card notice" role="status">
+          <p>{t.settings.signInAgain}</p>
+          <button type="button" className="btn btn-dark btn-md" onClick={() => void onSignOut(language)}>
+            {t.settings.signInAgainButton}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
+
+function Row({ icon, tint, title, hint, children }: { icon: IconName; tint: string; title: ReactNode; hint: string; children: ReactNode }) {
+  return (
+    <div className="setting-row">
+      <div className="setting-text">
+        <span className="setting-icon" style={{ background: tint }}>
+          <Icon name={icon} />
+        </span>
+        <div className="setting-words">
+          <h2 className="setting-title">{title}</h2>
+          <p className="small-note">{hint}</p>
+        </div>
+      </div>
+      <div className="setting-control">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * The language dropdown: a button that opens a listbox. Arrow keys, Home and
+ * End move through it, Enter or Space picks, Escape and Tab close it.
+ */
+function LanguageSelect({ labelledBy, value, onChange }: { labelledBy: string; value: Language; onChange: (l: Language) => void }) {
+  const { t } = useI18n();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(value);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    list.current?.focus();
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+
+  const show = () => {
+    setActive(value);
+    setOpen(true);
+  };
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) trigger.current?.focus();
+  };
+  const pick = (l: Language) => {
+    onChange(l);
+    close(true);
+  };
+  const move = (by: number) => {
+    const i = LANGUAGES.indexOf(active);
+    setActive(LANGUAGES[(i + by + LANGUAGES.length) % LANGUAGES.length]!);
+  };
+
+  const onTriggerKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      show();
+    }
+  };
+  const onListKey = (e: KeyboardEvent) => {
+    const keys: Record<string, () => void> = {
+      ArrowDown: () => move(1),
+      ArrowUp: () => move(-1),
+      Home: () => setActive(LANGUAGES[0]!),
+      End: () => setActive(LANGUAGES[LANGUAGES.length - 1]!),
+      Enter: () => pick(active),
+      ' ': () => pick(active),
+      Escape: () => close(true)
+    };
+    if (e.key === 'Tab') return close(false);
+    const action = keys[e.key];
+    if (!action) return;
+    e.preventDefault();
+    action();
+  };
+
+  return (
+    <div className="dd" ref={root}>
+      <button
+        ref={trigger}
+        type="button"
+        className="dd-btn"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-labelledby={`${labelledBy} ${id}-value`}
+        onClick={() => (open ? close(false) : show())}
+        onKeyDown={onTriggerKey}
+      >
+        <span className="dd-code" aria-hidden="true">
+          {value}
+        </span>
+        <span id={`${id}-value`} className="dd-name" lang={value}>
+          {t.language[value]}
+        </span>
+        <Chevron />
+      </button>
+      {open && (
+        <ul
+          ref={list}
+          id={`${id}-list`}
+          className="dd-menu"
+          role="listbox"
+          tabIndex={-1}
+          aria-labelledby={labelledBy}
+          aria-activedescendant={`${id}-${active}`}
+          onKeyDown={onListKey}
+        >
+          {LANGUAGES.map((l) => (
+            <li
+              key={l}
+              id={`${id}-${l}`}
+              role="option"
+              lang={l}
+              aria-selected={l === value}
+              className={l === active ? 'dd-opt active' : 'dd-opt'}
+              onPointerMove={() => setActive(l)}
+              onClick={() => pick(l)}
+            >
+              <span className="dd-code" aria-hidden="true">
+                {l}
+              </span>
+              <span className="dd-opt-text">
+                <span className="dd-opt-name">{t.language[l]}</span>
+                <span className="dd-opt-sub">{IN_ITSELF[l]}</span>
+              </span>
+              {l === value && <Tick />}
+            </li>
+          ))}
+          <li className="dd-soon" role="presentation">
+            <span className="dd-code" aria-hidden="true">
+              ✦
+            </span>
+            <span>
+              <b>{t.settings.moreComing}</b>
+              {t.settings.moreComingNote}
+            </span>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const Chevron = () => (
+  <svg className="dd-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+
+const Tick = () => (
+  <svg className="dd-tick" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
+);
+
+const SignOutIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" />
+  </svg>
+);

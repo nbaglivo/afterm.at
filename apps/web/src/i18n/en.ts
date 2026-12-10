@@ -202,7 +202,12 @@ export const en = {
     saved: 'Saved. Your language follows you to other devices.',
     signInAgain: 'Sign in again to save your language. Until then it applies for this visit only.',
     signInAgainButton: 'Sign in again',
-    visitOnly: 'For now your language applies for this visit only.'
+    visitOnly: 'For now your language applies for this visit only.',
+    moreSoon: 'More languages soon',
+    moreComing: 'More languages are coming',
+    moreComingNote: 'English and Spanish for now',
+    animationsHint: 'Expense bubbles float up behind the overview, and the switches roll.',
+    accountHint: 'Your groups and expenses live in your own account, and go wherever it goes.'
   },
   bubbles: [
     'pizza night',

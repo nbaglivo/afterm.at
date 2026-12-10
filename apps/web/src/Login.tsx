@@ -1,10 +1,10 @@
-import { type CSSProperties, type FormEvent, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { api, go } from "./api.ts";
-import { Button, Link } from "./bits.tsx";
+import { Button, Icon, Link } from "./bits.tsx";
 import { Footer, HeroBubbles } from "./Flourish.tsx";
 import { LANGUAGES, errorText, useI18n, useRedirectError, useT } from "./i18n/index.tsx";
 import { Wordmark } from "./Wordmark.tsx";
-import { type IconName, iconParts } from "./icons.ts";
+import type { IconName } from "./icons.ts";
 import { paths } from "./router.ts";
 
 /** The signed-out page: what Afterm.at is, with sign-in, or, at /signup, account creation. */
@@ -106,18 +106,6 @@ function LanguageSwitch() {
         </span>
       ))}
     </span>
-  );
-}
-
-function Icon({ name }: { name: IconName }) {
-  const { stroke, tint, body } = iconParts(name);
-  return (
-    <svg
-      className="ic"
-      viewBox="0 0 24 24"
-      style={{ "--c": stroke, "--tint": tint } as CSSProperties}
-      dangerouslySetInnerHTML={{ __html: body }}
-    />
   );
 }
 

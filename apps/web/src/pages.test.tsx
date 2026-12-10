@@ -336,6 +336,12 @@ describe('group page', () => {
   });
 });
 
+/** Opens the language dropdown in Settings and picks a language from it. */
+async function pickLanguage(current: RegExp, next: RegExp) {
+  fireEvent.click(await screen.findByRole('button', { name: current }));
+  fireEvent.click(screen.getByRole('option', { name: next }));
+}
+
 describe('language when signed in', () => {
   const home = (language: string | null) => ({
     'GET /api/me': { json: { did: alice, handle: 'alice.test', language } },
@@ -369,11 +375,49 @@ describe('language when signed in', () => {
     const calls = mockApi({ ...home(null), 'PUT /api/preferences': { json: { language: 'es' } } });
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Español' }));
+    await pickLanguage(/^Language English$/, /Español/);
     expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Español' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Idioma Español' })).toBe(document.activeElement);
     expect(await screen.findByText('Listo. Tu idioma te sigue a otros dispositivos.')).toBeTruthy();
     expect(calls.find((c) => c.key === 'PUT /api/preferences')!.body).toEqual({ language: 'es' });
+  });
+
+  it('picks from the keyboard, says more languages are coming, and closes on Escape', async () => {
+    browserLanguages(['en-US']);
+    at('/settings');
+    const calls = mockApi({ ...home(null), 'PUT /api/preferences': { json: { language: 'es' } } });
+    render(<App />);
+    const trigger = await screen.findByRole('button', { name: 'Language English' });
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const list = screen.getByRole('listbox', { name: 'Language' });
+    expect(list).toBe(document.activeElement);
+    expect(screen.getByText('More languages are coming')).toBeTruthy();
+    fireEvent.keyDown(list, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(trigger).toBe(document.activeElement);
+    expect(calls.some((c) => c.key === 'PUT /api/preferences')).toBe(false);
+
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' });
+    expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
+    expect(await screen.findByText('Listo. Tu idioma te sigue a otros dispositivos.')).toBeTruthy();
+  });
+
+  it('opens Settings from the gear at the foot of the sidebar', async () => {
+    browserLanguages(['en-US']);
+    mockApi(home(null));
+    render(<App />);
+    const gear = await screen.findByRole('link', { name: 'Settings' });
+    expect(gear.closest('.side-foot')).toBeTruthy();
+    expect(gear.getAttribute('href')).toBe('/settings');
+    expect(gear.getAttribute('aria-current')).toBeNull();
+    cleanup();
+    at('/settings');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('asks to sign in again when the session may not save it, and saves it after signing back in', async () => {
@@ -385,7 +429,7 @@ describe('language when signed in', () => {
       'POST /api/logout': { json: { ok: true } }
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Español' }));
+    await pickLanguage(/^Language English$/, /Español/);
     expect(
       await screen.findByText('Volvé a ingresar para guardar tu idioma. Hasta entonces vale solo para esta visita.')
     ).toBeTruthy();
@@ -408,7 +452,7 @@ describe('language when signed in', () => {
     at('/settings');
     mockApi({ ...home(null), 'PUT /api/preferences': { status: 502, json: { error: 'UpstreamFailure' } } });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Español' }));
+    await pickLanguage(/^Language English$/, /Español/);
     expect(await screen.findByText('El servidor del grupo no respondió. Probá de nuevo.', { exact: false })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Volver a ingresar' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();

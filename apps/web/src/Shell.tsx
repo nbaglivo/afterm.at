@@ -73,15 +73,6 @@ export function Shell({ me, route, onSignOut, children }: Props) {
                   <HomeIcon />
                   <span className="label">{t.common.overview}</span>
                 </Link>
-                <Link
-                  to={paths.settings}
-                  className="side-link"
-                  title={t.shell.settings}
-                  aria-current={route.page === 'settings' ? 'page' : undefined}
-                >
-                  <GearIcon />
-                  <span className="label">{t.shell.settings}</span>
-                </Link>
               </nav>
               <nav aria-label={t.common.groups} className="side-list">
                 <span className="eyebrow">{t.common.groups}</span>
@@ -135,6 +126,15 @@ export function Shell({ me, route, onSignOut, children }: Props) {
                     {t.shell.signOut}
                   </Button>
                 </span>
+                <Link
+                  to={paths.settings}
+                  className="side-icon"
+                  title={t.shell.settings}
+                  aria-label={t.shell.settings}
+                  aria-current={route.page === 'settings' ? 'page' : undefined}
+                >
+                  <GearIcon />
+                </Link>
               </div>
               <AnimationsSwitch />
             </div>

@@ -110,12 +110,18 @@ export function Footer() {
 }
 
 /** The switch for the animations: a pizza that rolls across, in colour when on. */
-export function AnimationsSwitch() {
+export function AnimationsSwitch({ bare }: { bare?: boolean }) {
   const t = useT();
   const on = useAnimations();
   return (
-    <button className="switch" role="switch" aria-checked={on} onClick={() => setAnimations(!on)}>
-      {t.common.animations}
+    <button
+      className="switch"
+      role="switch"
+      aria-checked={on}
+      aria-label={bare ? t.common.animations : undefined}
+      onClick={() => setAnimations(!on)}
+    >
+      {!bare && t.common.animations}
       <span className="switch-track" aria-hidden="true">
         <span className="switch-knob">
           <svg

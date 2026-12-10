@@ -202,7 +202,12 @@ export const es: Dict = {
     saved: 'Listo. Tu idioma te sigue a otros dispositivos.',
     signInAgain: 'Volvé a ingresar para guardar tu idioma. Hasta entonces vale solo para esta visita.',
     signInAgainButton: 'Volver a ingresar',
-    visitOnly: 'Por ahora tu idioma vale solo para esta visita.'
+    visitOnly: 'Por ahora tu idioma vale solo para esta visita.',
+    moreSoon: 'Pronto, más idiomas',
+    moreComing: 'Pronto habrá más idiomas',
+    moreComingNote: 'Por ahora, inglés y español',
+    animationsHint: 'Las burbujas de gastos suben detrás del resumen y los interruptores ruedan.',
+    accountHint: 'Tus grupos y gastos viven en tu propia cuenta, y van adonde ella vaya.'
   },
   bubbles: [
     'noche de pizza',

@@ -63,7 +63,7 @@ function Root() {
     <Shell me={me} route={route} onSignOut={() => signOut()}>
       {route.page === 'home' && <Home me={me.did} />}
       {route.page === 'newGroup' && <NewGroup />}
-      {route.page === 'settings' && <Settings onSignOut={signOut} />}
+      {route.page === 'settings' && <Settings me={me} onSignOut={signOut} />}
       {route.page === 'addExpense' &&
         (route.group ? <AddExpense key={route.group} group={route.group} me={me.did} /> : <PickGroup />)}
       {route.page === 'group' && <GroupPage key={route.group} group={route.group} me={me.did} />}
