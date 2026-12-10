@@ -81,7 +81,7 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
                   </span>
                 </div>
                 {isConsent(confirmer.error) ? (
-                  <ConsentNotice handle={view.people[me] ?? undefined} />
+                  <ConsentNotice />
                 ) : (
                   confirmer.error !== null && <p className="error">{errorText(t, confirmer.error)}</p>
                 )}

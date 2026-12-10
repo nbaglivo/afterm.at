@@ -8,7 +8,10 @@ type Mine = NonNullable<Confirmation['mine']>;
 
 export const isConsent = (e: unknown) => e instanceof ApiError && e.error === 'ConsentRequired';
 
-/** Sends the person to the OAuth page that grants the permission, then back. */
+/**
+ * Sends the person to the OAuth page that grants the permission, then back. Without a handle it signs in
+ * as whoever is signed in now: their handle, or their DID when they have none.
+ */
 export function ConsentNotice({ handle }: { handle?: string }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -19,10 +22,10 @@ export function ConsentNotice({ handle }: { handle?: string }) {
       <Button
         className="btn btn-dark btn-md"
         busy={busy}
-        disabled={!handle}
         onClick={() => {
           setBusy(true);
-          api.login(handle!).then(
+          const who = handle ? Promise.resolve(handle) : api.me().then((me) => me.handle || me.did);
+          who.then(api.login).then(
             (r) => go(r.url),
             (e) => {
               setError(e);

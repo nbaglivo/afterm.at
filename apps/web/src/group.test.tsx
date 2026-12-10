@@ -284,18 +284,48 @@ describe('confirmations', () => {
     await waitFor(() => expect(loads).toBe(2));
   });
 
-  it('asks for permission on ConsentRequired and goes through login', async () => {
-    vi.stubGlobal('location', { assign, pathname: P, search: '', hash: '' });
-    const calls = mockApi(
-      withItems({
+  // The group's people may not list me: the notice signs in with my own handle, or my DID without one.
+  const consent = (me: object, path = P) => {
+    vi.stubGlobal('location', { assign, pathname: path, search: '', hash: '' });
+    const { [alice]: _, ...others } = view.people;
+    return mockApi(
+      routes({
+        'GET /api/me': { json: me },
+        [`GET ${G}`]: { json: { ...view, people: others, items: [confirmed, unconfirmed, changed, removed, payment], confirmations } },
         [`POST ${G}/items/confirm`]: { status: 403, json: { error: 'ConsentRequired' } },
         'POST /api/login': { json: { url: 'https://pds.test/auth' } }
       })
     );
+  };
+  const givePermission = async () => {
+    const button = await screen.findByRole('button', { name: 'Give permission' });
+    expect(button.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/auth'));
+  };
+
+  it('asks for permission on ConsentRequired and goes through login with my own handle', async () => {
+    const calls = consent({ did: alice, handle: 'alice.test' });
     render(<App />);
     fireEvent.click((await screen.findAllByRole('button', { name: 'Confirm' }))[0]!);
-    fireEvent.click(await screen.findByRole('button', { name: 'Give permission' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/auth'));
+    await givePermission();
+    expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alice.test' });
+  });
+
+  it('without a handle the permission button still works, with my DID', async () => {
+    const calls = consent({ did: alice });
+    render(<App />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Confirm' }))[0]!);
+    await givePermission();
+    expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: alice });
+  });
+
+  it('on the item page, asks for permission with my own handle', async () => {
+    const calls = consent({ did: alice, handle: 'alice.test' }, `${P}/items/${encodeURIComponent(unconfirmed.uri)}`);
+    at(`${P}/items/${encodeURIComponent(unconfirmed.uri)}`);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+    await givePermission();
     expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alice.test' });
   });
 

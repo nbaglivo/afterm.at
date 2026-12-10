@@ -85,7 +85,7 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
                     </div>
                   )}
                   <Waiting dids={conf.waiting} people={view.people} me={me} />
-                  {isConsent(confirmer.error) && <ConsentNotice handle={view.people[me] ?? undefined} />}
+                  {isConsent(confirmer.error) && <ConsentNotice />}
                   {confirmer.error !== null && !isConsent(confirmer.error) && <p className="error">{errorText(t, confirmer.error)}</p>}
                 </section>
               )}
