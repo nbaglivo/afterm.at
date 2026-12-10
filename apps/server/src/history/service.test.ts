@@ -107,6 +107,28 @@ describe('record', () => {
     expect(entry(bob)).toMatchObject({ status: 'removedMe', myShare: 5000 });
   });
 
+  it('re-added after a removal keeps the version they were removed from in previous', async () => {
+    await service.record(session(bob), info, item());
+    const without = expense({ split: { $type: 'at.afterm.expense#equal', participants: [alice] } });
+    await service.record(session(bob), info, item({ versionCid: 'cid2' }, without));
+    await service.record(session(bob), info, item({ versionCid: 'cid3' }, expense({ amount: 30000 })));
+    const e = entry(bob)!;
+    expect(e).toMatchObject({ status: 'active', amount: 30000, myShare: 15000, expense: { cid: 'cid3' } });
+    expect(e.previous).toEqual([
+      { title: 'Taxi', amount: 10000, currency: 'EUR', paidBy: alice, myShare: 5000, confirmedAt: '2026-12-02T10:00:01.000Z' }
+    ]);
+  });
+
+  it('re-added after a removal still keeps at most 20 previous versions', async () => {
+    for (let i = 0; i < 20; i++) await service.record(session(bob), info, item({ versionCid: `c${i}` }, expense({ title: `T${i}` })));
+    const without = expense({ title: 'Out', split: { $type: 'at.afterm.expense#equal', participants: [alice] } });
+    await service.record(session(bob), info, item({ versionCid: 'out' }, without));
+    await service.record(session(bob), info, item({ versionCid: 'back' }, expense({ title: 'Back' })));
+    const prev = entry(bob)!.previous!;
+    expect(prev).toHaveLength(20);
+    expect(prev[0]!.title).toBe('T19');
+  });
+
   it('writes nothing for a deleted item with no entry, but still records the row without a uri', async () => {
     await service.record(session(bob), info, item({ versionCid: 'cid2', deleted: true }, null));
     expect(history.puts).toBe(0);

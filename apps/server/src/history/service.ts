@@ -71,7 +71,9 @@ export class HistoryService {
         status: 'active'
       };
       const previous = [...(existing?.previous ?? [])];
-      if (existing && existing.status === 'active' && existing.expense.cid !== item.versionCid) {
+      // An earlier version they confirmed: edited since, or they were removed (or it deleted) and are back.
+      const replaced = existing && (existing.status !== 'active' || existing.expense.cid !== item.versionCid);
+      if (replaced) {
         previous.unshift({
           title: existing.title,
           amount: existing.amount,
