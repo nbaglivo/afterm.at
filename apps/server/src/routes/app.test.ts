@@ -42,7 +42,8 @@ beforeEach(() => {
     auth,
     storage,
     preferences,
-    config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
+    config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
+    avatars: async (dids) => Object.fromEntries(dids.filter((d) => d === alice).map((d) => [d, 'https://cdn.test/alice.jpg']))
   });
   for (const [did, handle] of [
     [alice, 'alice.test'],
@@ -111,7 +112,7 @@ describe('sessions', () => {
   });
 
   it('answers who is signed in', async () => {
-    expect(await (await as(alice).get('/api/me')).json()).toEqual({ did: alice, handle: 'alice.test', language: null });
+    expect(await (await as(alice).get('/api/me')).json()).toEqual({ did: alice, handle: 'alice.test', language: null, avatar: 'https://cdn.test/alice.jpg' });
   });
 });
 
@@ -349,6 +350,16 @@ describe('ledger', () => {
     expect(view.balances.EUR).toEqual({ [alice]: -100, [bob]: -100, [carol]: 200 });
     expect(view.people[carol]).toBe('carol.test');
     expect((await as(alice).put(`/api/groups/${group}/items`, { uri, ...taxi, amount: 600 })).status).toBe(201);
+  });
+
+  it("serves avatars for the group's people", async () => {
+    const view = await (await as(alice).get(`/api/groups/${group}`)).json();
+    expect(view.avatars).toEqual({ [alice]: 'https://cdn.test/alice.jpg' });
+  });
+
+  it("includes the signed-in user's avatar", async () => {
+    expect((await (await as(alice).get('/api/me')).json()).avatar).toBe('https://cdn.test/alice.jpg');
+    expect(await (await as(bob).get('/api/me')).json()).not.toHaveProperty('avatar');
   });
 
   it('serves balances with simplified transfers per currency', async () => {

@@ -16,6 +16,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
+import type { AvatarLookup } from '../profiles.ts';
 import { StorageError } from '../storage/errors.ts';
 import { isLanguage } from '../storage/preferences.ts';
 import type {
@@ -34,6 +35,8 @@ type Deps = {
   storage: GroupStorage;
   preferences: PreferenceStorage;
   config: AppConfig;
+  /** Profile pictures by DID; none when left out. */
+  avatars?: AvatarLookup;
   /** How long boot waits for the saved language before going on without it. */
   preferencesTimeoutMs?: number;
 };
@@ -75,7 +78,7 @@ const validSplit = (split: any) =>
 
 const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
 
-export function createApp({ auth, storage, preferences, config, preferencesTimeoutMs = 1500 }: Deps) {
+export function createApp({ auth, storage, preferences, config, avatars = async () => ({}), preferencesTimeoutMs = 1500 }: Deps) {
   const app = new Hono<Env>();
   const secure = config.publicUrl.startsWith('https:');
 
@@ -203,11 +206,12 @@ export function createApp({ auth, storage, preferences, config, preferencesTimeo
   app.get('/api/me', async (c) => {
     const did = c.get('user');
     const personal = await auth.personalAgent(did);
-    const [handle, language] = await Promise.all([
+    const [handle, language, avatar] = await Promise.all([
       auth.handleOf(did),
-      personal ? savedLanguage({ agent: personal, user: did }) : null
+      personal ? savedLanguage({ agent: personal, user: did }) : null,
+      avatars([did]).then((a) => a[did])
     ]);
-    return c.json({ did, handle, language });
+    return c.json({ did, handle, language, ...(avatar ? { avatar } : {}) });
   });
 
   // A session from before the preferences scope gets the PDS's refusal back.
@@ -342,12 +346,16 @@ export function createApp({ auth, storage, preferences, config, preferencesTimeo
     const [info, members, view] = await Promise.all([storage.groupInfo(s), storage.members(s), ledgerView(s)]);
     const dids = new Set([...members.map((m) => m.did), ...involved(view.items)]);
     const people: Record<string, string | null> = {};
-    await Promise.all([...dids].map(async (d) => (people[d] = (await auth.handleOf(d)) ?? null)));
+    const [pictures] = await Promise.all([
+      avatars([...dids]),
+      ...[...dids].map(async (d) => (people[d] = (await auth.handleOf(d)) ?? null))
+    ]);
     return c.json({
       group: info,
       me: { did: me.did, roles: me.roles, isAdmin: me.roles.includes('admin') },
       members,
       people,
+      avatars: pictures,
       ...view
     });
   });
