@@ -135,7 +135,11 @@ export class SqliteLedger {
       this.markMigrated(group);
       this.db.exec('COMMIT');
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // SQLite may have rolled back already; keep the original error
+      }
       throw e;
     }
   }

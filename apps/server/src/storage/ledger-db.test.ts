@@ -73,6 +73,30 @@ describe('SqliteLedger', () => {
     expect(l.isMigrated('did:plc:other')).toBe(false);
   });
 
+  it('stores nothing and rethrows the original error when an import fails', () => {
+    const l = ledger();
+    const good = { uri: 'at:space/x/1', cid: 'bafyold', record: expense };
+    const bad = { uri: 'at:space/x/2', cid: 'bafyold', record: { toJSON: () => { throw new Error('boom'); } } } as any;
+    expect(() => l.importEntries(group, [good, bad])).toThrow('boom');
+    expect(l.list(group)).toEqual([]);
+    expect(l.isMigrated(group)).toBe(false);
+  });
+
+  it('keeps the original error when sqlite already rolled back', () => {
+    const l = ledger();
+    const db = (l as any).db;
+    const exec = db.exec.bind(db);
+    db.exec = (sql: string) => {
+      if (sql === 'ROLLBACK') {
+        exec('ROLLBACK');
+        throw new Error('no transaction is active');
+      }
+      return exec(sql);
+    };
+    const bad = { uri: 'at:space/x/2', cid: 'c', record: { toJSON: () => { throw new Error('boom'); } } } as any;
+    expect(() => l.importEntries(group, [bad])).toThrow('boom');
+  });
+
   it('marks a group migrated without entries', () => {
     const l = ledger();
     l.markMigrated(group);
