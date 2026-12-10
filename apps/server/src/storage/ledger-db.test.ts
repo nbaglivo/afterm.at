@@ -25,17 +25,17 @@ describe('SqliteLedger', () => {
   it('stamps and lists an appended entry', () => {
     const l = ledger();
     const { uri, cid } = l.append(group, alice, { ...expense, createdBy: bob });
-    expect(uri).toMatch(/^afterm:did:plc:group0+\/at\.afterm\.expense\/[a-z2-7]{13}$/);
-    expect(cid).toMatch(/^sha256-[0-9a-f]{64}$/);
+    expect(uri).toMatch(/^at:\/\/did:plc:group0+\/at\.afterm\.expense\/[a-z2-7]{13}$/);
+    expect(cid).toMatch(/^bafkrei[a-z2-7]{52}$/);
     expect(l.list(group)).toEqual([{ uri, cid, record: { ...expense, createdBy: alice, createdAt: at } }]);
   });
 
   it('stamps the record nested in a revision', () => {
     const l = ledger();
-    l.append(group, alice, expense);
+    const first = l.append(group, alice, expense);
     l.append(group, bob, {
       $type: 'at.afterm.revision',
-      subject: { uri: `at:space/${group}/at.afterm.ledger/self/${group}/at.afterm.expense/3k1`, cid: 'bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a' },
+      subject: { uri: first.uri, cid: first.cid },
       action: 'update',
       record: expense
     } as any);

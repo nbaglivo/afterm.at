@@ -60,6 +60,30 @@ export function nextTid(): string {
   return out;
 }
 
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
+
+/** A CIDv1 (raw codec, sha-256) of the bytes, as multibase base32 lowercase: `bafkrei...`. */
+function rawCid(content: string): string {
+  const bytes = Buffer.concat([
+    Buffer.from([0x01, 0x55, 0x12, 0x20]),
+    createHash('sha256').update(content).digest()
+  ]);
+  let out = 'b';
+  let bits = 0;
+  let value = 0;
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += BASE32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+    value &= (1 << bits) - 1;
+  }
+  if (bits > 0) out += BASE32[(value << (5 - bits)) & 31];
+  return out;
+}
+
 /** A group's ledger kept in the app's SQLite database. */
 export class SqliteLedger {
   private readonly db: DatabaseSync;
@@ -87,9 +111,8 @@ export class SqliteLedger {
     if (!recordParsers[write.$type]?.(record).success) {
       throw new StorageError(400, 'InvalidRecord', 'The record does not match its lexicon');
     }
-    const json = JSON.stringify(record);
-    const uri = `afterm:${group}/${write.$type}/${nextTid()}`;
-    const cid = `sha256-${createHash('sha256').update(json).digest('hex')}`;
+    const uri = `at://${group}/${write.$type}/${nextTid()}`;
+    const cid = rawCid(JSON.stringify(record));
     this.insert(group, { uri, cid, record: record as LedgerEntry['record'] });
     return { uri, cid };
   }
