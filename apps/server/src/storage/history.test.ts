@@ -65,10 +65,31 @@ describe('history in a personal space', () => {
     expect(await new PdsHistory().put({ agent, user: alice }, 'k1', entry)).toBe(uri);
   });
 
-  it('get reads the record from the space', async () => {
+  it('get makes sure the space exists, then reads the record from it', async () => {
     const { agent, calls } = fakeAgent({ 'com.atproto.space.getRecord': { json: { uri, cid: 'c', value: entry } } });
     expect(await new PdsHistory().get({ agent, user: alice }, 'k1')).toEqual(entry);
-    expect(calls[0]!.params).toEqual({ space, repo: alice, collection: 'at.afterm.historyEntry', rkey: 'k1' });
+    expect(calls.map((c) => c.nsid)).toEqual(['com.atproto.space.createSpace', 'com.atproto.space.getRecord']);
+    expect(calls[1]!.params).toEqual({ space, repo: alice, collection: 'at.afterm.historyEntry', rkey: 'k1' });
+  });
+
+  it('creates the space once per person across get and put', async () => {
+    const { agent, calls } = fakeAgent({ 'com.atproto.space.putRecord': { json: { uri, cid: 'c' } } });
+    const history = new PdsHistory();
+    await history.get({ agent, user: alice }, 'k1');
+    await history.put({ agent, user: alice }, 'k1', entry);
+    await history.get({ agent, user: alice }, 'k1');
+    expect(calls.map((c) => c.nsid)).toEqual([
+      'com.atproto.space.createSpace',
+      'com.atproto.space.getRecord',
+      'com.atproto.space.putRecord',
+      'com.atproto.space.getRecord'
+    ]);
+  });
+
+  it('get fails when the space cannot be created', async () => {
+    const { agent, calls } = fakeAgent({ 'com.atproto.space.createSpace': { status: 500, json: { error: 'InternalServerError' } } });
+    await expect(new PdsHistory().get({ agent, user: alice }, 'k1')).rejects.toMatchObject({ status: 500 });
+    expect(calls.map((c) => c.nsid)).toEqual(['com.atproto.space.createSpace']);
   });
 
   it('get returns null on RecordNotFound, a 404, and a space that does not exist yet', async () => {
@@ -82,10 +103,12 @@ describe('history in a personal space', () => {
     }
   });
 
-  it('a scope refusal becomes ConsentRequired, from get, put and createSpace', async () => {
+  it('a scope refusal becomes ConsentRequired, from get, put and createSpace (via get or put)', async () => {
     const refusal = { status: 403, json: { error: 'ScopeMissingError' } };
     const a = fakeAgent({ 'com.atproto.space.getRecord': refusal });
     await expect(new PdsHistory().get({ agent: a.agent, user: alice }, 'k')).rejects.toBeInstanceOf(ConsentRequired);
+    const d = fakeAgent({ 'com.atproto.space.createSpace': refusal });
+    await expect(new PdsHistory().get({ agent: d.agent, user: alice }, 'k')).rejects.toBeInstanceOf(ConsentRequired);
     const b = fakeAgent({ 'com.atproto.space.createSpace': refusal });
     await expect(new PdsHistory().put({ agent: b.agent, user: alice }, 'k', entry)).rejects.toMatchObject({
       status: 403,

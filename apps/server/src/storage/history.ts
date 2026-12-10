@@ -24,7 +24,10 @@ async function consenting<T>(call: () => Promise<T>): Promise<T> {
 export class PdsHistory implements HistoryStorage {
   private readonly known = new Set<string>();
 
-  async get({ agent, user }: PersonalSession, rkey: string): Promise<HistoryEntry | null> {
+  /** Creates the space first (once per person), so a missing record reads as a verified not-found. */
+  async get(p: PersonalSession, rkey: string): Promise<HistoryEntry | null> {
+    const { agent, user } = p;
+    await this.ensureSpace(p);
     try {
       const res = await consenting(() =>
         xrpc(agent, 'com.atproto.space.getRecord', {
