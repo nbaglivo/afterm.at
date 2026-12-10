@@ -9,7 +9,7 @@ import {
   pendingStatus,
   shareOf
 } from '@aftermath/shared';
-import { ConsentRequired } from '../storage/errors.ts';
+import { ConsentRequired, StorageError } from '../storage/errors.ts';
 import type { SqliteConfirmations } from '../storage/confirmations.ts';
 import type { GroupInfo, HistoryStorage, PersonalSession } from '../storage/types.ts';
 
@@ -23,6 +23,8 @@ export class HistoryService {
   private readonly confirmations: SqliteConfirmations;
   private readonly history: HistoryStorage;
   private readonly now: () => string;
+  /** Per person, the rows the PDS refused in this process: later batches leave them out. */
+  private readonly refused = new Map<string, Set<string>>();
 
   constructor(confirmations: SqliteConfirmations, history: HistoryStorage, now: () => string = () => new Date().toISOString()) {
     this.confirmations = confirmations;
@@ -89,19 +91,24 @@ export class HistoryService {
    * Writes up to `limit` seeded rows into the person's history. A row is written only while its expense is live,
    * the person takes part and it is still the version that was seeded; every other row is dropped, so each batch
    * makes progress (edited expenses then show up as unconfirmed). Rows of groups `load` can't open are left alone.
-   * Stops at the first failure; `written` counts what was saved before it, `processed` that plus the dropped rows.
+   * A row the PDS refuses (a 4xx other than consent) is left in place, counted in `failed` and not selected again
+   * in this process, so it can't block the rows after it. Any other failure stops the batch; `written` counts what
+   * was saved before it, `processed` that plus the dropped rows.
    */
   async backfill(
     p: PersonalSession,
     groups: string[],
     load: (group: string) => Promise<{ info: GroupInfo; items: LedgerItem[] }>,
     limit = 10
-  ): Promise<{ written: number; processed: number; error?: unknown }> {
+  ): Promise<{ written: number; processed: number; failed: number; error?: unknown }> {
     const loaded = new Map<string, { info: GroupInfo; items: Map<string, LedgerItem> }>();
+    const refused = this.refused.get(p.user) ?? new Set<string>();
+    this.refused.set(p.user, refused);
     let written = 0;
     let dropped = 0;
+    let failed = 0;
     try {
-      for (const row of this.confirmations.notInHistory(p.user, limit, groups)) {
+      for (const row of this.confirmations.notInHistory(p.user, limit, groups, [...refused])) {
         if (!loaded.has(row.group)) {
           const { info, items } = await load(row.group);
           loaded.set(row.group, { info, items: new Map(items.map((i) => [i.uri, i])) });
@@ -119,14 +126,22 @@ export class HistoryService {
           dropped++;
           continue;
         }
-        await this.record(p, info, item);
+        try {
+          await this.record(p, info, item);
+        } catch (error) {
+          if (!isRefusal(error)) throw error;
+          console.warn(`past history for ${p.user}: the PDS refused ${row.uri}: ${(error as Error).message}`);
+          refused.add(row.uri);
+          failed++;
+          continue;
+        }
         written++;
       }
     } catch (error) {
       if (error instanceof ConsentRequired) throw error;
-      return { written, processed: written + dropped, error };
+      return { written, processed: written + dropped, failed, error };
     }
-    return { written, processed: written + dropped };
+    return { written, processed: written + dropped, failed };
   }
 
   countNotInHistory(user: string): number {
@@ -159,6 +174,10 @@ export class HistoryService {
     return Object.values(this.status(group, items, user)).filter((s) => s.mine !== null).length;
   }
 }
+
+/** The PDS turning down this one record (4xx), as opposed to consent, an outage or the network. */
+const isRefusal = (e: unknown) =>
+  e instanceof StorageError && !(e instanceof ConsentRequired) && e.status >= 400 && e.status < 500;
 
 const nameOf = (g: GroupInfo) => {
   const name = g.displayName ?? g.handle;

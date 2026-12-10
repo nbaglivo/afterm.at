@@ -68,6 +68,13 @@ describe('SqliteConfirmations', () => {
     expect(c.notInHistory(alice, 2).map((r) => r.uri)).toEqual(['u1', 'u2']);
     expect(c.countNotInHistory(alice)).toBe(3);
   });
+
+  it('notInHistory leaves out the uris it is told to skip', () => {
+    const c = new SqliteConfirmations(openDatabase(':memory:'));
+    for (const uri of ['u1', 'u2', 'u3']) c.upsert(row({ uri }));
+    expect(c.notInHistory(alice, 2, undefined, ['u1']).map((r) => r.uri)).toEqual(['u2', 'u3']);
+    expect(c.notInHistory(alice, 10, [group], ['u1', 'u3']).map((r) => r.uri)).toEqual(['u2']);
+  });
 });
 
 describe('seeding', () => {

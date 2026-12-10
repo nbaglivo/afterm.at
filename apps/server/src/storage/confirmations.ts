@@ -60,14 +60,15 @@ export class SqliteConfirmations {
   }
 
   /** The user's confirmations not yet written to their history, oldest first; `groups` limits them to those groups. */
-  notInHistory(user: string, limit: number, groups?: string[]): ConfirmationRow[] {
+  notInHistory(user: string, limit: number, groups?: string[], skip: string[] = []): ConfirmationRow[] {
     if (groups && !groups.length) return [];
     const only = groups ? ` AND group_did IN (${groups.map(() => '?').join(', ')})` : '';
+    const not = skip.length ? ` AND uri NOT IN (${skip.map(() => '?').join(', ')})` : '';
     const rows = this.db
       .prepare(
-        `SELECT * FROM confirmations WHERE user_did = ? AND history_uri IS NULL${only} ORDER BY confirmed_at, uri LIMIT ?`
+        `SELECT * FROM confirmations WHERE user_did = ? AND history_uri IS NULL${only}${not} ORDER BY confirmed_at, uri LIMIT ?`
       )
-      .all(user, ...(groups ?? []), limit) as Row[];
+      .all(user, ...(groups ?? []), ...skip, limit) as Row[];
     return rows.map(toRow);
   }
 

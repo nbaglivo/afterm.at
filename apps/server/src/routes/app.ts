@@ -562,17 +562,17 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
       sessions.set(group, session);
       connected.push(group);
     }
-    const { written, processed, error } = await history.backfill({ agent: personal, user }, connected, async (group) => {
+    const { written, processed, failed, error } = await history.backfill({ agent: personal, user }, connected, async (group) => {
       const s = sessions.get(group)!;
       return { info: await storage.groupInfo(s), items: resolveLedger(await ledger.list(s)) };
     });
     const remaining = history.countNotInHistory(user);
     if (error) {
       console.warn(`past history for ${user} stopped: wrote ${written}, ${remaining} left: ${(error as Error).message}`);
-      return c.json({ error: 'UpstreamFailure', written, processed, remaining }, 502);
+      return c.json({ error: 'UpstreamFailure', written, processed, failed, remaining }, 502);
     }
-    console.log(`past history for ${user}: wrote ${written}, ${remaining} left`);
-    return c.json({ written, processed, remaining });
+    console.log(`past history for ${user}: wrote ${written}, ${failed} refused, ${remaining} left`);
+    return c.json({ written, processed, failed, remaining });
   });
 
   app.get('/api/groups/:group/history', async (c) => {

@@ -7,6 +7,7 @@ import { MigratingLedger } from '../storage/ledger.ts';
 import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
+import { StorageError } from '../storage/errors.ts';
 
 const secret = 'x'.repeat(32);
 const group = 'did:plc:group0000000000000000000';
@@ -742,17 +743,17 @@ describe('past expenses', () => {
     expect(await remaining()).toBe(12);
     const first = await past();
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ written: 10, processed: 10, remaining: 2 });
-    expect(await (await past()).json()).toEqual({ written: 2, processed: 2, remaining: 0 });
+    expect(await first.json()).toEqual({ written: 10, processed: 10, failed: 0, remaining: 2 });
+    expect(await (await past()).json()).toEqual({ written: 2, processed: 2, failed: 0, remaining: 0 });
     expect(history.entries.get(bob)!.size).toBe(12);
-    expect(await (await past()).json()).toEqual({ written: 0, processed: 0, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 0, failed: 0, remaining: 0 });
   });
 
   it('drops the row of an expense deleted since the backfill and does not write it', async () => {
     const { uri } = await add();
     await seed(uri);
     await as(alice).del(`/api/groups/${group}/items`, { uri });
-    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, failed: 0, remaining: 0 });
     expect(history.entries.get(bob)).toBeUndefined();
     expect(confirmations.get(uri, bob)).toBeUndefined();
   });
@@ -765,7 +766,7 @@ describe('past expenses', () => {
       uri,
       split: { $type: 'at.afterm.expense#equal', participants: [alice, carol] }
     });
-    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, failed: 0, remaining: 0 });
     expect(history.entries.get(bob)).toBeUndefined();
   });
 
@@ -773,7 +774,7 @@ describe('past expenses', () => {
     const { uri } = await add();
     await seed(uri);
     await as(alice).put(`/api/groups/${group}/items`, { ...taxi, uri, amount: 1200 });
-    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, failed: 0, remaining: 0 });
     expect(history.entries.get(bob)).toBeUndefined();
     expect((await (await as(bob).get(`/api/groups/${group}`)).json()).confirmations[uri].mine).toBe('unconfirmed');
   });
@@ -784,8 +785,8 @@ describe('past expenses', () => {
     for (const uri of uris) await seed(uri);
     // Same seeding time, so batches go by uri.
     for (const uri of [...uris].sort().slice(0, 10)) await as(alice).del(`/api/groups/${group}/items`, { uri });
-    expect(await (await past()).json()).toEqual({ written: 0, processed: 10, remaining: 2 });
-    expect(await (await past()).json()).toEqual({ written: 2, processed: 2, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 10, failed: 0, remaining: 2 });
+    expect(await (await past()).json()).toEqual({ written: 2, processed: 2, failed: 0, remaining: 0 });
   });
 
   it('answers ConsentRequired without writing when the scope is missing', async () => {
@@ -798,6 +799,46 @@ describe('past expenses', () => {
     expect(history.puts).toBe(before);
     history.refuse = '';
     expect(await remaining()).toBe(1);
+  });
+
+  describe('a row the PDS refuses', () => {
+    const refuse = (bad: string, error: StorageError) => {
+      const put = history.put.bind(history);
+      history.put = async (p, rkey, entry) => {
+        if (rkey === rkeyOf(bad)) throw error;
+        return put(p, rkey, entry);
+      };
+    };
+    const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
+    const three = async () => {
+      const uris: string[] = [];
+      for (let i = 0; i < 3; i++) uris.push((await add({ ...taxi, title: `T${i}` })).uri);
+      for (const uri of uris) await seed(uri);
+      return uris.sort();
+    };
+
+    it('is skipped and counted as failed; the rest of the batch is written; later batches leave it out', async () => {
+      const [bad, ...good] = await three();
+      refuse(bad!, new StorageError(400, 'InvalidRecord'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(await (await past()).json()).toEqual({ written: 2, processed: 2, failed: 1, remaining: 1 });
+      warn.mockRestore();
+      for (const uri of good) expect(confirmations.get(uri, bob)!.historyUri).not.toBeNull();
+      expect(confirmations.get(bad!, bob)).toMatchObject({ historyUri: null });
+      const puts = history.puts;
+      expect(await (await past()).json()).toEqual({ written: 0, processed: 0, failed: 0, remaining: 1 });
+      expect(history.puts).toBe(puts);
+    });
+
+    it('a 5xx still stops the batch with 502', async () => {
+      const [bad] = await three();
+      refuse(bad!, new StorageError(503, 'Unavailable'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const res = await past();
+      warn.mockRestore();
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 0, processed: 0, failed: 0, remaining: 3 });
+    });
   });
 
   it('answers 401 without a personal session', async () => {
@@ -821,10 +862,10 @@ describe('past expenses', () => {
     const res = await past();
     warn.mockRestore();
     expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 1, processed: 1, remaining: 1 });
+    expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 1, processed: 1, failed: 0, remaining: 1 });
     history.put = put;
     const puts = history.puts;
-    expect(await (await past()).json()).toEqual({ written: 1, processed: 1, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 1, processed: 1, failed: 0, remaining: 0 });
     expect(history.puts).toBe(puts + 1);
   });
 
@@ -832,10 +873,10 @@ describe('past expenses', () => {
     const { uri } = await add();
     await seed(uri);
     auth.groupSessions.delete(bob);
-    expect(await (await past()).json()).toEqual({ written: 0, processed: 0, remaining: 1 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 0, failed: 0, remaining: 1 });
     expect(confirmations.get(uri, bob)).toBeDefined();
     auth.connect(bob, group);
-    expect(await (await past()).json()).toEqual({ written: 1, processed: 1, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 1, processed: 1, failed: 0, remaining: 0 });
   });
 
   it('skips groups the user has left but still holds a session for, and writes the rest', async () => {
@@ -859,7 +900,7 @@ describe('past expenses', () => {
     storage.memberships.get(group)!.delete(bob);
     const res = await past();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ written: 1, processed: 1, remaining: 1 });
+    expect(await res.json()).toEqual({ written: 1, processed: 1, failed: 0, remaining: 1 });
     expect(confirmations.get(left, bob)).toBeDefined();
     expect(confirmations.get(kept, bob)!.historyUri).not.toBeNull();
   });
