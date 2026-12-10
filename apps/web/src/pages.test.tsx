@@ -186,6 +186,7 @@ describe('handle suggestions', () => {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const type = async (value: string) => {
     const field = await screen.findByRole('combobox', { name: /handle/i });
+    (field as HTMLInputElement).focus();
     fireEvent.change(field, { target: { value } });
     return field as HTMLInputElement;
   };
@@ -306,6 +307,37 @@ describe('handle suggestions', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(field.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('stops searching when the field loses focus', async () => {
+    const calls = mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await type('alic');
+    fireEvent.blur(field);
+    await wait(400);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(calls.some((c) => c.key === typeahead('alic'))).toBe(false);
+  });
+
+  it('does not open suggestions over a field that is not focused', async () => {
+    mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await screen.findByRole('combobox', { name: /handle/i });
+    fireEvent.change(field, { target: { value: 'alic' } });
+    expect(document.activeElement).not.toBe(field);
+    await wait(400);
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('forgets the highlight when typing on, so Enter keeps what was typed', async () => {
+    mockApi({ ...signedOut, [typeahead('alic')]: twoAlices, [typeahead('alice')]: { json: { actors: [] } } });
+    render(<App />);
+    const field = await type('alic');
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    fireEvent.change(field, { target: { value: 'alice' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('alice');
   });
 
   it('closes the suggestions when the field is cleared', async () => {

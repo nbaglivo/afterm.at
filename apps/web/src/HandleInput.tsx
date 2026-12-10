@@ -24,6 +24,7 @@ export function HandleInput({
   const [active, setActive] = useState(-1);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const current = useRef<AbortController>(undefined);
+  const input = useRef<HTMLInputElement>(null);
 
   const stop = () => {
     clearTimeout(timer.current);
@@ -40,6 +41,7 @@ export function HandleInput({
   const type = (typed: string) => {
     onChange(typed);
     stop();
+    setActive(-1);
     const query = handleQuery(typed);
     if (!query) {
       setSuggestions([]);
@@ -50,7 +52,7 @@ export function HandleInput({
       const controller = new AbortController();
       current.current = controller;
       const found = await suggestHandles(query, controller.signal);
-      if (current.current !== controller) return;
+      if (current.current !== controller || document.activeElement !== input.current) return;
       setSuggestions(found);
       setActive(-1);
       setOpen(found.length > 0);
@@ -84,6 +86,7 @@ export function HandleInput({
   return (
     <span className="handle-combo">
       <input
+        ref={input}
         className="input"
         role="combobox"
         aria-autocomplete="list"
@@ -93,7 +96,10 @@ export function HandleInput({
         value={value}
         onChange={(e) => type(e.target.value)}
         onKeyDown={onKeyDown}
-        onBlur={close}
+        onBlur={() => {
+          stop();
+          close();
+        }}
         placeholder={placeholder}
         autoComplete="username"
         autoCapitalize="none"
