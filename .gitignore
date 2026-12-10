@@ -8,3 +8,4 @@ dist/
 coverage/
 .data/
 .playwright-mcp/
+.claude/worktrees/
