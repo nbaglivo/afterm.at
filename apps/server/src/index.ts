@@ -9,6 +9,9 @@ import { openDatabase, SqliteLedger } from './storage/ledger-db.ts';
 import { MigratingLedger } from './storage/ledger.ts';
 import { CachedDirectory } from './storage/cached.ts';
 import { HostStorage, hostInfoFrom } from './storage/host.ts';
+import { HistoryService } from './history/service.ts';
+import { SqliteConfirmations } from './storage/confirmations.ts';
+import { PdsHistory } from './storage/history.ts';
 import { getLanguage, setLanguage } from './storage/preferences.ts';
 
 const config = loadConfig();
@@ -20,7 +23,8 @@ const storage = new CachedDirectory(new HostStorage(auth.names, hostInfoFrom(con
 const db = openDatabase(join(config.dataDir, 'afterm.db'));
 scheduleBackups(db, join(config.dataDir, 'backups'));
 const ledger = new MigratingLedger(new SqliteLedger(db), storage);
-const app = createApp({ auth, storage, ledger, preferences: { getLanguage, setLanguage }, config });
+const history = new HistoryService(new SqliteConfirmations(db), new PdsHistory());
+const app = createApp({ auth, storage, ledger, history, preferences: { getLanguage, setLanguage }, config });
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port }) => {
   console.log(`Afterm.at backend on http://${config.host}:${port} (group host ${config.groupHostUrl})`);

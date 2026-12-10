@@ -4,7 +4,9 @@ import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import { CachedDirectory } from '../storage/cached.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
-import { FakeAuth, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
+import { HistoryService } from '../history/service.ts';
+import { SqliteConfirmations } from '../storage/confirmations.ts';
+import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
 
 const secret = 'x'.repeat(32);
 const group = 'did:plc:group0000000000000000000';
@@ -16,6 +18,7 @@ const mallory = 'did:plc:mmmmmmmmmmmmmmmmmmmmmmmm';
 let auth: FakeAuth;
 let storage: MemoryStorage;
 let preferences: MemoryPreferences;
+let history: MemoryHistory;
 let app: ReturnType<typeof createApp>;
 
 const as = (user: string | null) => {
@@ -41,10 +44,13 @@ beforeEach(() => {
   auth = new FakeAuth();
   storage = new MemoryStorage();
   preferences = new MemoryPreferences();
+  history = new MemoryHistory();
+  const db = openDatabase(':memory:');
   app = createApp({
     auth,
     storage,
-    ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
+    ledger: new MigratingLedger(new SqliteLedger(db), storage),
+    history: new HistoryService(new SqliteConfirmations(db), history),
     preferences,
     config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
   });
@@ -131,10 +137,12 @@ describe('preferences', () => {
   });
 
   it('answers without a language when the PDS is too slow to read it', async () => {
+    const db = openDatabase(':memory:');
     app = createApp({
       auth,
       storage,
-      ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
+      ledger: new MigratingLedger(new SqliteLedger(db), storage),
+      history: new HistoryService(new SqliteConfirmations(db), history),
       preferences: { getLanguage: () => new Promise(() => {}), setLanguage: async () => {} },
       config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
       preferencesTimeoutMs: 20
@@ -263,10 +271,12 @@ describe('invites', () => {
 
   it('lets a new member in right after accepting, with a non-member lookup cached', async () => {
     const cached = new CachedDirectory(storage);
+    const db = openDatabase(':memory:');
     app = createApp({
       auth,
       storage: cached,
-      ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), cached),
+      ledger: new MigratingLedger(new SqliteLedger(db), cached),
+      history: new HistoryService(new SqliteConfirmations(db), history),
       preferences,
       config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
     });
@@ -458,10 +468,12 @@ describe('ledger', () => {
 
   it('refuses a member who just left, even with membership cached', async () => {
     const cached = new CachedDirectory(storage);
+    const db = openDatabase(':memory:');
     app = createApp({
       auth,
       storage: cached,
-      ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), cached),
+      ledger: new MigratingLedger(new SqliteLedger(db), cached),
+      history: new HistoryService(new SqliteConfirmations(db), history),
       preferences,
       config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
     });
@@ -494,7 +506,8 @@ describe('summary', () => {
         displayName: 'Trip',
         members: 3,
         balance: { EUR: 300, USD: -100 },
-        spent: { EUR: 900, USD: 300 }
+        spent: { EUR: 900, USD: 300 },
+        pending: 1
       }
     ]);
   });
@@ -506,5 +519,150 @@ describe('summary', () => {
     auth.groupSessions.delete(alice);
     const none = await (await as(alice).get('/api/summary')).json();
     expect(none.groups).toEqual([]);
+  });
+});
+
+describe('history', () => {
+  const rkeyOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
+  const view = async (user: string) => (await as(user).get(`/api/groups/${group}`)).json();
+  const add = async (user = alice, body: object = taxi) => {
+    const res = await as(user).post(`/api/groups/${group}/expenses`, body);
+    return (await res.json()) as { uri: string; cid: string };
+  };
+  const confirm = (user: string, item: { uri: string; cid: string }) => as(user).post(`/api/groups/${group}/items/confirm`, item);
+  const entryOf = (user: string, uri: string) => history.entries.get(user)?.get(rkeyOf(uri));
+
+  it("adding an expense writes the adder's history; bob sees it unconfirmed in GET /api/groups/:g", async () => {
+    const { uri } = await add();
+    expect(entryOf(alice, uri)).toMatchObject({ status: 'active', myShare: 300, addedBy: alice });
+    expect((await view(alice)).confirmations[uri]).toEqual({ mine: null, waiting: [bob, carol] });
+    expect((await view(bob)).confirmations[uri]).toEqual({ mine: 'unconfirmed', waiting: [bob, carol] });
+  });
+
+  it("adding still answers 201 when the adder's history write fails, and shows it unconfirmed for them", async () => {
+    history.refuse = 'consent';
+    const res = await as(alice).post(`/api/groups/${group}/expenses`, taxi);
+    expect(res.status).toBe(201);
+    const { uri } = await res.json();
+    expect((await view(alice)).confirmations[uri].mine).toBe('unconfirmed');
+  });
+
+  it('adding skips history silently when the adder has no personal session', async () => {
+    auth.personalAgent = async () => null as never;
+    expect((await as(alice).post(`/api/groups/${group}/expenses`, taxi)).status).toBe(201);
+    expect(history.puts).toBe(0);
+  });
+
+  it('a payment gets no history entry and no confirmations', async () => {
+    const res = await as(bob).post(`/api/groups/${group}/payments`, { to: alice, amount: 300, currency: 'EUR' });
+    expect(res.status).toBe(201);
+    expect(history.puts).toBe(0);
+    expect((await view(alice)).confirmations).toEqual({});
+  });
+
+  it('bob confirms: 200, his entry has myShare, and confirmations show him no longer waiting', async () => {
+    const item = await add();
+    const res = await confirm(bob, item);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(entryOf(bob, item.uri)).toMatchObject({ myShare: 300, status: 'active', group: { did: group, name: 'Trip' } });
+    expect((await view(bob)).confirmations[item.uri]).toEqual({ mine: null, waiting: [carol] });
+  });
+
+  it('confirming twice leaves one confirmation and one PDS record', async () => {
+    const item = await add();
+    await confirm(bob, item);
+    await confirm(bob, item);
+    expect(history.entries.get(bob)!.size).toBe(1);
+    expect((await view(bob)).confirmations[item.uri]).toEqual({ mine: null, waiting: [carol] });
+  });
+
+  it('confirm with a stale cid answers 409 and writes nothing', async () => {
+    const item = await add();
+    const before = history.puts;
+    const res = await confirm(bob, { uri: item.uri, cid: 'bafkreistale' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'Changed' });
+    expect(history.puts).toBe(before);
+  });
+
+  it('confirm by carol, who is not in the expense, answers 403 NotAParticipant and writes nothing', async () => {
+    const item = await add(alice, { ...taxi, split: { $type: 'at.afterm.expense#equal', participants: [alice, bob] } });
+    const before = history.puts;
+    const res = await confirm(carol, item);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'NotAParticipant' });
+    expect(history.puts).toBe(before);
+  });
+
+  it('confirm without the scope answers 403 ConsentRequired', async () => {
+    const item = await add();
+    history.refuse = 'consent';
+    const res = await confirm(bob, item);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'ConsentRequired' });
+  });
+
+  it('confirm without a personal session answers 401 AuthRequired', async () => {
+    const item = await add();
+    auth.personalAgent = async () => null as never;
+    const res = await confirm(bob, item);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'AuthRequired' });
+  });
+
+  it('confirm of an unknown item or a payment answers 404', async () => {
+    const pay = await (await as(bob).post(`/api/groups/${group}/payments`, { to: alice, amount: 300, currency: 'EUR' })).json();
+    expect((await confirm(alice, pay)).status).toBe(404);
+    expect((await confirm(alice, { uri: 'at://nope', cid: 'x' })).status).toBe(404);
+  });
+
+  it('alice edits: alice stays confirmed, bob sees changed', async () => {
+    const item = await add();
+    await confirm(bob, item);
+    const res = await as(alice).put(`/api/groups/${group}/items`, { ...taxi, uri: item.uri, amount: 1200 });
+    expect(res.status).toBe(201);
+    expect(entryOf(alice, item.uri)).toMatchObject({ amount: 1200, myShare: 400 });
+    expect(entryOf(alice, item.uri)!.previous).toHaveLength(1);
+    const v = await view(bob);
+    expect(v.confirmations[item.uri].mine).toBe('changed');
+    expect((await view(alice)).confirmations[item.uri].mine).toBeNull();
+  });
+
+  it('alice deletes after bob confirmed: bob sees removed; acknowledging writes status deleted', async () => {
+    const item = await add();
+    await confirm(bob, item);
+    await as(alice).del(`/api/groups/${group}/items`, { uri: item.uri });
+    expect(entryOf(alice, item.uri)).toMatchObject({ status: 'deleted' });
+    const v = await view(bob);
+    expect(v.confirmations[item.uri].mine).toBe('removed');
+    const current = v.items.find((i: any) => i.uri === item.uri);
+    expect((await confirm(bob, { uri: item.uri, cid: current.versionCid })).status).toBe(200);
+    expect(entryOf(bob, item.uri)).toMatchObject({ status: 'deleted', myShare: 300 });
+    expect((await view(bob)).confirmations[item.uri].mine).toBeNull();
+  });
+
+  it('an edit removing bob after he confirmed: bob sees removed; acknowledging writes removedMe', async () => {
+    const item = await add();
+    await confirm(bob, item);
+    await as(alice).put(`/api/groups/${group}/items`, {
+      ...taxi,
+      uri: item.uri,
+      split: { $type: 'at.afterm.expense#equal', participants: [alice, carol] }
+    });
+    const v = await view(bob);
+    expect(v.confirmations[item.uri].mine).toBe('removed');
+    const current = v.items.find((i: any) => i.uri === item.uri);
+    expect((await confirm(bob, { uri: item.uri, cid: current.versionCid })).status).toBe(200);
+    expect(entryOf(bob, item.uri)).toMatchObject({ status: 'removedMe' });
+    expect((await view(bob)).confirmations[item.uri].mine).toBeNull();
+  });
+
+  it('summary counts pending expenses per group', async () => {
+    await add();
+    await add(bob, { ...taxi, title: 'Lunch' });
+    const body = await (await as(alice).get('/api/summary')).json();
+    expect(body.groups[0].pending).toBe(1);
+    expect((await (await as(carol).get('/api/summary')).json()).groups[0].pending).toBe(2);
   });
 });
