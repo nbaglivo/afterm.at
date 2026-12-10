@@ -83,11 +83,23 @@ repo, and confirmation not affecting balances (it is a personal step).
   they authorize can read it. Created the same way the `org.atgrp.inbox` space
   is (`com.atproto.memberspace.policy` style), on the first confirmation if it
   doesn't exist.
-- **To verify first:** that the PDSes people use today let an app create such a
-  private personal space and write records into it with a scoped OAuth session.
-  The invite inbox shows personal spaces exist on those PDSes, but it is public
-  write. If a fully private personal space isn't possible, stop and come back:
-  the fallback is a decision for Nico, not the builder.
+- **Verified on 2026-12-10** against a real bsky.social PDS (Nico's account,
+  `cortinarius.us-west.host.bsky.network`):
+  - `com.atproto.space.createSpace` with `{ spaceType: 'at.afterm.history',
+    skey: 'self', policy: { $type: 'com.atproto.personalspace.policy' } }`
+    answers 200, and `SpaceAlreadyExists` (400) the second time.
+  - The space ref is `at:space/<did>/at.afterm.history/self` (`spaceRef` in
+    `names.ts`), not an `at://` uri.
+  - `com.atproto.space.putRecord` and `getRecord` with the session work. The
+    record uri is `at:space/<did>/at.afterm.history/self/<did>/at.afterm.historyEntry/<rkey>`.
+  - An unauthenticated `getRecord` answers 401 `AuthMissing`: the space is private.
+  - The scope requested is
+    `space:at.afterm.history?action=read&action=create&action=update&manage=create&collection=at.afterm.historyEntry`.
+    The PDS grants it with the user's DID as `authority`.
+  - A write the session isn't granted answers 403 `ScopeMissingError`. That is
+    the signal for `ConsentRequired`.
+  - One test record (rkey `spike`) stays in Nico's history space. The scope has
+    no delete, so the app can't remove it.
 
 ### The history record
 
