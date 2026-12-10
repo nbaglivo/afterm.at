@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { LedgerEntry } from '@aftermath/shared';
 import { at } from '@aftermath/shared/lexicon';
@@ -16,6 +18,7 @@ const SCHEMA_VERSION = 1;
 
 /** Opens the app database (`':memory:'` allowed), in WAL mode, with the schema applied by `user_version`. */
 export function openDatabase(path: string): DatabaseSync {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL');
   const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };

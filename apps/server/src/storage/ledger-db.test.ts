@@ -111,6 +111,11 @@ describe('SqliteLedger', () => {
     const again = new SqliteLedger(openDatabase(path), () => at);
     expect(again.list(group)).toHaveLength(1);
   });
+
+  it('creates the data directory on a fresh install', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'ledger-')), 'fresh', 'app.db');
+    expect(() => openDatabase(path)).not.toThrow();
+  });
 });
 
 describe('nextTid', () => {
