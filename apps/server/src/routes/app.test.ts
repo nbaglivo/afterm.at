@@ -341,6 +341,50 @@ describe('ledger', () => {
     expect(reads).toBe(0);
   });
 
+  it('never reads the old space for a group whose creator skipped the callback', async () => {
+    let reads = 0;
+    const listLedger = storage.listLedger.bind(storage);
+    storage.listLedger = async (s) => (reads++, listLedger(s));
+    await as(alice).post('/api/groups', { name: 'Ski trip', handle: 'ski-trip' });
+    const created = storage.created.at(-1)!;
+    auth.connect(alice, created.did);
+    expect((await as(alice).get(`/api/groups/${created.did}`)).status).toBe(200);
+    expect(reads).toBe(0);
+  });
+
+  it('edits a carried-over expense that has a real old-space uri', async () => {
+    const uri = `at:space/${group}/at.afterm.ledger/self/${group}/at.afterm.expense/3mabcdefghijk`;
+    storage.ledgers.set(group, [
+      {
+        uri,
+        cid: 'bafyreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
+        record: {
+          $type: 'at.afterm.expense',
+          title: 'Hotel',
+          amount: 3000,
+          currency: 'EUR',
+          paidBy: carol,
+          split: { $type: 'at.afterm.expense#equal', participants: [alice, bob, carol] },
+          createdBy: carol,
+          createdAt: '2026-12-01T10:00:00.000Z'
+        } as any
+      }
+    ]);
+    const edit = await as(bob).put(`/api/groups/${group}/items`, {
+      uri,
+      title: 'Hotel',
+      amount: 1500,
+      currency: 'EUR',
+      paidBy: carol,
+      split: { $type: 'at.afterm.expense#equal', participants: [alice, bob, carol] }
+    });
+    expect(edit.status).toBe(201);
+    const view = await (await as(alice).get(`/api/groups/${group}`)).json();
+    expect(view.items).toHaveLength(1);
+    expect(view.items[0].current.amount).toBe(1500);
+    expect(view.balances.EUR).toEqual({ [alice]: -500, [bob]: -500, [carol]: 1000 });
+  });
+
   it('rejects an invalid split with field errors', async () => {
     const res = await as(bob).post(`/api/groups/${group}/expenses`, {
       ...taxi,
