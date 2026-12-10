@@ -219,6 +219,8 @@ export const es: Dict = {
     pastDone: (added: number) => n(added, 'Listo. Se sumó {n} gasto.', 'Listo. Se sumaron {n} gastos.'),
     pastSkipped: (count: number) =>
       n(count, 'No se pudo sumar {n} gasto de un grupo al que no estás conectado.', 'No se pudieron sumar {n} gastos de grupos a los que no estás conectado.'),
+    pastFailed: (count: number) =>
+      n(count, 'No se pudo escribir {n} gasto en tu historial. Probá más tarde.', 'No se pudieron escribir {n} gastos en tu historial. Probá más tarde.'),
     consentText: 'Afterm.at necesita tu permiso para escribir en tu historial personal.',
     consentButton: 'Dar permiso',
     accountHint: 'Tus grupos y gastos viven en tu propia cuenta, y van adonde ella vaya.'

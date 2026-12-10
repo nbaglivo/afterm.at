@@ -97,12 +97,12 @@ export function Settings({ me, onSignOut }: Props) {
   );
 }
 
-type Past = { added: number; remaining: number | null; running: boolean; finished: boolean; stuck: boolean; error: unknown };
+type Past = { added: number; failed: number; remaining: number | null; running: boolean; finished: boolean; stuck: boolean; error: unknown };
 
 /** Adds past expenses to the personal history in batches, until none is left or a batch gets through no row. */
 function PastExpenses({ handle }: { handle?: string }) {
   const { t } = useI18n();
-  const [past, setPast] = useState<Past>({ added: 0, remaining: null, running: false, finished: false, stuck: false, error: null });
+  const [past, setPast] = useState<Past>({ added: 0, failed: 0, remaining: null, running: false, finished: false, stuck: false, error: null });
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -118,13 +118,16 @@ function PastExpenses({ handle }: { handle?: string }) {
   const run = async () => {
     setPast((p) => ({ ...p, running: true, finished: false, stuck: false, error: null }));
     let added = 0;
+    let failed = 0;
     let stuck = false;
     try {
       while (alive.current) {
         const r = await api.pastHistoryBatch();
         if (!alive.current) return;
         added += r.written;
-        setPast((p) => ({ ...p, added, remaining: r.remaining }));
+        // Rows the PDS refused stay in remaining but aren't tried again this time.
+        failed += r.failed;
+        setPast((p) => ({ ...p, added, failed, remaining: r.remaining }));
         // Rows of groups the person has left or not connected never go away: a batch that gets through none ends it.
         // A batch that only dropped rows (expenses changed since) still made progress.
         if (r.remaining === 0) break;
@@ -153,7 +156,7 @@ function PastExpenses({ handle }: { handle?: string }) {
       {past.finished && (
         <p className="ok" role="status">
           {t.settings.pastDone(past.added)}
-          {past.stuck && left > 0 && ` ${t.settings.pastSkipped(left)}`}
+          {past.stuck && left > 0 && ` ${past.failed > 0 ? t.settings.pastFailed(past.failed) : t.settings.pastSkipped(left)}`}
         </p>
       )}
       {isConsent(past.error) ? <ConsentNotice handle={handle} /> : past.error !== null && <p className="error">{errorText(t, past.error)}</p>}

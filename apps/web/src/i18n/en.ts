@@ -219,6 +219,8 @@ export const en = {
     pastDone: (added: number) => n(added, 'Done. Added {n} expense.', 'Done. Added {n} expenses.'),
     pastSkipped: (count: number) =>
       n(count, "{n} expense from a group you're not connected to couldn't be added.", "{n} expenses from groups you're not connected to couldn't be added."),
+    pastFailed: (count: number) =>
+      n(count, "{n} expense couldn't be written to your history. Try again later.", "{n} expenses couldn't be written to your history. Try again later."),
     consentText: 'Afterm.at needs your permission to write to your personal history.',
     consentButton: 'Give permission',
     accountHint: 'Your groups and expenses live in your own account, and go wherever it goes.'

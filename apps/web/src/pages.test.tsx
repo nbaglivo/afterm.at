@@ -710,8 +710,8 @@ describe('history in the overview and Settings', () => {
   it('Settings stops when a batch processes nothing and says what was left out', async () => {
     at('/settings');
     const answers = [
-      { written: 2, processed: 2, remaining: 4 },
-      { written: 0, processed: 0, remaining: 4 }
+      { written: 2, processed: 2, failed: 0, remaining: 4 },
+      { written: 0, processed: 0, failed: 0, remaining: 4 }
     ];
     const calls = mockApi({
       ...base(0),
@@ -721,7 +721,39 @@ describe('history in the overview and Settings', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
     expect(await screen.findByText(/4 expenses from groups you're not connected to couldn't be added/)).toBeTruthy();
+    expect(screen.queryByText(/couldn't be written/)).toBeNull();
     expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
+  });
+
+  it('Settings says how many could not be written when the PDS refused some, not the groups line', async () => {
+    at('/settings');
+    const answers = [
+      { written: 3, processed: 3, failed: 2, remaining: 2 },
+      { written: 0, processed: 0, failed: 0, remaining: 2 }
+    ];
+    mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 5 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    expect(await screen.findByText(/2 expenses couldn't be written to your history\. Try again later\./)).toBeTruthy();
+    expect(screen.queryByText(/not connected to/)).toBeNull();
+  });
+
+  it('Settings says the failed line in Spanish too', async () => {
+    browserLanguages(['es-AR']);
+    at('/settings');
+    mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 1 } },
+      'POST /api/history/past': { json: { written: 0, processed: 0, failed: 1, remaining: 1 } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sumar gastos anteriores' }));
+    expect(await screen.findByText(/No se pudo escribir 1 gasto en tu historial\. Probá más tarde\./)).toBeTruthy();
+    expect(screen.queryByText(/no estás conectado/)).toBeNull();
   });
 
   it('Settings stops running batches once left', async () => {
