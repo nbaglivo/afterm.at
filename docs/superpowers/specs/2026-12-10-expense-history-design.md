@@ -146,7 +146,8 @@ repo, and confirmation not affecting balances (it is a personal step).
   confirmation row. If the PDS write fails, nothing is recorded and the error is
   shown with a retry.
 - If the session lacks the new scope, the route answers with a re-consent
-  redirect; after consent the person lands back where they were and confirms.
+  redirect; after consent the person lands on the home page (the existing
+  login flow) and confirms again. Returning to the expense is a later nicety.
 
 ### Edits and deletes
 
