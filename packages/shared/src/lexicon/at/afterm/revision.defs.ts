@@ -3,9 +3,9 @@
  */
 
 import { l } from "@atproto/lex";
+import * as RepoStrongRef from "../../com/atproto/repo/strongRef.defs.ts";
 import * as AftermExpense from "./expense.defs.ts";
 import * as AftermPayment from "./payment.defs.ts";
-import * as RepoStrongRef from "../../com/atproto/repo/strongRef.defs.ts";
 
 const $nsid = "at.afterm.revision";
 
