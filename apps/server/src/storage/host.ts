@@ -1,7 +1,7 @@
 import { LEDGER_SPACE_TYPE, type LedgerEntry } from '@aftermath/shared';
-import { ledgerWritePermission } from '../auth/scopes.ts';
 import { StorageError } from './errors.ts';
 import { recordParsers } from './ledger-db.ts';
+import type { LegacyLedgerReader } from './ledger.ts';
 import { type Names, spaceRef } from './names.ts';
 import { xrpc } from './xrpc.ts';
 import type {
@@ -10,7 +10,6 @@ import type {
   HostInfo,
   GroupSession,
   GroupStorage,
-  LedgerWrite,
   Member,
   PendingInvite,
   PersonalSession
@@ -20,7 +19,7 @@ import type {
  * The only module that calls Spaces/Groups, against a group host serving
  * the names in `names`. See README.md for what was checked.
  */
-export class HostStorage implements GroupStorage {
+export class HostStorage implements GroupStorage, LegacyLedgerReader {
   private readonly n: Names;
   /** The group host's service DID, for proxying a person's calls through their PDS, and its handle domain. */
   private readonly host: () => Promise<HostInfo>;
@@ -54,23 +53,6 @@ export class HostStorage implements GroupStorage {
         record: { $type: this.n.config, joinPolicy: 'invite' }
       }
     });
-    const grant = (role: string) => ({ role, read: true, write: true, permissions: [ledgerWritePermission] });
-    try {
-      await xrpc(agent, 'com.atproto.space.createSpace', {
-        body: {
-          spaceType: LEDGER_SPACE_TYPE,
-          skey: 'self',
-          policy: {
-            $type: this.n.policy,
-            grants: [grant('admin'), grant('member')],
-            publicRead: false,
-            unlisted: true
-          }
-        }
-      });
-    } catch (e) {
-      if (!(e instanceof StorageError && e.error === 'SpaceAlreadyExists')) throw e;
-    }
   }
 
   async groupInfo({ agent, group }: GroupSession): Promise<GroupInfo> {
@@ -126,20 +108,6 @@ export class HostStorage implements GroupStorage {
       body: { space: spaceRef(invitee, this.n.inbox), repo: group, collection: this.n.invite, record }
     });
     return { uri };
-  }
-
-  async writeLedger({ agent, group, user }: GroupSession, write: LedgerWrite) {
-    const stamp = { createdBy: user, createdAt: this.now() };
-    const record: Record<string, unknown> = { ...write, ...stamp };
-    if (write.$type === 'at.afterm.revision' && write.record) record.record = { ...write.record, ...stamp };
-    // Listing drops what fails the lexicon, so never write it.
-    if (!recordParsers[write.$type]?.(record).success) {
-      throw new StorageError(400, 'InvalidRecord', 'The record does not match its lexicon');
-    }
-    const { uri, cid } = await xrpc(agent, 'com.atproto.space.createRecord', {
-      body: { space: this.ledger(group), repo: group, collection: write.$type, record, validate: false }
-    });
-    return { uri, cid };
   }
 
   async listLedger({ agent, group }: GroupSession): Promise<LedgerEntry[]> {

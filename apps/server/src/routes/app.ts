@@ -17,6 +17,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import { StorageError } from '../storage/errors.ts';
+import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
 import type {
   GroupInfo,
@@ -32,6 +33,7 @@ export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: strin
 type Deps = {
   auth: AuthService;
   storage: GroupStorage;
+  ledger: LedgerStore;
   preferences: PreferenceStorage;
   config: AppConfig;
   /** How long boot waits for the saved language before going on without it. */
@@ -75,7 +77,7 @@ const validSplit = (split: any) =>
 
 const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
 
-export function createApp({ auth, storage, preferences, config, preferencesTimeoutMs = 1500 }: Deps) {
+export function createApp({ auth, storage, ledger, preferences, config, preferencesTimeoutMs = 1500 }: Deps) {
   const app = new Hono<Env>();
   const secure = config.publicUrl.startsWith('https:');
 
@@ -169,6 +171,7 @@ export function createApp({ auth, storage, preferences, config, preferencesTimeo
       const { group, created } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
       // Setup is idempotent: run it for a new group, and again whenever an
       // admin connects, so a group whose first setup failed can recover.
+      if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
       if (agent) {
         const session = { agent, group, user };
@@ -317,7 +320,7 @@ export function createApp({ auth, storage, preferences, config, preferencesTimeo
   const memberDids = async (s: GroupSession) => (await storage.members(s)).map((m) => m.did);
 
   async function ledgerView(s: GroupSession) {
-    const items = resolveLedger(await storage.listLedger(s));
+    const items = resolveLedger(await ledger.list(s));
     const balances = computeBalances(items);
     return { items, balances, transfers: settle(balances) };
   }
@@ -401,7 +404,7 @@ export function createApp({ auth, storage, preferences, config, preferencesTimeo
     return c.json({ ...out, did: invitee }, 201);
   });
 
-  const write = async (c: Context<Env>, record: LedgerWrite) => c.json(await storage.writeLedger(c.get('session'), record), 201);
+  const write = async (c: Context<Env>, record: LedgerWrite) => c.json(await ledger.write(c.get('session'), record), 201);
   const author = async (c: Context<Env>, extra: Iterable<string> = []) => ({
     createdBy: c.get('user'),
     createdAt: new Date().toISOString(),

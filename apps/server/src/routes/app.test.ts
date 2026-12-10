@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
+import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
+import { MigratingLedger } from '../storage/ledger.ts';
 import { FakeAuth, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
 
 const secret = 'x'.repeat(32);
@@ -41,6 +43,7 @@ beforeEach(() => {
   app = createApp({
     auth,
     storage,
+    ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
     preferences,
     config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
   });
@@ -130,6 +133,7 @@ describe('preferences', () => {
     app = createApp({
       auth,
       storage,
+      ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
       preferences: { getLanguage: () => new Promise(() => {}), setLanguage: async () => {} },
       config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
       preferencesTimeoutMs: 20
@@ -277,8 +281,47 @@ describe('ledger', () => {
   it('adds an expense paid by the caller by default, createdBy from the session', async () => {
     const res = await as(bob).post(`/api/groups/${group}/expenses`, { ...taxi, createdBy: alice });
     expect(res.status).toBe(201);
-    const [entry] = storage.ledgers.get(group)!;
-    expect(entry!.record).toMatchObject({ paidBy: bob, createdBy: bob });
+    const view = await (await as(bob).get(`/api/groups/${group}`)).json();
+    expect(view.items[0].current).toMatchObject({ paidBy: bob, createdBy: bob });
+    expect(storage.ledgers.get(group)).toBeUndefined();
+  });
+
+  it('shows entries seeded in the old space, keeping their original author in the history', async () => {
+    storage.ledgers.set(group, [
+      {
+        uri: `at://did:plc:space/${group}/at.afterm.expense/aaa`,
+        cid: 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku',
+        record: {
+          $type: 'at.afterm.expense',
+          title: 'Hotel',
+          amount: 3000,
+          currency: 'EUR',
+          paidBy: carol,
+          split: { $type: 'at.afterm.expense#equal', participants: [alice, bob, carol] },
+          createdBy: carol,
+          createdAt: '2026-12-01T10:00:00.000Z'
+        } as any
+      }
+    ]);
+    const view = await (await as(bob).get(`/api/groups/${group}`)).json();
+    expect(view.items).toHaveLength(1);
+    expect(view.items[0].current.title).toBe('Hotel');
+    expect(view.items[0].history[0].createdBy).toBe(carol);
+  });
+
+  it('never reads the old space for a group created through the callback', async () => {
+    let reads = 0;
+    const listLedger = storage.listLedger.bind(storage);
+    storage.listLedger = async (s) => (reads++, listLedger(s));
+    const res = await as(alice).post('/api/groups', { name: 'Ski trip', handle: 'ski-trip' });
+    const created = storage.created.at(-1)!;
+    auth.nextGroup = { group: created.did, created: true };
+    await app.request('/oauth/group-callback?code=x&state=y', {
+      headers: { cookie: `afterm_session=${signSession(alice, secret)}` }
+    });
+    expect(res.status).toBe(200);
+    expect((await as(alice).get(`/api/groups/${created.did}`)).status).toBe(200);
+    expect(reads).toBe(0);
   });
 
   it('rejects an invalid split with field errors', async () => {
@@ -301,7 +344,8 @@ describe('ledger', () => {
   it('records a payment between two other members', async () => {
     const res = await as(alice).post(`/api/groups/${group}/payments`, { from: bob, to: carol, amount: 100, currency: 'EUR' });
     expect(res.status).toBe(201);
-    expect(storage.ledgers.get(group)![0]!.record).toMatchObject({ from: bob, to: carol, createdBy: alice });
+    const view = await (await as(alice).get(`/api/groups/${group}`)).json();
+    expect(view.items[0].current).toMatchObject({ from: bob, to: carol, createdBy: alice });
   });
 
   it('lets one member edit and delete another member expense, with history', async () => {

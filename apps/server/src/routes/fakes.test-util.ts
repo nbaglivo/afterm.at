@@ -5,7 +5,6 @@ import type {
   GroupInfo,
   GroupSession,
   GroupStorage,
-  LedgerWrite,
   Member,
   PendingInvite,
   PersonalSession,
@@ -52,18 +51,6 @@ export class MemoryStorage implements GroupStorage {
     list.push({ group: s.group, ...(message ? { message } : {}) });
     this.invites.set(invitee, list);
     return { uri: `at:space/${invitee}/org.atgrp.inbox/self/${s.group}/org.atgrp.invite/${this.n++}` };
-  }
-  async writeLedger(s: GroupSession, write: LedgerWrite) {
-    if (!(await this.membership(s))) throw new StorageError(403, 'Forbidden');
-    const stamp = { createdBy: s.user, createdAt: this.now() };
-    const record: any = { ...write, ...stamp };
-    if (write.$type === 'at.afterm.revision' && write.record) record.record = { ...write.record, ...stamp };
-    const uri = `at:space/${s.group}/at.afterm.ledger/self/${s.group}/${write.$type}/3k${String(this.n++).padStart(11, '0')}`;
-    const cid = `bafyrei${String(this.n).padStart(52, 'a')}`;
-    const list = this.ledgers.get(s.group) ?? [];
-    list.push({ uri, cid, record });
-    this.ledgers.set(s.group, list);
-    return { uri, cid };
   }
   async listLedger(s: GroupSession) {
     if (!(await this.membership(s))) throw new StorageError(403, 'NotAuthorized');

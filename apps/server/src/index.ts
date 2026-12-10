@@ -4,6 +4,8 @@ import { Auth } from './auth/oauth.ts';
 import { FileStore } from './auth/store.ts';
 import { loadConfig } from './config.ts';
 import { createApp } from './routes/app.ts';
+import { openDatabase, SqliteLedger } from './storage/ledger-db.ts';
+import { MigratingLedger } from './storage/ledger.ts';
 import { HostStorage, hostInfoFrom } from './storage/host.ts';
 import { getLanguage, setLanguage } from './storage/preferences.ts';
 
@@ -13,7 +15,8 @@ const auth = await Auth.create(config, {
   sessions: new FileStore(join(config.dataDir, 'oauth-sessions.json'))
 });
 const storage = new HostStorage(auth.names, hostInfoFrom(config.groupHostUrl));
-const app = createApp({ auth, storage, preferences: { getLanguage, setLanguage }, config });
+const ledger = new MigratingLedger(new SqliteLedger(openDatabase(join(config.dataDir, 'afterm.db'))), storage);
+const app = createApp({ auth, storage, ledger, preferences: { getLanguage, setLanguage }, config });
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port }) => {
   console.log(`Afterm.at backend on http://${config.host}:${port} (group host ${config.groupHostUrl})`);

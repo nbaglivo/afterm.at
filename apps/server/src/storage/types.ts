@@ -1,4 +1,4 @@
-import type { Expense, LedgerEntry, Payment, Revision } from '@aftermath/shared';
+import type { Expense, Payment, Revision } from '@aftermath/shared';
 import type { Language } from './preferences.ts';
 
 /** A session the storage module calls XRPC through (an OAuthSession is one). */
@@ -39,7 +39,7 @@ export type LedgerWrite =
 
 /** The only way the backend touches Spaces/Groups. */
 export interface GroupStorage {
-  /** On a new group, or an admin connecting: join policy `invite`, then the ledger space and its policy. */
+  /** On a new group, or an admin connecting: join policy `invite`,  */
   setupGroup(s: GroupSession): Promise<void>;
   groupInfo(s: GroupSession): Promise<GroupInfo>;
   /** The caller's membership record, or null. Only membership grants access. */
@@ -47,9 +47,6 @@ export interface GroupStorage {
   members(s: GroupSession): Promise<Member[]>;
   /** Admin only, enforced by the host: an invite in the invitee's inbox. */
   invite(s: GroupSession, invitee: string, message?: string): Promise<{ uri: string }>;
-  /** Written as the group in the ledger space; createdBy comes from the session. */
-  writeLedger(s: GroupSession, record: LedgerWrite): Promise<{ uri: string; cid: string }>;
-  listLedger(s: GroupSession): Promise<LedgerEntry[]>;
 
   /** The domain new groups' handles sit under, with its leading dot. */
   handleDomain(): Promise<string>;
