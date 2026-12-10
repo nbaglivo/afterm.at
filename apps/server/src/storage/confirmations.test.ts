@@ -134,4 +134,13 @@ describe('seeding', () => {
     expect(() => l.importEntries(group, [entry(1, expense), bad])).toThrow('boom');
     expect(seeded(db).size).toBe(0);
   });
+
+  it('notInHistory can be limited to some groups', () => {
+    const c = new SqliteConfirmations(openDatabase(':memory:'));
+    c.upsert(row());
+    c.upsert(row({ group: 'did:plc:other', uri: 'at://y/e/2' }));
+    expect(c.notInHistory(alice, 10, [group]).map((r) => r.uri)).toEqual(['at://x/e/1']);
+    expect(c.notInHistory(alice, 10, [])).toEqual([]);
+    expect(c.notInHistory(alice, 10)).toHaveLength(2);
+  });
 });

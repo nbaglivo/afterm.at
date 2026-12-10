@@ -59,13 +59,15 @@ export class SqliteConfirmations {
     this.db.prepare('DELETE FROM confirmations WHERE uri = ? AND user_did = ?').run(uri, user);
   }
 
-  /** The user's confirmations not yet written to their history, oldest first. */
-  notInHistory(user: string, limit: number): ConfirmationRow[] {
+  /** The user's confirmations not yet written to their history, oldest first; `groups` limits them to those groups. */
+  notInHistory(user: string, limit: number, groups?: string[]): ConfirmationRow[] {
+    if (groups && !groups.length) return [];
+    const only = groups ? ` AND group_did IN (${groups.map(() => '?').join(', ')})` : '';
     const rows = this.db
       .prepare(
-        'SELECT * FROM confirmations WHERE user_did = ? AND history_uri IS NULL ORDER BY confirmed_at, uri LIMIT ?'
+        `SELECT * FROM confirmations WHERE user_did = ? AND history_uri IS NULL${only} ORDER BY confirmed_at, uri LIMIT ?`
       )
-      .all(user, limit) as Row[];
+      .all(user, ...(groups ?? []), limit) as Row[];
     return rows.map(toRow);
   }
 

@@ -525,6 +525,38 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
     return c.json({ ok: true });
   });
 
+  // Expenses from before personal history: the page calls this in a loop, 10 rows a time, while it is open.
+  app.get('/api/history/past', async (c) => {
+    const user = c.get('user');
+    if (!(await auth.personalAgent(user))) return c.json({ error: 'AuthRequired' }, 401);
+    return c.json({ remaining: history.countNotInHistory(user) });
+  });
+
+  app.post('/api/history/past', async (c) => {
+    const user = c.get('user');
+    const personal = await auth.personalAgent(user);
+    if (!personal) return c.json({ error: 'AuthRequired' }, 401);
+    const connected: string[] = [];
+    const sessions = new Map<string, GroupSession>();
+    for (const group of await auth.groupsOf(user)) {
+      const agent = await auth.groupAgent(user, group);
+      if (!agent) continue;
+      sessions.set(group, { agent, group, user });
+      connected.push(group);
+    }
+    const { written, error } = await history.backfill({ agent: personal, user }, connected, async (group) => {
+      const s = sessions.get(group)!;
+      return { info: await storage.groupInfo(s), items: resolveLedger(await ledger.list(s)) };
+    });
+    const remaining = history.countNotInHistory(user);
+    if (error) {
+      console.warn(`past history for ${user} stopped: wrote ${written}, ${remaining} left: ${(error as Error).message}`);
+      return c.json({ error: 'UpstreamFailure', written, remaining }, 502);
+    }
+    console.log(`past history for ${user}: wrote ${written}, ${remaining} left`);
+    return c.json({ written, remaining });
+  });
+
   app.get('/api/groups/:group/history', async (c) => {
     const item = await findItem(c, c.req.query('uri'));
     if (!item) return c.json({ error: 'NotFound' }, 404);

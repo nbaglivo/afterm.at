@@ -9,6 +9,7 @@ import {
   pendingStatus,
   shareOf
 } from '@aftermath/shared';
+import { ConsentRequired } from '../storage/errors.ts';
 import type { SqliteConfirmations } from '../storage/confirmations.ts';
 import type { GroupInfo, HistoryStorage, PersonalSession } from '../storage/types.ts';
 
@@ -82,6 +83,52 @@ export class HistoryService {
       historyUri,
       confirmedAt
     });
+  }
+
+  /**
+   * Writes up to `limit` seeded rows into the person's history. A row is written only while its expense is live,
+   * the person takes part and it is still the version that was seeded; every other row is dropped, so each batch
+   * makes progress (edited expenses then show up as unconfirmed). Rows of groups `load` can't open are left alone.
+   * Stops at the first failure; `written` counts what was saved before it.
+   */
+  async backfill(
+    p: PersonalSession,
+    groups: string[],
+    load: (group: string) => Promise<{ info: GroupInfo; items: LedgerItem[] }>,
+    limit = 10
+  ): Promise<{ written: number; error?: unknown }> {
+    const loaded = new Map<string, { info: GroupInfo; items: Map<string, LedgerItem> }>();
+    let written = 0;
+    try {
+      for (const row of this.confirmations.notInHistory(p.user, limit, groups)) {
+        if (!loaded.has(row.group)) {
+          const { info, items } = await load(row.group);
+          loaded.set(row.group, { info, items: new Map(items.map((i) => [i.uri, i])) });
+        }
+        const { info, items } = loaded.get(row.group)!;
+        const item = items.get(row.uri);
+        const keep =
+          item !== undefined &&
+          item.kind === 'expense' &&
+          !item.deleted &&
+          item.versionCid === row.cid &&
+          participants(item.current as Expense).includes(p.user as Did);
+        if (!keep) {
+          this.confirmations.remove(row.uri, p.user);
+          continue;
+        }
+        await this.record(p, info, item);
+        written++;
+      }
+    } catch (error) {
+      if (error instanceof ConsentRequired) throw error;
+      return { written, error };
+    }
+    return { written };
+  }
+
+  countNotInHistory(user: string): number {
+    return this.confirmations.countNotInHistory(user);
   }
 
   rowOf(uri: string, user: Did) {

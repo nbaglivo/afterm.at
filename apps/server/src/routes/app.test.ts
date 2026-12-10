@@ -19,6 +19,7 @@ let auth: FakeAuth;
 let storage: MemoryStorage;
 let preferences: MemoryPreferences;
 let history: MemoryHistory;
+let confirmations: SqliteConfirmations;
 let app: ReturnType<typeof createApp>;
 
 const as = (user: string | null) => {
@@ -46,11 +47,12 @@ beforeEach(() => {
   preferences = new MemoryPreferences();
   history = new MemoryHistory();
   const db = openDatabase(':memory:');
+  confirmations = new SqliteConfirmations(db);
   app = createApp({
     auth,
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
-    history: new HistoryService(new SqliteConfirmations(db), history),
+    history: new HistoryService(confirmations, history),
     preferences,
     config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
   });
@@ -692,5 +694,109 @@ describe('history', () => {
     const body = await (await as(alice).get('/api/summary')).json();
     expect(body.groups[0].pending).toBe(1);
     expect((await (await as(carol).get('/api/summary')).json()).groups[0].pending).toBe(2);
+  });
+});
+
+describe('past expenses', () => {
+  const add = async (body: object = taxi) =>
+    (await (await as(alice).post(`/api/groups/${group}/expenses`, body)).json()) as { uri: string; cid: string };
+  const cidOf = async (uri: string) =>
+    ((await (await as(bob).get(`/api/groups/${group}`)).json()).items.find((i: any) => i.uri === uri)).versionCid as string;
+  // As the backfill leaves them: confirmed, not in the person's history.
+  const seed = async (uri: string, user = bob) => {
+    confirmations.upsert({ group, uri, user, cid: await cidOf(uri), historyUri: null, confirmedAt: '2026-12-10T00:00:00.000Z' });
+  };
+  const past = (user = bob) => as(user).post('/api/history/past', {});
+  const remaining = async (user = bob) => (await (await as(user).get('/api/history/past')).json()).remaining;
+
+  it('writes seeded rows in batches of 10 and remaining goes to 0', async () => {
+    for (let i = 0; i < 12; i++) await seed((await add({ ...taxi, title: `T${i}` })).uri);
+    expect(await remaining()).toBe(12);
+    const first = await past();
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ written: 10, remaining: 2 });
+    expect(await (await past()).json()).toEqual({ written: 2, remaining: 0 });
+    expect(history.entries.get(bob)!.size).toBe(12);
+    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+  });
+
+  it('drops the row of an expense deleted since the backfill and does not write it', async () => {
+    const { uri } = await add();
+    await seed(uri);
+    await as(alice).del(`/api/groups/${group}/items`, { uri });
+    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+    expect(history.entries.get(bob)).toBeUndefined();
+    expect(confirmations.get(uri, bob)).toBeUndefined();
+  });
+
+  it('drops the row when an edit removed the user', async () => {
+    const { uri } = await add();
+    await seed(uri);
+    await as(alice).put(`/api/groups/${group}/items`, {
+      ...taxi,
+      uri,
+      split: { $type: 'at.afterm.expense#equal', participants: [alice, carol] }
+    });
+    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+    expect(history.entries.get(bob)).toBeUndefined();
+  });
+
+  it('drops the row of an expense edited since, which then shows as unconfirmed', async () => {
+    const { uri } = await add();
+    await seed(uri);
+    await as(alice).put(`/api/groups/${group}/items`, { ...taxi, uri, amount: 1200 });
+    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+    expect(history.entries.get(bob)).toBeUndefined();
+    expect((await (await as(bob).get(`/api/groups/${group}`)).json()).confirmations[uri].mine).toBe('unconfirmed');
+  });
+
+  it('answers ConsentRequired without writing when the scope is missing', async () => {
+    await seed((await add()).uri);
+    const before = history.puts;
+    history.refuse = 'consent';
+    const res = await past();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'ConsentRequired' });
+    expect(history.puts).toBe(before);
+    history.refuse = '';
+    expect(await remaining()).toBe(1);
+  });
+
+  it('answers 401 without a personal session', async () => {
+    auth.personalAgent = async () => null as never;
+    expect((await past()).status).toBe(401);
+    expect(await (await as(bob).get('/api/history/past')).json()).toEqual({ error: 'AuthRequired' });
+  });
+
+  it('running again after a failure picks up only rows still not in history', async () => {
+    const a = (await add({ ...taxi, title: 'A' })).uri;
+    const b = (await add({ ...taxi, title: 'B' })).uri;
+    await seed(a);
+    await seed(b);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const put = history.put.bind(history);
+    let n = 0;
+    history.put = async (...args) => {
+      if (++n === 2) throw new Error('pds down');
+      return put(...args);
+    };
+    const res = await past();
+    warn.mockRestore();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 1, remaining: 1 });
+    history.put = put;
+    const puts = history.puts;
+    expect(await (await past()).json()).toEqual({ written: 1, remaining: 0 });
+    expect(history.puts).toBe(puts + 1);
+  });
+
+  it('leaves rows of a group without a session alone, and counts them as remaining', async () => {
+    const { uri } = await add();
+    await seed(uri);
+    auth.groupSessions.delete(bob);
+    expect(await (await past()).json()).toEqual({ written: 0, remaining: 1 });
+    expect(confirmations.get(uri, bob)).toBeDefined();
+    auth.connect(bob, group);
+    expect(await (await past()).json()).toEqual({ written: 1, remaining: 0 });
   });
 });
