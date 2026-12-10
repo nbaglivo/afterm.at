@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
@@ -167,6 +167,163 @@ describe('login', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(container.querySelector('.hero .bubble')).toBeNull();
     expect(localStorage.getItem('afterm.animations')).toBe('off');
+  });
+});
+
+describe('handle suggestions', () => {
+  const typeahead = (q: string) =>
+    `GET https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?q=${q}&limit=6`;
+  const signedOut = { 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } };
+  const login = { 'POST /api/login': { json: { url: 'https://pds.test/authorize' } } };
+  const twoAlices = {
+    json: {
+      actors: [
+        { did: alice, handle: 'alice.bsky.social', displayName: 'Alice', avatar: 'https://cdn.test/a.jpg' },
+        { did: bob, handle: 'alice.eurosky.social' }
+      ]
+    }
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const type = async (value: string) => {
+    const field = await screen.findByRole('combobox', { name: /handle/i });
+    fireEvent.change(field, { target: { value } });
+    return field as HTMLInputElement;
+  };
+
+  it('suggests handles as you type', async () => {
+    mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await type('alic');
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]!.textContent).toContain('Alice');
+    expect(options[0]!.textContent).toContain('@alice.bsky.social');
+    expect(options[0]!.querySelector('img')!.getAttribute('src')).toBe('https://cdn.test/a.jpg');
+    expect(options[1]!.querySelector('img')).toBeNull();
+    expect(field.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('fills the field with the picked handle without signing in', async () => {
+    const calls = mockApi({ ...signedOut, ...login, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await type('alic');
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option');
+    fireEvent.mouseDown(options[1]!);
+    expect(field.value).toBe('alice.eurosky.social');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(calls.some((c) => c.key === 'POST /api/login')).toBe(false);
+  });
+
+  it('picks with the keyboard, then signs in with it', async () => {
+    const calls = mockApi({ ...signedOut, ...login, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await type('alic');
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(field.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1]!.id);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('alice.eurosky.social');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(calls.some((c) => c.key === 'POST /api/login')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
+    expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alice.eurosky.social' });
+  });
+
+  it('wraps around with the arrow keys', async () => {
+    mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await type('alic');
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(field, { key: 'ArrowUp' });
+    expect(field.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1]!.id);
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(field.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[0]!.id);
+  });
+
+  it('searches without the @ and leaves what was typed', async () => {
+    mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await type('@alic');
+    await screen.findByRole('listbox');
+    expect(field.value).toBe('@alic');
+  });
+
+  it('does not search below two characters', async () => {
+    const calls = mockApi(signedOut);
+    render(<App />);
+    await type('a');
+    await wait(400);
+    expect(calls.some((c) => c.key.includes('searchActorsTypeahead'))).toBe(false);
+  });
+
+  it('shows only the answer for what was typed last', async () => {
+    let releaseAl = () => {};
+    const calls = mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) =>
+        input.includes('q=al&')
+          ? new Promise<Response>((resolve) => {
+              releaseAl = () =>
+                resolve(new Response(JSON.stringify({ actors: [{ did: bob, handle: 'albert.bsky.social' }] })));
+            })
+          : real(input, init)
+      )
+    );
+    render(<App />);
+    await type('al');
+    await wait(300);
+    await type('alic');
+    await screen.findByRole('listbox');
+    releaseAl();
+    await wait(50);
+    expect(screen.queryByText('@albert.bsky.social')).toBeNull();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(calls.some((c) => c.key === typeahead('alic'))).toBe(true);
+  });
+
+  it('signs in as before when suggestions fail', async () => {
+    const calls = mockApi({ ...signedOut, ...login, [typeahead('alic')]: { status: 500, json: { error: 'Down' } } });
+    render(<App />);
+    await type('alic');
+    await wait(400);
+    expect(calls.some((c) => c.key === typeahead('alic'))).toBe(true);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(calls.find((c) => c.key === 'POST /api/login')!.body).toEqual({ handle: 'alic' });
+  });
+
+  it('closes the suggestions with Escape', async () => {
+    mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    const field = await type('alic');
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(field.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes the suggestions when the field is cleared', async () => {
+    mockApi({ ...signedOut, [typeahead('alic')]: twoAlices });
+    render(<App />);
+    await type('alic');
+    await screen.findByRole('listbox');
+    await type('');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('keeps the field friendly to password managers and phone keyboards', async () => {
+    mockApi(signedOut);
+    render(<App />);
+    const field = await screen.findByRole('combobox', { name: /handle/i });
+    expect(field.getAttribute('autocomplete')).toBe('username');
+    expect(field.getAttribute('autocapitalize')).toBe('none');
+    expect(field.getAttribute('spellcheck')).toBe('false');
   });
 });
 

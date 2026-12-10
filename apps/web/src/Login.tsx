@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { api, go } from "./api.ts";
 import { Button, Icon, Link } from "./bits.tsx";
 import { Footer, HeroBubbles } from "./Flourish.tsx";
+import { HandleInput } from "./HandleInput.tsx";
 import { LANGUAGES, errorText, useI18n, useRedirectError, useT } from "./i18n/index.tsx";
 import { Wordmark } from "./Wordmark.tsx";
 import type { IconName } from "./icons.ts";
@@ -131,13 +132,7 @@ function SignIn() {
       <form onSubmit={submit} className="card panel panel-gap">
         <label className="field">
           <span className="field-label">{t.login.handle}</span>
-          <input
-            className="input"
-            value={handle}
-            onChange={(e) => setHandle(e.target.value)}
-            placeholder="alice.bsky.social"
-            required
-          />
+          <HandleInput value={handle} onChange={setHandle} placeholder="alice.bsky.social" />
         </label>
         <div className="actions">
           <Button className="btn btn-dark btn-lg" busy={busy}>

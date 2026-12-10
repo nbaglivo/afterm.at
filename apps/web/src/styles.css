@@ -475,7 +475,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .lang-switch .link { font: inherit; color: var(--muted); text-decoration: none; }
 .lang-switch .link[aria-pressed='true'] { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .banner { padding: 14px 20px; }
-.landing-hero { align-items: center; padding: 44px 52px; gap: 32px; min-height: 380px; }
+.landing-hero { align-items: center; padding: 44px 52px; gap: 32px; min-height: 380px; overflow: visible; }
+.landing-hero .hero-sky { overflow: hidden; border-radius: inherit; }
 .landing-text { flex: 0 1 460px; gap: 18px; }
 .landing-text h1.display { font-size: clamp(38px, 4.4vw, 58px); letter-spacing: -1.4px; }
 .landing-text h1 { max-width: 12ch; }
@@ -548,6 +549,15 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .dd-opt-name { font-weight: 600; font-size: 15px; }
 .dd-opt-sub { font: 400 12px var(--mono); color: var(--muted); }
 .dd-tick { flex: none; color: var(--rose); }
+.handle-combo { position: relative; display: block; }
+.handle-combo .input { width: 100%; }
+.handle-menu { left: 0; right: 0; width: auto; max-width: none; }
+.handle-menu .dd-opt-sub { overflow: hidden; text-overflow: ellipsis; }
+.handle-menu .dd-opt-text { min-width: 0; }
+.handle-avatar {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--side);
+  display: grid; place-items: center; font-weight: 600; font-size: 13px; color: var(--ink);
+}
 .dd-soon {
   display: flex; align-items: center; gap: 12px; margin-top: 6px; padding: 12px 12px 8px 8px; border-top: 1px dashed #E3D9F0;
   color: var(--muted); font-size: 13px;
