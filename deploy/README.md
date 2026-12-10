@@ -179,9 +179,9 @@ the host.
   ledger: every group's expenses, payments and revisions, plus the list of
   groups already carried over from their old space) and `backups/`. The server
   writes a snapshot, `backups/afterm-YYYY-MM-DD.db`, every day and keeps 14.
-- **Back up `AFTERM_DATA`, and copy `backups/` off the machine.** `afterm.db`
-  is now the only copy of the ledgers, and the snapshots sit on the same disk.
-  If the sessions are lost, everyone signs in again; if the database is lost,
+- **Back up `AFTERM_DATA`.** `afterm.db` is now the only copy of the ledgers.
+  The daily snapshots in `backups/` are on the same disk, so they don't protect
+  against losing the server. If the sessions are lost, everyone signs in again; if the database is lost,
   so are the expenses added since the upgrade.
 - **Restore a snapshot:** stop the server (`docker compose stop server`), copy
   the snapshot over `afterm.db`, remove `afterm.db-wal` and `afterm.db-shm`,

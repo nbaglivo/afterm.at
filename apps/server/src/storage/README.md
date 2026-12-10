@@ -21,8 +21,8 @@ are cached for 60 seconds (`cached.ts`).
 The sections below describe what was checked against the group host; section 4
 (listing the ledger space) is now used only for that one-time copy.
 
-This is the only module that calls Spaces/Groups. Checked against the reference host,
-`bluesky-social/group-host` at commit `71a4abbfae8de45af217a2c23f1abb6a46a0fbc5`
+This is the only module that calls Spaces/Groups. Checked against the
+reference host, `bluesky-social/group-host` at commit `71a4abbfae8de45af217a2c23f1abb6a46a0fbc5`
 (2026-12-05), from its docs (`docs/reference/api.md`, `docs/design/spaces.md`,
 `docs/design/signing-in.md`) and its two TypeScript example apps
 (`examples/join-a-group`, `examples/read-a-group`). The host itself was not

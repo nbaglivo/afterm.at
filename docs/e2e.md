@@ -2,7 +2,7 @@
 
 Not yet run. In the session that built v1, the reference group host could
 not be built or started: `just dev` needs Rust, an alpha atproto dev-env
-build, and portless's https proxy on port 443 (sudo). The six scenarios below
+build, and portless's https proxy on port 443 (sudo). Scenarios 1 to 6 below
 pass in `apps/server/src/routes/app.test.ts` against an in-memory host. Run
 them by hand once the real host is up.
 
@@ -20,8 +20,8 @@ harbor.test (password `password`).
    directly.
 3. **A non-member can't read the ledger.** As harbor, connect to the group
    (`POST /api/groups/<did>/connect`): the host grants nothing, and
-   `GET /api/groups/<did>` answers 403 `NotAMember`. Reading the ledger space
-   directly with harbor's credentials answers `SpaceNotFound`.
+   `GET /api/groups/<did>` answers 403 `NotAMember`. The ledger is in the
+   backend's `afterm.db`, so there is no ledger space to read directly any more.
 4. **One member edits and deletes another member's expense, and both show in
    history.** As alice, add "Taxi 9 EUR" split equally. As bob, edit it to 12
    EUR, then delete it. History shows created by alice, edited by bob, deleted by
@@ -32,5 +32,9 @@ harbor.test (password `password`).
 6. **A member who leaves still counts in balances.** As harbor, add an expense
    shared with alice. Then `POST /api/leave/<did>` as harbor (no UI in v1). As
    alice, balances still include harbor's expense, and harbor shows by handle.
+7. **The ledger survives an upgrade and a restart.** For a group made before
+   the ledger moved to `afterm.db`, open it after the upgrade: its expenses
+   and payments appear (copied once from the old space). Add an expense,
+   restart the backend, and it is still there.
 
 Also confirm the storage README's "Not yet verified live" items.
