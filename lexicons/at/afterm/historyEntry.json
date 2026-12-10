@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A person's private copy of an expense they took part in, kept in their own repo.",
+      "description": "A person's private copy of an expense they took part in, kept in a private personal space (at.afterm.history) on their own PDS.",
       "key": "any",
       "record": {
         "type": "object",

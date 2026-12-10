@@ -11,7 +11,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A person's private copy of an expense they took part in, kept in their own repo. */
+/** A person's private copy of an expense they took part in, kept in a private personal space (at.afterm.history) on their own PDS. */
 type Main = { $type: "at.afterm.historyEntry";"title":string;"description"?:string;
 
   /**
@@ -36,7 +36,7 @@ type Main = { $type: "at.afterm.historyEntry";"title":string;"description"?:stri
 
 export type { Main };
 
-/** A person's private copy of an expense they took part in, kept in their own repo. */
+/** A person's private copy of an expense they took part in, kept in a private personal space (at.afterm.history) on their own PDS. */
 const main = /*#__PURE__*/ l.record<"any", Main>("any", $nsid, /*#__PURE__*/ l.object({"title":/*#__PURE__*/ l.string({"minLength":1,"maxLength":1000,"maxGraphemes":100}),"description":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":20000,"maxGraphemes":2000})),"amount":/*#__PURE__*/ l.integer({"minimum":1}),"currency":/*#__PURE__*/ l.string({"minLength":3,"maxLength":3}),"paidBy":/*#__PURE__*/ l.string({"format":"did"}),"myShare":/*#__PURE__*/ l.integer({"minimum":0}),"group":/*#__PURE__*/ l.ref<Group>((() => group) as any),"expense":/*#__PURE__*/ l.ref<RepoStrongRef.Main>((() => RepoStrongRef.main) as any),"addedBy":/*#__PURE__*/ l.string({"format":"did"}),"expenseDate":/*#__PURE__*/ l.string({"format":"datetime"}),"confirmedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"status":/*#__PURE__*/ l.string<{"knownValues":["active","deleted","removedMe"]}>(),"previous":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Version>((() => version) as any), {"maxLength":20}))}));
 
 export { main };
