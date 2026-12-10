@@ -89,16 +89,17 @@ export class HistoryService {
    * Writes up to `limit` seeded rows into the person's history. A row is written only while its expense is live,
    * the person takes part and it is still the version that was seeded; every other row is dropped, so each batch
    * makes progress (edited expenses then show up as unconfirmed). Rows of groups `load` can't open are left alone.
-   * Stops at the first failure; `written` counts what was saved before it.
+   * Stops at the first failure; `written` counts what was saved before it, `processed` that plus the dropped rows.
    */
   async backfill(
     p: PersonalSession,
     groups: string[],
     load: (group: string) => Promise<{ info: GroupInfo; items: LedgerItem[] }>,
     limit = 10
-  ): Promise<{ written: number; error?: unknown }> {
+  ): Promise<{ written: number; processed: number; error?: unknown }> {
     const loaded = new Map<string, { info: GroupInfo; items: Map<string, LedgerItem> }>();
     let written = 0;
+    let dropped = 0;
     try {
       for (const row of this.confirmations.notInHistory(p.user, limit, groups)) {
         if (!loaded.has(row.group)) {
@@ -115,6 +116,7 @@ export class HistoryService {
           participants(item.current as Expense).includes(p.user as Did);
         if (!keep) {
           this.confirmations.remove(row.uri, p.user);
+          dropped++;
           continue;
         }
         await this.record(p, info, item);
@@ -122,9 +124,9 @@ export class HistoryService {
       }
     } catch (error) {
       if (error instanceof ConsentRequired) throw error;
-      return { written, error };
+      return { written, processed: written + dropped, error };
     }
-    return { written };
+    return { written, processed: written + dropped };
   }
 
   countNotInHistory(user: string): number {

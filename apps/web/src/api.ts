@@ -78,7 +78,7 @@ export const api = {
   remove: (group: string, uri: string) => request('DELETE', `${g(group)}/items`, { uri }),
   confirm: (group: string, uri: string, cid: string) => request<{ ok: true }>('POST', `${g(group)}/items/confirm`, { uri, cid }),
   pastHistory: () => request<{ remaining: number }>('GET', '/api/history/past'),
-  pastHistoryBatch: () => request<{ written: number; remaining: number }>('POST', '/api/history/past'),
+  pastHistoryBatch: () => request<{ written: number; processed: number; remaining: number }>('POST', '/api/history/past'),
   history: (group: string, uri: string) =>
     request<{ item: LedgerItem }>('GET', `${g(group)}/history?uri=${encodeURIComponent(uri)}`)
 };

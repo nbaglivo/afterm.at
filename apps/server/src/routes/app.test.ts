@@ -742,17 +742,17 @@ describe('past expenses', () => {
     expect(await remaining()).toBe(12);
     const first = await past();
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ written: 10, remaining: 2 });
-    expect(await (await past()).json()).toEqual({ written: 2, remaining: 0 });
+    expect(await first.json()).toEqual({ written: 10, processed: 10, remaining: 2 });
+    expect(await (await past()).json()).toEqual({ written: 2, processed: 2, remaining: 0 });
     expect(history.entries.get(bob)!.size).toBe(12);
-    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 0, remaining: 0 });
   });
 
   it('drops the row of an expense deleted since the backfill and does not write it', async () => {
     const { uri } = await add();
     await seed(uri);
     await as(alice).del(`/api/groups/${group}/items`, { uri });
-    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, remaining: 0 });
     expect(history.entries.get(bob)).toBeUndefined();
     expect(confirmations.get(uri, bob)).toBeUndefined();
   });
@@ -765,7 +765,7 @@ describe('past expenses', () => {
       uri,
       split: { $type: 'at.afterm.expense#equal', participants: [alice, carol] }
     });
-    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, remaining: 0 });
     expect(history.entries.get(bob)).toBeUndefined();
   });
 
@@ -773,9 +773,19 @@ describe('past expenses', () => {
     const { uri } = await add();
     await seed(uri);
     await as(alice).put(`/api/groups/${group}/items`, { ...taxi, uri, amount: 1200 });
-    expect(await (await past()).json()).toEqual({ written: 0, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 1, remaining: 0 });
     expect(history.entries.get(bob)).toBeUndefined();
     expect((await (await as(bob).get(`/api/groups/${group}`)).json()).confirmations[uri].mine).toBe('unconfirmed');
+  });
+
+  it('counts dropped rows in processed, so a batch of only dropped rows is still progress', async () => {
+    const uris: string[] = [];
+    for (let i = 0; i < 12; i++) uris.push((await add({ ...taxi, title: `T${i}` })).uri);
+    for (const uri of uris) await seed(uri);
+    // Same seeding time, so batches go by uri.
+    for (const uri of [...uris].sort().slice(0, 10)) await as(alice).del(`/api/groups/${group}/items`, { uri });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 10, remaining: 2 });
+    expect(await (await past()).json()).toEqual({ written: 2, processed: 2, remaining: 0 });
   });
 
   it('answers ConsentRequired without writing when the scope is missing', async () => {
@@ -811,10 +821,10 @@ describe('past expenses', () => {
     const res = await past();
     warn.mockRestore();
     expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 1, remaining: 1 });
+    expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 1, processed: 1, remaining: 1 });
     history.put = put;
     const puts = history.puts;
-    expect(await (await past()).json()).toEqual({ written: 1, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 1, processed: 1, remaining: 0 });
     expect(history.puts).toBe(puts + 1);
   });
 
@@ -822,10 +832,10 @@ describe('past expenses', () => {
     const { uri } = await add();
     await seed(uri);
     auth.groupSessions.delete(bob);
-    expect(await (await past()).json()).toEqual({ written: 0, remaining: 1 });
+    expect(await (await past()).json()).toEqual({ written: 0, processed: 0, remaining: 1 });
     expect(confirmations.get(uri, bob)).toBeDefined();
     auth.connect(bob, group);
-    expect(await (await past()).json()).toEqual({ written: 1, remaining: 0 });
+    expect(await (await past()).json()).toEqual({ written: 1, processed: 1, remaining: 0 });
   });
 
   it('skips groups the user has left but still holds a session for, and writes the rest', async () => {
@@ -849,7 +859,7 @@ describe('past expenses', () => {
     storage.memberships.get(group)!.delete(bob);
     const res = await past();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ written: 1, remaining: 1 });
+    expect(await res.json()).toEqual({ written: 1, processed: 1, remaining: 1 });
     expect(confirmations.get(left, bob)).toBeDefined();
     expect(confirmations.get(kept, bob)!.historyUri).not.toBeNull();
   });

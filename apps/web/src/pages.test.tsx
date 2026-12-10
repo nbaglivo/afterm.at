@@ -673,8 +673,8 @@ describe('history in the overview and Settings', () => {
   it('Settings runs batches until nothing remains, showing progress', async () => {
     at('/settings');
     const answers = [
-      { written: 50, remaining: 20 },
-      { written: 20, remaining: 0 }
+      { written: 50, processed: 50, remaining: 20 },
+      { written: 20, processed: 20, remaining: 0 }
     ];
     const calls = mockApi({
       ...base(0),
@@ -689,17 +689,39 @@ describe('history in the overview and Settings', () => {
     expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
   });
 
-  it('Settings stops when a batch writes nothing and says what was left out', async () => {
+  it('Settings keeps going after a batch that only dropped rows, and says nothing was left out', async () => {
     at('/settings');
+    const answers = [
+      { written: 0, processed: 10, remaining: 3 },
+      { written: 3, processed: 3, remaining: 0 }
+    ];
     const calls = mockApi({
       ...base(0),
-      'GET /api/history/past': { json: { remaining: 4 } },
-      'POST /api/history/past': { json: { written: 0, remaining: 4 } }
+      'GET /api/history/past': { json: { remaining: 13 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    expect(await screen.findByText('Done. Added 3 expenses.')).toBeTruthy();
+    expect(screen.queryByText(/couldn't be added/)).toBeNull();
+    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
+  });
+
+  it('Settings stops when a batch processes nothing and says what was left out', async () => {
+    at('/settings');
+    const answers = [
+      { written: 2, processed: 2, remaining: 4 },
+      { written: 0, processed: 0, remaining: 4 }
+    ];
+    const calls = mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 6 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
     });
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
     expect(await screen.findByText(/4 expenses from groups you're not connected to couldn't be added/)).toBeTruthy();
-    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(1);
+    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
   });
 
   it('Settings stops running batches once left', async () => {
@@ -719,7 +741,7 @@ describe('history in the overview and Settings', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
     await waitFor(() => expect(posts).toBe(1));
     view.unmount();
-    resolve(new Response(JSON.stringify({ written: 5, remaining: 4 }), { status: 200 }));
+    resolve(new Response(JSON.stringify({ written: 5, processed: 5, remaining: 4 }), { status: 200 }));
     await new Promise((r) => setTimeout(r, 20));
     expect(posts).toBe(1);
   });
