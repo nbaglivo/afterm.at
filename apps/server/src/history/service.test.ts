@@ -120,6 +120,66 @@ describe('record', () => {
   });
 });
 
+describe('record, at the same time', () => {
+  const gated = () => {
+    const events: string[] = [];
+    const gates: (() => void)[] = [];
+    const get = history.get.bind(history);
+    const put = history.put.bind(history);
+    history.get = async (p, rkey) => {
+      events.push(`get ${p.user}`);
+      return get(p, rkey);
+    };
+    history.put = async (p, rkey, e) => {
+      events.push(`put ${p.user} ${e.expense.cid}`);
+      await new Promise<void>((release) => gates.push(release));
+      return put(p, rkey, e);
+    };
+    return { events, gates };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('runs one after the other for the same person, so the second sees the first', async () => {
+    const { events, gates } = gated();
+    const first = service.record(session(bob), info, item());
+    const second = service.record(session(bob), info, item({ versionCid: 'cid2' }, expense({ amount: 20000 })));
+    await settle();
+    expect(events).toEqual([`get ${bob}`, `put ${bob} cid1`]);
+    gates.shift()!();
+    await first;
+    await settle();
+    expect(events).toEqual([`get ${bob}`, `put ${bob} cid1`, `get ${bob}`, `put ${bob} cid2`]);
+    gates.shift()!();
+    await second;
+    expect(entry(bob)).toMatchObject({ expense: { cid: 'cid2' }, previous: [{ amount: 10000 }] });
+    expect(confirmations.get(uri, bob)!.cid).toBe('cid2');
+  });
+
+  it('a failed record does not hold up the next one', async () => {
+    const put = history.put.bind(history);
+    let n = 0;
+    history.put = async (...args) => {
+      if (++n === 1) throw new Error('pds down');
+      return put(...args);
+    };
+    const first = service.record(session(bob), info, item());
+    const second = service.record(session(bob), info, item());
+    await expect(first).rejects.toThrow('pds down');
+    await second;
+    expect(entry(bob)).toMatchObject({ expense: { cid: 'cid1' } });
+  });
+
+  it('does not make another person wait', async () => {
+    const { events, gates } = gated();
+    const bobs = service.record(session(bob), info, item());
+    const alices = service.record(session(alice), info, item());
+    await settle();
+    expect(events).toEqual([`get ${bob}`, `get ${alice}`, `put ${bob} cid1`, `put ${alice} cid1`]);
+    gates.forEach((release) => release());
+    await Promise.all([bobs, alices]);
+  });
+});
+
 describe('status', () => {
   it('the adder is null; the other participant is unconfirmed; waiting lists them', async () => {
     await service.record(session(alice), info, item());

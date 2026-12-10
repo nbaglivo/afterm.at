@@ -25,6 +25,8 @@ export class HistoryService {
   private readonly now: () => string;
   /** Per person, the rows the PDS refused in this process: later batches leave them out. */
   private readonly refused = new Map<string, Set<string>>();
+  /** Per person, the last record() queued: one at a time, so get, put and upsert never interleave (one server). */
+  private readonly queues = new Map<string, Promise<void>>();
 
   constructor(confirmations: SqliteConfirmations, history: HistoryStorage, now: () => string = () => new Date().toISOString()) {
     this.confirmations = confirmations;
@@ -34,6 +36,17 @@ export class HistoryService {
 
   /** Writes the person's entry for the item as it stands now, then records which version they confirmed. */
   async record(p: PersonalSession, group: GroupInfo, item: LedgerItem): Promise<void> {
+    const run = (this.queues.get(p.user) ?? Promise.resolve()).then(() => this.recordNow(p, group, item));
+    const tail = run.catch(() => {});
+    this.queues.set(p.user, tail);
+    try {
+      await run;
+    } finally {
+      if (this.queues.get(p.user) === tail) this.queues.delete(p.user);
+    }
+  }
+
+  private async recordNow(p: PersonalSession, group: GroupInfo, item: LedgerItem): Promise<void> {
     const confirmedAt = this.now() as Stamp;
     const rkey = historyKey(item.uri);
     const existing = await this.history.get(p, rkey);
