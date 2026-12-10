@@ -1,4 +1,4 @@
-import type { Expense, Payment, Revision } from '@aftermath/shared';
+import type { Expense, HistoryEntry, Payment, Revision } from '@aftermath/shared';
 import type { Language } from './preferences.ts';
 
 /** A session the storage module calls XRPC through (an OAuthSession is one). */
@@ -65,4 +65,12 @@ export interface PreferenceStorage {
   /** The saved UI language, or null when there is none. */
   getLanguage(p: PersonalSession): Promise<Language | null>;
   setLanguage(p: PersonalSession, language: Language): Promise<void>;
+}
+
+/** A person's confirmed expenses, in a private personal space on their own PDS. */
+export interface HistoryStorage {
+  /** The person's history entry for this key, or null. */
+  get(p: PersonalSession, rkey: string): Promise<HistoryEntry | null>;
+  /** Writes the entry, creating the space first if needed. Returns the record's uri. */
+  put(p: PersonalSession, rkey: string, entry: HistoryEntry): Promise<string>;
 }

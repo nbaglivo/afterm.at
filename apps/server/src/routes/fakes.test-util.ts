@@ -1,10 +1,12 @@
 import type { LedgerEntry } from '@aftermath/shared';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import { StorageError } from '../storage/errors.ts';
+import type { HistoryEntry } from '@aftermath/shared';
+import { ConsentRequired, StorageError } from '../storage/errors.ts';
 import type {
   GroupInfo,
   GroupSession,
   GroupStorage,
+  HistoryStorage,
   Member,
   PendingInvite,
   PersonalSession,
@@ -98,6 +100,28 @@ export class MemoryPreferences implements PreferenceStorage {
   async setLanguage(p: PersonalSession, language: Language) {
     if (this.refuse) throw new StorageError(403, this.refuse);
     this.languages.set(p.user, language);
+  }
+}
+
+/** Each person's history entries, as their personal space would hold them. */
+export class MemoryHistory implements HistoryStorage {
+  entries = new Map<string, Map<string, HistoryEntry>>();
+  refuse: '' | 'consent' | 'down' = '';
+  puts = 0;
+  private check() {
+    if (this.refuse === 'consent') throw new ConsentRequired();
+    if (this.refuse === 'down') throw new StorageError(502, 'UpstreamFailure');
+  }
+  async get(p: PersonalSession, rkey: string) {
+    this.check();
+    return this.entries.get(p.user)?.get(rkey) ?? null;
+  }
+  async put(p: PersonalSession, rkey: string, entry: HistoryEntry) {
+    this.check();
+    this.puts++;
+    if (!this.entries.has(p.user)) this.entries.set(p.user, new Map());
+    this.entries.get(p.user)!.set(rkey, entry);
+    return `at:space/${p.user}/at.afterm.history/self/${p.user}/at.afterm.historyEntry/${rkey}`;
   }
 }
 

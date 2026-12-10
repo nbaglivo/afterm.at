@@ -135,4 +135,12 @@ describe('personal scope', () => {
       'repo:at.afterm.preferences?action=create&action=update'
     );
   });
+
+  it('lets the person keep their history in a personal space on their PDS', async () => {
+    const { personalScope } = await import('./scopes.ts');
+    const { namesFor } = await import('../storage/names.ts');
+    expect(personalScope(namesFor('org.atgrp')).split(' ')).toContain(
+      'space:at.afterm.history?action=read&action=create&action=update&manage=create&collection=at.afterm.historyEntry'
+    );
+  });
 });

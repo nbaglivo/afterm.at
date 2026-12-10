@@ -12,7 +12,8 @@ export function personalScope(n: Names): string {
     `rpc:${n.getActorInvites}?aud=*`,
     `rpc:${n.getActorGroups}?aud=*`,
     `rpc:${n.createGroup}?aud=*`,
-    'repo:at.afterm.preferences?action=create&action=update'
+    'repo:at.afterm.preferences?action=create&action=update',
+    'space:at.afterm.history?action=read&action=create&action=update&manage=create&collection=at.afterm.historyEntry'
   ].join(' ');
 }
 
