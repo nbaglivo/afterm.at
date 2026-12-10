@@ -799,4 +799,30 @@ describe('past expenses', () => {
     auth.connect(bob, group);
     expect(await (await past()).json()).toEqual({ written: 1, remaining: 0 });
   });
+
+  it('skips groups the user has left but still holds a session for, and writes the rest', async () => {
+    const other = 'did:plc:group2000000000000000000';
+    for (const [u, roles] of [[alice, ['admin', 'member']], [bob, ['member']]] as const) {
+      storage.addMember(other, u, [...roles]);
+      auth.connect(u, other);
+    }
+    const left = (await add()).uri;
+    await seed(left);
+    const kept = (await (await as(alice).post(`/api/groups/${other}/expenses`, { ...taxi, split: { $type: 'at.afterm.expense#equal', participants: [alice, bob] } })).json()).uri as string;
+    const items = (await (await as(alice).get(`/api/groups/${other}`)).json()).items;
+    confirmations.upsert({
+      group: other,
+      uri: kept,
+      user: bob,
+      cid: items.find((i: any) => i.uri === kept).versionCid,
+      historyUri: null,
+      confirmedAt: '2026-12-10T00:00:00.000Z'
+    });
+    storage.memberships.get(group)!.delete(bob);
+    const res = await past();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ written: 1, remaining: 1 });
+    expect(confirmations.get(left, bob)).toBeDefined();
+    expect(confirmations.get(kept, bob)!.historyUri).not.toBeNull();
+  });
 });

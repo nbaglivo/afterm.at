@@ -541,7 +541,10 @@ export function createApp({ auth, storage, ledger, history, preferences, config,
     for (const group of await auth.groupsOf(user)) {
       const agent = await auth.groupAgent(user, group);
       if (!agent) continue;
-      sessions.set(group, { agent, group, user });
+      const session = { agent, group, user };
+      // A kept session after leaving the group would fail every batch.
+      if (!(await storage.membership(session).catch(() => null))) continue;
+      sessions.set(group, session);
       connected.push(group);
     }
     const { written, error } = await history.backfill({ agent: personal, user }, connected, async (group) => {
