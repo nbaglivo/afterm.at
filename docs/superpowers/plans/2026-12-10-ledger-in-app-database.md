@@ -19,7 +19,7 @@
 - Ledger rows are append-only: no `UPDATE` or `DELETE` on ledger rows, ever.
 - `createdBy`/`createdAt` come from the session and server clock, never from the client.
 - Carried-over entries keep their original `uri` and `cid` byte for byte.
-- New uris: `afterm:<group DID>/<collection>/<tid>`, where tid is a 13-char sortable atproto-style TID; cid is `sha256-<hex>` of the record's JSON.
+- New uris: `at://<group DID>/<collection>/<tid>`, where tid is a 13-char sortable atproto-style TID; cid is a CIDv1 (raw codec 0x55, sha-256) of the record's JSON in base32 (`bafkrei…`). Both must pass the lexicon's at-uri and cid formats, since revisions point at them through a strongRef.
 - Membership cache TTL: 60 seconds per (group, user), and per group for the member list.
 - API responses and the web app don't change.
 - The old ledger spaces are never written to or deleted.
@@ -54,7 +54,7 @@
 
 - [ ] **Step 1: Create the worktree** (superpowers:using-git-worktrees), branch `ledger-db`, then `npm install` and `npm test` to confirm a green baseline.
 - [ ] **Step 2: Write failing tests** in `ledger-db.test.ts`, on `openDatabase(':memory:')`:
-  - `append` then `list` returns the entry with `createdBy` = the user and `createdAt` = `now()`, uri matching `/^afterm:did:plc:group0+\/at\.afterm\.expense\/[a-z2-7]{13}$/`, cid matching `/^sha256-[0-9a-f]{64}$/`.
+  - `append` then `list` returns the entry with `createdBy` = the user and `createdAt` = `now()`, uri matching `/^at:\/\/did:plc:group0+\/at\.afterm\.expense\/[a-z2-7]{13}$/`, cid matching `/^bafkrei[a-z2-7]{52}$/`, and an `update` revision whose subject is that uri and cid passes `append`.
   - A revision's nested `record` gets the same stamp.
   - An expense without `title` throws `StorageError` with `error === 'InvalidRecord'`.
   - `list` of another group is empty.

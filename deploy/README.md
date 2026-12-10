@@ -172,14 +172,34 @@ the host.
 
 ## Operating it
 
-- **Keep one backend running.** OAuth sessions are JSON files in `AFTERM_DATA`.
-  Two backends over the same folder would overwrite each other's sessions.
-- **Back up `AFTERM_DATA`.** If it's lost, everyone signs in again; ledgers are
-  in the groups' repos, not here.
+- **Keep one backend running.** OAuth sessions are JSON files in `AFTERM_DATA`,
+  and the ledger is a SQLite file there. Two backends over the same folder
+  would overwrite each other's sessions and fight over the database.
+- **What's in `/var/lib/afterm`:** the OAuth session files, `afterm.db` (the
+  ledger: every group's expenses, payments and revisions, plus the list of
+  groups already carried over from their old space) and `backups/`. The server
+  writes a snapshot, `backups/afterm-YYYY-MM-DD.db`, every day and keeps 14.
+- **Back up `AFTERM_DATA`.** `afterm.db` is now the only copy of the ledgers.
+  The daily snapshots in `backups/` are on the same disk, so they don't protect
+  against losing the server. If the sessions are lost, everyone signs in again; if the database is lost,
+  so are the expenses added since the upgrade.
+- **Restore a snapshot:** stop the server (`docker compose stop server`), copy
+  the snapshot over `afterm.db`, remove `afterm.db-wal` and `afterm.db-shm`,
+  then `docker compose start server`.
 - **Keep `PRIVATE_KEY_JWK` stable.** Sessions are bound to the client that
   made them; after changing the key, expect people to have to sign in again.
 - **Upgrade:** `docker compose pull && docker compose up -d`. The proxy isn't touched.
 - **Roll back:** set `AFTERM_TAG` to an earlier commit's sha, then `docker compose up -d`.
+  Rolling back to an image from before the ledger moved into `afterm.db` isn't
+  supported once the database has been used: the old backend reads and writes
+  the ledger spaces and ignores `afterm.db`, so entries made during a rollback
+  window won't show after upgrading again unless those groups' rows in
+  `migrated_groups` are deleted. They then re-import; entries already copied are
+  ignored, so nothing duplicates.
+- **Unstick a group:** one created before this deploy whose ledger space was
+  never created can be marked as having nothing to import. With the server
+  stopped, run against `afterm.db`:
+  `INSERT INTO migrated_groups (group_did, migrated_at) VALUES ('<did>', '<iso time>')`.
 - **Logs:** `docker compose logs -f server`.
 - **The atproto packages are alpha builds** (Spaces beta). Run `docs/e2e.md`
   against this deployment before inviting people, and again after moving

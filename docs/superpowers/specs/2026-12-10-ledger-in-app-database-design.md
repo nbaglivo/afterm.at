@@ -96,9 +96,10 @@ Routes keep calling `resolveLedger`, `computeBalances` and `settle` on
 
 - Carried-over records keep their `at://` uri and cid, so existing revisions
   still point at them and links in the web app keep working.
-- New records get a uri of the form
-  `afterm:<group DID>/<collection>/<tid>` and a cid that is a SHA-256 of the
-  record's canonical JSON. The web app treats uris as opaque strings already.
+- New records get a uri of the form `at://<group DID>/<collection>/<tid>` and a
+  cid that is a CIDv1 (raw codec, SHA-256, base32, `bafkrei...`) of the record's
+  JSON. Both are lexicon-valid, because revisions reference records through a
+  strongRef. The web app treats uris as opaque strings already.
 
 ### Authorship
 
@@ -128,7 +129,7 @@ Routes keep calling `resolveLedger`, `computeBalances` and `settle` on
 - If reading the space fails, nothing is marked and the request returns the
   usual error. The next request tries again. Writes to a not-yet-migrated group
   wait for its import.
-- New groups are marked migrated when created, with no import.
+- New groups are marked migrated as soon as they are created (`POST /api/groups`, and again in the group callback), with no import.
 - The ledger spaces are left in place, unused. Nothing is deleted from the
   group host.
 

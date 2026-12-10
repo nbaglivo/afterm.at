@@ -1,6 +1,8 @@
 import type { LedgerItem } from '@aftermath/shared/ledger';
 import { type Expense, type Payment, allocate } from '@aftermath/shared/split';
+import type { Confirmation } from './api.ts';
 import { Avatar, Link } from './bits.tsx';
+import { ConfirmButton, StatusBadge } from './Confirm.tsx';
 import { money, shortDate, shortName } from './look.ts';
 import { paths } from './router.ts';
 import { useI18n } from './i18n/index.tsx';
@@ -28,9 +30,20 @@ export function mySide(record: Expense | Payment, me: string): { side: Side; amo
 export const shownRecord = (item: LedgerItem) =>
   item.current ?? [...item.history].reverse().find((h) => h.record)?.record ?? null;
 
-type Props = { group: string; items: LedgerItem[]; me: string; members: string[]; people: People; avatars?: Record<string, string> };
+type Props = {
+  group: string;
+  items: LedgerItem[];
+  me: string;
+  members: string[];
+  people: People;
+  avatars?: Record<string, string>;
+  confirmations?: Record<string, Confirmation>;
+  /** The uri being confirmed right now. */
+  confirming?: string | null;
+  onConfirm?: (item: LedgerItem) => void;
+};
 
-export function Ledger({ group, items, me, members, people, avatars }: Props) {
+export function Ledger({ group, items, me, members, people, avatars, confirmations = {}, confirming = null, onConfirm }: Props) {
   const { t, locale } = useI18n();
   if (items.length === 0) return <p className="muted empty">{t.ledger.empty}</p>;
   const color = (did: string) => members.indexOf(did);
@@ -52,6 +65,7 @@ export function Ledger({ group, items, me, members, people, avatars }: Props) {
             if (!r) return null;
             const payer = r.$type === 'at.afterm.expense' ? r.paidBy : r.from;
             const side = mySide(r, me);
+            const mine = confirmations[item.uri]?.mine ?? null;
             const what =
               r.$type === 'at.afterm.expense'
                 ? r.title
@@ -66,6 +80,12 @@ export function Ledger({ group, items, me, members, people, avatars }: Props) {
                     <span className="tag">{t.ledger.deleted}</span>
                   ) : (
                     item.history.length > 1 && <span className="tag">{t.ledger.edited}</span>
+                  )}
+                  {mine && (
+                    <>
+                      <StatusBadge mine={mine} />
+                      {onConfirm && <ConfirmButton mine={mine} busy={confirming === item.uri} onClick={() => onConfirm(item)} />}
+                    </>
                   )}
                 </td>
                 <td>

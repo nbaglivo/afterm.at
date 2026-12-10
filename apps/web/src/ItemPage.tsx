@@ -3,6 +3,7 @@ import type { Expense, Payment } from '@aftermath/shared/split';
 import { useState } from 'react';
 import { api } from './api.ts';
 import { Button, Link, PageHead } from './bits.tsx';
+import { ConfirmButton, ConsentNotice, StatusBadge, Waiting, isConsent, useConfirm } from './Confirm.tsx';
 import { ExpenseForm } from './ExpenseForm.tsx';
 import { expenseToForm, paymentToForm } from './form.ts';
 import { shownRecord } from './Ledger.tsx';
@@ -48,6 +49,7 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
   const state = useGroup(group);
   const [error, setError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState(false);
+  const confirmer = useConfirm(group, state.reload);
   const back = () => navigate(paths.group(group));
 
   return (
@@ -62,6 +64,8 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
           );
           if (!item) return <PageHead crumbs={crumbs(t.item.notFound)} title={t.item.notInLedger} />;
           const r = shownRecord(item);
+          const c = view.confirmations[uri];
+          const conf = c && (c.mine || c.waiting.length > 0) ? c : null;
           const members = view.members.map((m) => m.did);
           const title = r?.$type === 'at.afterm.expense' ? r.title : t.item.payment;
           const edit = async (draft: object) => {
@@ -72,6 +76,19 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
             <>
               <PageHead crumbs={crumbs(item.deleted ? t.item.deletedCrumb : t.item.editCrumb)} title={title} />
               {item.deleted && <p className="card notice">{t.item.deletedNotice}</p>}
+              {conf && (
+                <section className="card panel stack-xs" aria-label={t.ledger.confirm}>
+                  {conf.mine && (
+                    <div className="actions">
+                      <StatusBadge mine={conf.mine} />
+                      <ConfirmButton mine={conf.mine} busy={confirmer.busy === uri} onClick={() => confirmer.confirm(uri, item.versionCid)} />
+                    </div>
+                  )}
+                  <Waiting dids={conf.waiting} people={view.people} me={me} />
+                  {isConsent(confirmer.error) && <ConsentNotice />}
+                  {confirmer.error !== null && !isConsent(confirmer.error) && <p className="error">{errorText(t, confirmer.error)}</p>}
+                </section>
+              )}
               {!item.deleted && item.current?.$type === 'at.afterm.expense' && (
                 <ExpenseForm
                   title={t.item.editExpense}

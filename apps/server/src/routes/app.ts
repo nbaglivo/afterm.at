@@ -6,6 +6,7 @@ import {
   buildExpense,
   buildPayment,
   computeBalances,
+  pendingStatus,
   resolveLedger,
   settle,
   splitMembers
@@ -17,7 +18,9 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import type { AvatarLookup } from '../profiles.ts';
+import type { HistoryService } from '../history/service.ts';
 import { StorageError } from '../storage/errors.ts';
+import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
 import type {
   GroupInfo,
@@ -32,13 +35,17 @@ import type {
 export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
 type Deps = {
   auth: AuthService;
-  storage: GroupStorage;
+  storage: GroupStorage & { forget?(group: string, user: string): void };
+  ledger: LedgerStore;
+  history: HistoryService;
   preferences: PreferenceStorage;
   config: AppConfig;
   /** Profile pictures by DID; none when left out. */
   avatars?: AvatarLookup;
   /** How long boot waits for the saved language before going on without it. */
   preferencesTimeoutMs?: number;
+  /** How long a ledger write waits for the writer's history entry before answering; the entry still finishes. */
+  historyTimeoutMs?: number;
 };
 const LOGIN_COOKIE = 'afterm_login';
 type Env = { Variables: { user: string; session: GroupSession; member: Member } };
@@ -78,7 +85,17 @@ const validSplit = (split: any) =>
 
 const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
 
-export function createApp({ auth, storage, preferences, config, avatars = async () => ({}), preferencesTimeoutMs = 1500 }: Deps) {
+export function createApp({
+  auth,
+  storage,
+  ledger,
+  history,
+  preferences,
+  config,
+  avatars = async () => ({}),
+  preferencesTimeoutMs = 1500,
+  historyTimeoutMs = 3000
+}: Deps) {
   const app = new Hono<Env>();
   const secure = config.publicUrl.startsWith('https:');
 
@@ -172,6 +189,7 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
       const { group, created } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
       // Setup is idempotent: run it for a new group, and again whenever an
       // admin connects, so a group whose first setup failed can recover.
+      if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
       if (agent) {
         const session = { agent, group, user };
@@ -263,6 +281,7 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
     const personal = await auth.personalAgent(user);
     if (!personal) return c.json({ error: 'AuthRequired' }, 401);
     const { did } = await storage.createGroup({ agent: personal, user }, { name: name.trim(), label: handle });
+    ledger.markNew(did);
     return c.json({ group: did, url: await auth.createdGroupUrl(user, did) });
   });
 
@@ -285,6 +304,7 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
     if (!agent) return c.json({ error: 'AuthRequired' }, 401);
     const { invite } = await body(c);
     await storage.acceptInvite({ agent, user }, group, typeof invite === 'string' ? invite : undefined);
+    storage.forget?.(group, user);
     // Now a member: they still need their own group session to use the ledger.
     return c.json({ url: await auth.connectGroupUrl(user, group) });
   });
@@ -293,7 +313,9 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
     const user = c.get('user');
     const agent = await auth.personalAgent(user);
     if (!agent) return c.json({ error: 'AuthRequired' }, 401);
-    await storage.leaveGroup({ agent, user }, c.req.param('group'));
+    const group = c.req.param('group');
+    await storage.leaveGroup({ agent, user }, group);
+    storage.forget?.(group, user);
     return c.json({ ok: true });
   });
 
@@ -321,7 +343,7 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
   const memberDids = async (s: GroupSession) => (await storage.members(s)).map((m) => m.did);
 
   async function ledgerView(s: GroupSession) {
-    const items = resolveLedger(await storage.listLedger(s));
+    const items = resolveLedger(await ledger.list(s));
     const balances = computeBalances(items);
     return { items, balances, transfers: settle(balances) };
   }
@@ -356,7 +378,8 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
       members,
       people,
       avatars: pictures,
-      ...view
+      ...view,
+      confirmations: history.status(s.group, view.items, me.did as Did)
     });
   });
 
@@ -385,7 +408,7 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
             const e = item.current as { amount: number; currency: string };
             spent[e.currency] = (spent[e.currency] ?? 0) + e.amount;
           }
-          return { ...info, members: members.length, balance, spent };
+          return { ...info, members: members.length, balance, spent, pending: history.pendingCount(group, items, user as Did) };
         } catch (err) {
           console.warn(`summary of ${group}: ${(err as Error).message}`);
           return null;
@@ -409,7 +432,49 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
     return c.json({ ...out, did: invitee }, 201);
   });
 
-  const write = async (c: Context<Env>, record: LedgerWrite) => c.json(await storage.writeLedger(c.get('session'), record), 201);
+  // Payer or split member of this version or any earlier one; writing a revision doesn't count.
+  function tookPart(item: LedgerItem, user: string): boolean {
+    return item.history.some((step) => {
+      const r: any = step.record;
+      return r?.$type === 'at.afterm.expense' && [r.paidBy, ...splitMembers(r.split)].includes(user);
+    });
+  }
+
+  // After a ledger write: the writer's own history entry, when they take part.
+  // The ledger answer never depends on it.
+  async function recordHistory(c: Context<Env>, uri: string) {
+    const user = c.get('user');
+    try {
+      const agent = await auth.personalAgent(user);
+      if (!agent) return;
+      const item = await findItem(c, uri);
+      if (!item || item.kind !== 'expense' || !tookPart(item, user)) return;
+      const session = c.get('session');
+      await history.record({ agent, user }, await storage.groupInfo(session), item);
+    } catch (e) {
+      console.warn(`history write for ${user} failed: ${(e as Error).message}`);
+    }
+  }
+
+  // A slow PDS never holds up the ledger answer: past the timeout the entry finishes in the background.
+  async function boundedHistory(c: Context<Env>, uri: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = await Promise.race([
+      recordHistory(c, uri).then(() => true),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(resolve, historyTimeoutMs, false);
+      })
+    ]);
+    clearTimeout(timer);
+    if (!done) console.warn(`history write for ${c.get('user')} still running after ${historyTimeoutMs}ms`);
+  }
+
+  // `itemUri` null: not an expense, so no history.
+  const write = async (c: Context<Env>, record: LedgerWrite, itemUri?: string | null) => {
+    const out = await ledger.write(c.get('session'), record);
+    if (itemUri !== null) await boundedHistory(c, itemUri ?? out.uri);
+    return c.json(out, 201);
+  };
   const author = async (c: Context<Env>, extra: Iterable<string> = []) => ({
     createdBy: c.get('user'),
     createdAt: new Date().toISOString(),
@@ -427,7 +492,7 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
   app.post('/api/groups/:group/payments', async (c) => {
     const built = buildPayment(paymentDraft(await body(c)), await author(c));
     if (!built.ok) return c.json({ errors: built.errors }, 400);
-    return write(c, stripStamp(built.record));
+    return write(c, stripStamp(built.record), null);
   });
 
   async function findItem(c: Context<Env>, uri: unknown) {
@@ -465,14 +530,67 @@ export function createApp({ auth, storage, preferences, config, avatars = async 
       subject: { uri: item.uri, cid: item.cid } as never,
       action: 'update',
       record: content
-    });
+    }, item.kind === 'expense' ? item.uri : null);
   });
 
   app.delete('/api/groups/:group/items', async (c) => {
     const item = await findItem(c, (await body(c)).uri);
     if (!item) return c.json({ error: 'NotFound' }, 404);
     if (item.deleted) return c.json({ error: 'Deleted' }, 409);
-    return write(c, { $type: 'at.afterm.revision', subject: { uri: item.uri, cid: item.cid } as never, action: 'delete' });
+    return write(c, { $type: 'at.afterm.revision', subject: { uri: item.uri, cid: item.cid } as never, action: 'delete' }, item.kind === 'expense' ? item.uri : null);
+  });
+
+  // Confirm an expense into the person's own history, as the version they saw.
+  app.post('/api/groups/:group/items/confirm', async (c) => {
+    const user = c.get('user');
+    const input = await body(c);
+    const personal = await auth.personalAgent(user);
+    if (!personal) return c.json({ error: 'AuthRequired' }, 401);
+    const item = await findItem(c, input.uri);
+    if (!item || item.kind !== 'expense') return c.json({ error: 'NotFound' }, 404);
+    if (input.cid !== item.versionCid) return c.json({ error: 'Changed', message: 'The expense changed since you saw it' }, 409);
+    const row = history.rowOf(item.uri, user as Did);
+    if (pendingStatus(item, user as Did, row) === null && !row) {
+      return c.json({ error: 'NotAParticipant', message: 'You are not in this expense' }, 403);
+    }
+    const session = c.get('session');
+    await history.record({ agent: personal, user }, await storage.groupInfo(session), item);
+    return c.json({ ok: true });
+  });
+
+  // Expenses from before personal history: the page calls this in a loop, 10 rows a time, while it is open.
+  app.get('/api/history/past', async (c) => {
+    const user = c.get('user');
+    if (!(await auth.personalAgent(user))) return c.json({ error: 'AuthRequired' }, 401);
+    return c.json({ remaining: history.countNotInHistory(user) });
+  });
+
+  app.post('/api/history/past', async (c) => {
+    const user = c.get('user');
+    const personal = await auth.personalAgent(user);
+    if (!personal) return c.json({ error: 'AuthRequired' }, 401);
+    const connected: string[] = [];
+    const sessions = new Map<string, GroupSession>();
+    for (const group of await auth.groupsOf(user)) {
+      const agent = await auth.groupAgent(user, group);
+      if (!agent) continue;
+      const session = { agent, group, user };
+      // A kept session after leaving the group would fail every batch.
+      if (!(await storage.membership(session).catch(() => null))) continue;
+      sessions.set(group, session);
+      connected.push(group);
+    }
+    const { written, processed, failed, error } = await history.backfill({ agent: personal, user }, connected, async (group) => {
+      const s = sessions.get(group)!;
+      return { info: await storage.groupInfo(s), items: resolveLedger(await ledger.list(s)) };
+    });
+    const remaining = history.countNotInHistory(user);
+    if (error) {
+      console.warn(`past history for ${user} stopped: wrote ${written}, ${remaining} left: ${(error as Error).message}`);
+      return c.json({ error: 'UpstreamFailure', written, processed, failed, remaining }, 502);
+    }
+    console.log(`past history for ${user}: wrote ${written}, ${failed} refused, ${remaining} left`);
+    return c.json({ written, processed, failed, remaining });
   });
 
   app.get('/api/groups/:group/history', async (c) => {

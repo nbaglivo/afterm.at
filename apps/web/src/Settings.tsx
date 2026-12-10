@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type Me, api } from './api.ts';
 import { Button, Icon, PageHead } from './bits.tsx';
+import { ConsentNotice, isConsent } from './Confirm.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
 import type { IconName } from './icons.ts';
 import { LANGUAGES, type Language, errorText, useI18n } from './i18n/index.tsx';
@@ -57,6 +58,9 @@ export function Settings({ me, onSignOut }: Props) {
         <Row icon="pizza" tint="var(--neg-bg)" title={t.common.animations} hint={t.settings.animationsHint}>
           <AnimationsSwitch bare />
         </Row>
+        <Row icon="cart" tint="var(--lav)" title={t.settings.pastTitle} hint={t.settings.pastHint}>
+          <PastExpenses handle={me.handle} />
+        </Row>
         <Row icon="person" tint="var(--pos-bg)" title={me.handle ? `@${me.handle}` : me.did} hint={t.settings.accountHint}>
           <Button
             className="btn btn-soft btn-sm"
@@ -89,6 +93,73 @@ export function Settings({ me, onSignOut }: Props) {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+type Past = { added: number; failed: number; remaining: number | null; running: boolean; finished: boolean; stuck: boolean; error: unknown };
+
+/** Adds past expenses to the personal history in batches, until none is left or a batch gets through no row. */
+function PastExpenses({ handle }: { handle?: string }) {
+  const { t } = useI18n();
+  const [past, setPast] = useState<Past>({ added: 0, failed: 0, remaining: null, running: false, finished: false, stuck: false, error: null });
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    api.pastHistory().then(
+      (r) => alive.current && setPast((p) => ({ ...p, remaining: r.remaining })),
+      () => {}
+    );
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const run = async () => {
+    setPast((p) => ({ ...p, running: true, finished: false, stuck: false, error: null }));
+    let added = 0;
+    let failed = 0;
+    let stuck = false;
+    try {
+      while (alive.current) {
+        const r = await api.pastHistoryBatch();
+        if (!alive.current) return;
+        added += r.written;
+        // Rows the PDS refused stay in remaining but aren't tried again this time.
+        failed += r.failed;
+        setPast((p) => ({ ...p, added, failed, remaining: r.remaining }));
+        // Rows of groups the person has left or not connected never go away: a batch that gets through none ends it.
+        // A batch that only dropped rows (expenses changed since) still made progress.
+        if (r.remaining === 0) break;
+        if (r.processed === 0) {
+          stuck = true;
+          break;
+        }
+      }
+      if (alive.current) setPast((p) => ({ ...p, running: false, finished: true, stuck }));
+    } catch (error) {
+      if (alive.current) setPast((p) => ({ ...p, running: false, error }));
+    }
+  };
+
+  const left = past.remaining ?? 0;
+  return (
+    <div className="stack-xs">
+      <Button className="btn btn-soft btn-sm" busy={past.running} disabled={past.remaining === 0} onClick={() => void run()}>
+        {t.settings.pastButton}
+      </Button>
+      {past.running && (
+        <p className="small-note" role="status">
+          {t.settings.pastRunning(past.added, left)}
+        </p>
+      )}
+      {past.finished && (
+        <p className="ok" role="status">
+          {t.settings.pastDone(past.added)}
+          {past.stuck && left > 0 && ` ${past.failed > 0 ? t.settings.pastFailed(past.failed) : t.settings.pastSkipped(left)}`}
+        </p>
+      )}
+      {isConsent(past.error) ? <ConsentNotice handle={handle} /> : past.error !== null && <p className="error">{errorText(t, past.error)}</p>}
     </div>
   );
 }

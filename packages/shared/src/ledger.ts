@@ -9,6 +9,8 @@ export type LedgerEntry = { uri: string; cid: string; record: LedgerRecord };
 
 export type HistoryStep = {
   uri: string;
+  /** The cid of the entry behind this step: the original's or the revision's. */
+  cid: string;
   action: 'create' | 'update' | 'delete';
   createdBy: Did;
   createdAt: string;
@@ -19,6 +21,8 @@ export type LedgerItem = {
   kind: 'expense' | 'payment';
   uri: string;
   cid: string;
+  /** The cid of the entry behind `current`: the latest revision's, or the original's. */
+  versionCid: string;
   /** The content now: the latest revision's, or null when that's a delete. */
   current: Expense | Payment | null;
   deleted: boolean;
@@ -60,18 +64,19 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
       kind,
       uri,
       cid,
+      versionCid: cid,
       current: r,
       deleted: false,
       createdBy: r.createdBy,
       createdAt: r.createdAt,
       updatedAt: r.createdAt,
-      history: [{ uri, action: 'create', createdBy: r.createdBy, createdAt: r.createdAt, record: r }]
+      history: [{ uri, cid, action: 'create', createdBy: r.createdBy, createdAt: r.createdAt, record: r }]
     });
   }
 
   const revisions: HistoryStep[] = [];
   const subjects = new Map<HistoryStep, LedgerItem>();
-  for (const { uri, record } of entries) {
+  for (const { uri, cid, record } of entries) {
     if (record.$type !== 'at.afterm.revision') continue;
     const item = items.get(record.subject.uri);
     if (!item) continue;
@@ -86,6 +91,7 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
     }
     const step: HistoryStep = {
       uri,
+      cid,
       action: action as 'update' | 'delete',
       createdBy: record.createdBy,
       createdAt: record.createdAt,
@@ -100,6 +106,7 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
     const item = subjects.get(step)!;
     item.history.push(step);
     item.current = step.record;
+    item.versionCid = step.cid;
     item.deleted = step.action === 'delete';
     item.updatedAt = step.createdAt;
   }

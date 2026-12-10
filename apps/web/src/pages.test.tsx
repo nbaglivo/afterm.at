@@ -30,6 +30,7 @@ const view = (isAdmin: boolean) => ({
   ],
   people: { [alice]: 'alice.test', [bob]: 'bob.test' },
   items: [],
+  confirmations: {},
   balances: {},
   transfers: []
 });
@@ -645,5 +646,149 @@ describe('language when signed in', () => {
     expect(await screen.findByText('El servidor del grupo no respondió. Probá de nuevo.', { exact: false })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Volver a ingresar' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
+  });
+});
+
+describe('history in the overview and Settings', () => {
+  const base = (pending: number) => ({
+    'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+    'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }] } },
+    [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: {
+      json: { groups: [{ did: group, displayName: 'Trip', members: 2, balance: {}, spent: {}, pending }] }
+    },
+    'GET /api/invites': { json: { invites: [] } }
+  });
+
+  it('Home shows the pending count of a group when above 0', async () => {
+    mockApi(base(3));
+    render(<App />);
+    expect(await screen.findByText('3 to confirm')).toBeTruthy();
+    cleanup();
+    mockApi(base(0));
+    render(<App />);
+    await screen.findByText('all settled up');
+    expect(screen.queryByText(/to confirm/)).toBeNull();
+  });
+
+  it('Settings runs batches until nothing remains, showing progress', async () => {
+    at('/settings');
+    const answers = [
+      { written: 50, processed: 50, remaining: 20 },
+      { written: 20, processed: 20, remaining: 0 }
+    ];
+    const calls = mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 70 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
+    });
+    render(<App />);
+    const button = await screen.findByRole('button', { name: 'Add past expenses' });
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(button);
+    expect(await screen.findByText('Done. Added 70 expenses.')).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
+  });
+
+  it('Settings keeps going after a batch that only dropped rows, and says nothing was left out', async () => {
+    at('/settings');
+    const answers = [
+      { written: 0, processed: 10, remaining: 3 },
+      { written: 3, processed: 3, remaining: 0 }
+    ];
+    const calls = mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 13 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    expect(await screen.findByText('Done. Added 3 expenses.')).toBeTruthy();
+    expect(screen.queryByText(/couldn't be added/)).toBeNull();
+    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
+  });
+
+  it('Settings stops when a batch processes nothing and says what was left out', async () => {
+    at('/settings');
+    const answers = [
+      { written: 2, processed: 2, failed: 0, remaining: 4 },
+      { written: 0, processed: 0, failed: 0, remaining: 4 }
+    ];
+    const calls = mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 6 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    expect(await screen.findByText(/4 expenses from groups you're not connected to couldn't be added/)).toBeTruthy();
+    expect(screen.queryByText(/couldn't be written/)).toBeNull();
+    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
+  });
+
+  it('Settings says how many could not be written when the PDS refused some, not the groups line', async () => {
+    at('/settings');
+    const answers = [
+      { written: 3, processed: 3, failed: 2, remaining: 2 },
+      { written: 0, processed: 0, failed: 0, remaining: 2 }
+    ];
+    mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 5 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    expect(await screen.findByText(/2 expenses couldn't be written to your history\. Try again later\./)).toBeTruthy();
+    expect(screen.queryByText(/not connected to/)).toBeNull();
+  });
+
+  it('Settings says the failed line in Spanish too', async () => {
+    browserLanguages(['es-AR']);
+    at('/settings');
+    mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 1 } },
+      'POST /api/history/past': { json: { written: 0, processed: 0, failed: 1, remaining: 1 } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sumar gastos anteriores' }));
+    expect(await screen.findByText(/No se pudo escribir 1 gasto en tu historial\. Probá más tarde\./)).toBeTruthy();
+    expect(screen.queryByText(/no estás conectado/)).toBeNull();
+  });
+
+  it('Settings stops running batches once left', async () => {
+    at('/settings');
+    let resolve!: (r: Response) => void;
+    let posts = 0;
+    mockApi({ ...base(0), 'GET /api/history/past': { json: { remaining: 9 } } });
+    const real = fetch as unknown as (i: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && input === '/api/history/past') {
+        posts++;
+        return new Promise<Response>((r) => (resolve = r));
+      }
+      return real(input, init);
+    });
+    const view = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    await waitFor(() => expect(posts).toBe(1));
+    view.unmount();
+    resolve(new Response(JSON.stringify({ written: 5, processed: 5, remaining: 4 }), { status: 200 }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(posts).toBe(1);
+  });
+
+  it('Settings shows an error and the permission notice on ConsentRequired', async () => {
+    at('/settings');
+    mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 2 } },
+      'POST /api/history/past': { status: 403, json: { error: 'ConsentRequired' } },
+      'POST /api/login': { json: { url: 'https://pds.test/auth' } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Give permission' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/auth'));
   });
 });

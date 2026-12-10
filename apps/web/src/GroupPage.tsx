@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Balances } from './Balances.tsx';
 import { Avatar, Link, Plus } from './bits.tsx';
+import { ConsentNotice, isConsent, useConfirm } from './Confirm.tsx';
 import { InviteForm } from './InviteForm.tsx';
 import { Ledger } from './Ledger.tsx';
 import { byMagnitude, money, monthName, monthStart, namesList } from './look.ts';
@@ -8,13 +9,14 @@ import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { GroupPageSkeleton } from './Skeleton.tsx';
 import { GroupGate, useGroup } from './useGroup.tsx';
-import { useI18n } from './i18n/index.tsx';
+import { errorText, useI18n } from './i18n/index.tsx';
 
 export function GroupPage({ group, me }: { group: string; me: string }) {
   const state = useGroup(group);
   const { t, locale } = useI18n();
   const words = { you: t.common.you, and: t.common.and };
   const [inviting, setInviting] = useState(false);
+  const confirmer = useConfirm(group, state.reload);
 
   return (
     <GroupGate group={group} state={state} skeleton={<GroupPageSkeleton />}>
@@ -78,7 +80,22 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
                     {monthName(locale)} · {spentLine}
                   </span>
                 </div>
-                <Ledger group={group} items={view.items} me={me} members={members} people={view.people} avatars={view.avatars} />
+                {isConsent(confirmer.error) ? (
+                  <ConsentNotice />
+                ) : (
+                  confirmer.error !== null && <p className="error">{errorText(t, confirmer.error)}</p>
+                )}
+                <Ledger
+                  group={group}
+                  items={view.items}
+                  me={me}
+                  members={members}
+                  people={view.people}
+                  avatars={view.avatars}
+                  confirmations={view.confirmations}
+                  confirming={confirmer.busy}
+                  onConfirm={(i) => confirmer.confirm(i.uri, i.versionCid)}
+                />
               </section>
               <Balances balances={view.balances} transfers={view.transfers} people={view.people} me={me} />
             </div>

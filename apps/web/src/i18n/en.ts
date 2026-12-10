@@ -74,6 +74,7 @@ export const en = {
     nothing: 'Nothing to split yet',
     across: (count: number) => n(count, 'Across your group', 'Across your {n} groups'),
     people: (count: number) => n(count, '{n} person', '{n} people'),
+    pending: (count: number) => n(count, '{n} to confirm', '{n} to confirm'),
     connectToOpen: 'connect to open',
     allSettled: 'all settled up',
     chipOwed: (amount: string) => `you're owed ${amount}`,
@@ -117,6 +118,10 @@ export const en = {
     yourSide: 'Your side',
     deleted: 'deleted',
     edited: 'edited',
+    status: { unconfirmed: 'Unconfirmed', changed: 'Changed', removed: 'Removed' },
+    confirm: 'Confirm',
+    acknowledge: 'Acknowledge',
+    waitingOn: (names: string) => `Waiting on: ${names}`,
     /** A payment; a null name is you. */
     paid: (from: string | null, to: string | null) => `${from ?? 'You'} paid ${to ?? 'you'}`,
     side: {
@@ -207,6 +212,17 @@ export const en = {
     moreComing: 'More languages are coming',
     moreComingNote: 'English and Spanish for now',
     animationsHint: 'Expense bubbles float up behind the overview, and the switches roll.',
+    pastTitle: 'Past expenses',
+    pastHint: 'Add the expenses you took part in before confirming existed to your personal history.',
+    pastButton: 'Add past expenses',
+    pastRunning: (added: number, remaining: number) => `Added ${added}, ${remaining} to go…`,
+    pastDone: (added: number) => n(added, 'Done. Added {n} expense.', 'Done. Added {n} expenses.'),
+    pastSkipped: (count: number) =>
+      n(count, "{n} expense from a group you're not connected to couldn't be added.", "{n} expenses from groups you're not connected to couldn't be added."),
+    pastFailed: (count: number) =>
+      n(count, "{n} expense couldn't be written to your history. Try again later.", "{n} expenses couldn't be written to your history. Try again later."),
+    consentText: 'Afterm.at needs your permission to write to your personal history.',
+    consentButton: 'Give permission',
     accountHint: 'Your groups and expenses live in your own account, and go wherever it goes.'
   },
   bubbles: [
@@ -245,6 +261,9 @@ export const en = {
     Deleted: 'Deleted items cannot be edited',
     NotAdmitted: 'The group has not admitted you yet',
     JoinClosed: 'This group is not taking new members',
+    ConsentRequired: 'Afterm.at needs your permission to do that.',
+    NotAParticipant: 'You did not take part in this expense.',
+    Changed: 'This expense changed. Review it and try again.',
     UpstreamFailure: 'The group host did not answer. Try again.',
     TitleRequired: 'A title is required',
     TitleTooLong: (p: Params) => `At most ${p.max} characters`,

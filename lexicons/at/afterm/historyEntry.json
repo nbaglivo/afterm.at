@@ -1,0 +1,51 @@
+{
+  "lexicon": 1,
+  "id": "at.afterm.historyEntry",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A person's private copy of an expense they took part in, kept in a private personal space (at.afterm.history) on their own PDS.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["title", "amount", "currency", "paidBy", "myShare", "group", "expense", "addedBy", "expenseDate", "confirmedAt", "status"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 1000, "maxGraphemes": 100 },
+          "description": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
+          "amount": { "type": "integer", "minimum": 1, "description": "Total, in the currency's minor unit." },
+          "currency": { "type": "string", "minLength": 3, "maxLength": 3, "description": "ISO 4217 code, three uppercase letters." },
+          "paidBy": { "type": "string", "format": "did" },
+          "myShare": { "type": "integer", "minimum": 0, "description": "The owner's share, in the currency's minor unit." },
+          "group": { "type": "ref", "ref": "#group" },
+          "expense": { "type": "ref", "ref": "com.atproto.repo.strongRef", "description": "The expense version this entry was confirmed from." },
+          "addedBy": { "type": "string", "format": "did" },
+          "expenseDate": { "type": "string", "format": "datetime" },
+          "confirmedAt": { "type": "string", "format": "datetime" },
+          "status": { "type": "string", "knownValues": ["active", "deleted", "removedMe"] },
+          "previous": { "type": "array", "maxLength": 20, "items": { "type": "ref", "ref": "#version" } }
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": ["did"],
+      "properties": {
+        "did": { "type": "string", "format": "did" },
+        "name": { "type": "string", "maxLength": 1000, "maxGraphemes": 100 }
+      }
+    },
+    "version": {
+      "type": "object",
+      "description": "An earlier confirmed version of the entry.",
+      "required": ["title", "amount", "currency", "paidBy", "myShare", "confirmedAt"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 1000, "maxGraphemes": 100 },
+        "amount": { "type": "integer", "minimum": 1 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "paidBy": { "type": "string", "format": "did" },
+        "myShare": { "type": "integer", "minimum": 0 },
+        "confirmedAt": { "type": "string", "format": "datetime" }
+      }
+    }
+  }
+}

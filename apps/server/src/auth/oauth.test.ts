@@ -26,9 +26,7 @@ describe('Auth', () => {
       'http://127.0.0.1:3000/oauth/group-callback'
     ]);
     expect(meta.scope).toContain('rpc:org.atgrp.requestJoin?aud=*');
-    expect(meta.scope).toContain(
-      'space:at.afterm.ledger?skey=self&collection=at.afterm.expense&collection=at.afterm.payment&collection=at.afterm.revision&action=create'
-    );
+    expect(meta.scope).toContain('space:at.afterm.ledger?skey=self&action=read');
   });
 
   it('lists only the groups a user holds a session for', async () => {
@@ -103,10 +101,13 @@ describe('sign-up', () => {
 });
 
 describe('group scope', () => {
-  it('asks for exactly the skey=self ledger write the policy grants', async () => {
-    const { groupScope, ledgerWritePermission } = await import('./scopes.ts');
+  it('only reads the old ledger space, never writes or creates it', async () => {
+    const { groupScope } = await import('./scopes.ts');
     const { namesFor } = await import('../storage/names.ts');
-    expect(groupScope(namesFor('org.atgrp')).split(' ')).toContain(ledgerWritePermission);
+    const ledger = groupScope(namesFor('org.atgrp'))
+      .split(' ')
+      .filter((s) => s.startsWith('space:at.afterm.ledger'));
+    expect(ledger).toEqual(['space:at.afterm.ledger?skey=self&action=read']);
   });
 
   it('names skey=self on every ledger permission, so the host shows them as one space', async () => {
@@ -115,7 +116,7 @@ describe('group scope', () => {
     const ledger = groupScope(namesFor('org.atgrp'))
       .split(' ')
       .filter((s) => s.startsWith('space:at.afterm.ledger'));
-    expect(ledger.length).toBeGreaterThan(1);
+    expect(ledger.length).toBeGreaterThan(0);
     for (const s of ledger) expect(new URLSearchParams(s.split('?')[1]).get('skey')).toBe('self');
   });
 });
@@ -132,6 +133,14 @@ describe('personal scope', () => {
     const { namesFor } = await import('../storage/names.ts');
     expect(personalScope(namesFor('org.atgrp')).split(' ')).toContain(
       'repo:at.afterm.preferences?action=create&action=update'
+    );
+  });
+
+  it('lets the person keep their history in a personal space on their PDS', async () => {
+    const { personalScope } = await import('./scopes.ts');
+    const { namesFor } = await import('../storage/names.ts');
+    expect(personalScope(namesFor('org.atgrp')).split(' ')).toContain(
+      'space:at.afterm.history?action=read&action=create&action=update&manage=create&collection=at.afterm.historyEntry'
     );
   });
 });

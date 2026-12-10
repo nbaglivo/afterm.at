@@ -1,11 +1,12 @@
 import type { LedgerEntry } from '@aftermath/shared';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import { StorageError } from '../storage/errors.ts';
+import type { HistoryEntry } from '@aftermath/shared';
+import { ConsentRequired, StorageError } from '../storage/errors.ts';
 import type {
   GroupInfo,
   GroupSession,
   GroupStorage,
-  LedgerWrite,
+  HistoryStorage,
   Member,
   PendingInvite,
   PersonalSession,
@@ -53,18 +54,6 @@ export class MemoryStorage implements GroupStorage {
     this.invites.set(invitee, list);
     return { uri: `at:space/${invitee}/org.atgrp.inbox/self/${s.group}/org.atgrp.invite/${this.n++}` };
   }
-  async writeLedger(s: GroupSession, write: LedgerWrite) {
-    if (!(await this.membership(s))) throw new StorageError(403, 'Forbidden');
-    const stamp = { createdBy: s.user, createdAt: this.now() };
-    const record: any = { ...write, ...stamp };
-    if (write.$type === 'at.afterm.revision' && write.record) record.record = { ...write.record, ...stamp };
-    const uri = `at:space/${s.group}/at.afterm.ledger/self/${s.group}/${write.$type}/3k${String(this.n++).padStart(11, '0')}`;
-    const cid = `bafyrei${String(this.n).padStart(52, 'a')}`;
-    const list = this.ledgers.get(s.group) ?? [];
-    list.push({ uri, cid, record });
-    this.ledgers.set(s.group, list);
-    return { uri, cid };
-  }
   async listLedger(s: GroupSession) {
     if (!(await this.membership(s))) throw new StorageError(403, 'NotAuthorized');
     return [...(this.ledgers.get(s.group) ?? [])];
@@ -111,6 +100,28 @@ export class MemoryPreferences implements PreferenceStorage {
   async setLanguage(p: PersonalSession, language: Language) {
     if (this.refuse) throw new StorageError(403, this.refuse);
     this.languages.set(p.user, language);
+  }
+}
+
+/** Each person's history entries, as their personal space would hold them. */
+export class MemoryHistory implements HistoryStorage {
+  entries = new Map<string, Map<string, HistoryEntry>>();
+  refuse: '' | 'consent' | 'down' = '';
+  puts = 0;
+  private check() {
+    if (this.refuse === 'consent') throw new ConsentRequired();
+    if (this.refuse === 'down') throw new StorageError(502, 'UpstreamFailure');
+  }
+  async get(p: PersonalSession, rkey: string) {
+    this.check();
+    return this.entries.get(p.user)?.get(rkey) ?? null;
+  }
+  async put(p: PersonalSession, rkey: string, entry: HistoryEntry) {
+    this.check();
+    this.puts++;
+    if (!this.entries.has(p.user)) this.entries.set(p.user, new Map());
+    this.entries.get(p.user)!.set(rkey, entry);
+    return `at:space/${p.user}/at.afterm.history/self/${p.user}/at.afterm.historyEntry/${rkey}`;
   }
 }
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ledgerWritePermission } from '../auth/scopes.ts';
 import { HostStorage } from './host.ts';
 import { namesFor } from './names.ts';
 import type { Agent } from './types.ts';
@@ -44,10 +43,10 @@ const host = { did: hostDid, handleDomain: '.groups.host.test' };
 const storage = () => new HostStorage(namesFor('org.atgrp'), async () => host, () => '2026-12-05T10:00:00.000Z');
 
 describe('HostStorage as the group', () => {
-  it('sets the join policy to invite, then creates the private, unlisted ledger space', async () => {
+  it('sets the join policy to invite and creates no ledger space', async () => {
     const { agent, calls } = fakeAgent(group);
     await storage().setupGroup({ agent, group, user: alice });
-    expect(calls.map((c) => c.nsid)).toEqual(['com.atproto.space.putRecord', 'com.atproto.space.createSpace']);
+    expect(calls.map((c) => c.nsid)).toEqual(['com.atproto.space.putRecord']);
     expect(calls[0]!.body).toEqual({
       space: `at:space/${group}/org.atgrp.meta/self`,
       repo: group,
@@ -55,79 +54,6 @@ describe('HostStorage as the group', () => {
       rkey: 'self',
       record: { $type: 'org.atgrp.config', joinPolicy: 'invite' }
     });
-    const grant = (role: string) => ({ role, read: true, write: true, permissions: [ledgerWritePermission] });
-    expect(calls[1]!.body).toEqual({
-      spaceType: 'at.afterm.ledger',
-      skey: 'self',
-      policy: {
-        $type: 'org.atgrp.policy',
-        grants: [grant('admin'), grant('member')],
-        publicRead: false,
-        unlisted: true
-      }
-    });
-  });
-
-  it('treats an existing ledger space as already set up', async () => {
-    const { agent } = fakeAgent(group, {
-      'com.atproto.space.createSpace': { status: 400, json: { error: 'SpaceAlreadyExists' } }
-    });
-    await expect(storage().setupGroup({ agent, group, user: alice })).resolves.toBeUndefined();
-  });
-
-  it('writes ledger records as the group with createdBy from the session', async () => {
-    const { agent, calls } = fakeAgent(group, {
-      'com.atproto.space.createRecord': { json: { uri: `${ledger}/${group}/at.afterm.expense/3k1`, cid } }
-    });
-    const forged = {
-      $type: 'at.afterm.expense',
-      title: 'Taxi',
-      amount: 1000,
-      currency: 'EUR',
-      paidBy: bob,
-      split: { $type: 'at.afterm.expense#equal', participants: [alice, bob] },
-      createdBy: bob
-    } as any;
-    const out = await storage().writeLedger({ agent, group, user: alice }, forged);
-    expect(out.cid).toBe(cid);
-    expect(calls[0]!.body).toMatchObject({
-      space: ledger,
-      repo: group,
-      collection: 'at.afterm.expense',
-      validate: false,
-      record: { createdBy: alice, createdAt: '2026-12-05T10:00:00.000Z', paidBy: bob }
-    });
-  });
-
-  it('refuses to write a record its own lexicon would reject on read', async () => {
-    const { agent, calls } = fakeAgent(group);
-    const write = storage().writeLedger({ agent, group, user: alice }, {
-      $type: 'at.afterm.payment',
-      from: alice,
-      to: bob,
-      amount: 5,
-      currency: 'EUR',
-      note: 'x'.repeat(6000)
-    } as any);
-    await expect(write).rejects.toMatchObject({ status: 400, error: 'InvalidRecord' });
-    expect(calls).toHaveLength(0);
-  });
-
-  it('stamps the inner record of an update revision too', async () => {
-    const { agent, calls } = fakeAgent(group, {
-      'com.atproto.space.createRecord': { json: { uri: 'x', cid } }
-    });
-    await storage().writeLedger(
-      { agent, group, user: bob },
-      {
-        $type: 'at.afterm.revision',
-        subject: { uri: `${ledger}/${group}/at.afterm.payment/3k1`, cid } as any,
-        action: 'update',
-        record: { $type: 'at.afterm.payment', from: alice, to: bob, amount: 5, currency: 'EUR' } as any
-      }
-    );
-    expect(calls[0]!.body.collection).toBe('at.afterm.revision');
-    expect(calls[0]!.body.record).toMatchObject({ createdBy: bob, record: { createdBy: bob } });
   });
 
   it('lists every ledger record across pages, with space URIs, skipping invalid ones', async () => {

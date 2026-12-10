@@ -2,7 +2,7 @@
 
 Not yet run. In the session that built v1, the reference group host could
 not be built or started: `just dev` needs Rust, an alpha atproto dev-env
-build, and portless's https proxy on port 443 (sudo). The six scenarios below
+build, and portless's https proxy on port 443 (sudo). Scenarios 1 to 6 below
 pass in `apps/server/src/routes/app.test.ts` against an in-memory host. Run
 them by hand once the real host is up.
 
@@ -20,8 +20,8 @@ harbor.test (password `password`).
    directly.
 3. **A non-member can't read the ledger.** As harbor, connect to the group
    (`POST /api/groups/<did>/connect`): the host grants nothing, and
-   `GET /api/groups/<did>` answers 403 `NotAMember`. Reading the ledger space
-   directly with harbor's credentials answers `SpaceNotFound`.
+   `GET /api/groups/<did>` answers 403 `NotAMember`. The ledger is in the
+   backend's `afterm.db`, so there is no ledger space to read directly any more.
 4. **One member edits and deletes another member's expense, and both show in
    history.** As alice, add "Taxi 9 EUR" split equally. As bob, edit it to 12
    EUR, then delete it. History shows created by alice, edited by bob, deleted by
@@ -32,5 +32,25 @@ harbor.test (password `password`).
 6. **A member who leaves still counts in balances.** As harbor, add an expense
    shared with alice. Then `POST /api/leave/<did>` as harbor (no UI in v1). As
    alice, balances still include harbor's expense, and harbor shows by handle.
+7. **The ledger survives an upgrade and a restart.** For a group made before
+   the ledger moved to `afterm.db`, open it after the upgrade: its expenses
+   and payments appear (copied once from the old space). Add an expense,
+   restart the backend, and it is still there.
+8. **A confirmed expense lands in the person's private history.** As alice, add
+   "Dinner 30 EUR" split equally with bob. It is already in alice's history (she
+   added it). As bob, the group page shows it as "unconfirmed" with a Confirm
+   button; the first time, approve the extra history scope at bob's PDS and
+   confirm again. The badge goes away, and bob's PDS has an
+   `at.afterm.historyEntry` in `at:space/<bob did>/at.afterm.history/self`, key
+   the expense's tid, with `myShare` 1500 and `status` `active`. Read it with
+   bob's session. Then call `com.atproto.space.getRecord` on bob's PDS for that
+   record with no authorization: it answers 401 `AuthMissing`. As alice, edit
+   the amount: bob sees "changed", confirms, and his record keeps the old
+   version in `previous`. Delete it as alice: bob sees "removed", acknowledges,
+   and the record's `status` is `deleted`.
+9. **Past expenses are added in batches.** For a group with expenses from
+   before this feature, open Settings, "Past expenses", and press "Add past
+   expenses": it shows "Added n, m to go" as the count falls 10 at a time, then
+   "Done". A second run writes nothing.
 
 Also confirm the storage README's "Not yet verified live" items.
