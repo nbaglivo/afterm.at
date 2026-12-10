@@ -74,6 +74,7 @@ export const es: Dict = {
     nothing: 'Todavía no hay nada para dividir',
     across: (count: number) => n(count, 'En tu grupo', 'En tus {n} grupos'),
     people: (count: number) => n(count, '{n} persona', '{n} personas'),
+    pending: (count: number) => n(count, '{n} para confirmar', '{n} para confirmar'),
     connectToOpen: 'conectalo para abrirlo',
     allSettled: 'todo saldado',
     chipOwed: (amount: string) => `te deben ${amount}`,
@@ -117,6 +118,10 @@ export const es: Dict = {
     yourSide: 'Tu parte',
     deleted: 'borrado',
     edited: 'editado',
+    status: { unconfirmed: 'Sin confirmar', changed: 'Modificado', removed: 'Eliminado' },
+    confirm: 'Confirmar',
+    acknowledge: 'Dar por visto',
+    waitingOn: (names: string) => `Esperando a: ${names}`,
     paid: (from: string | null, to: string | null) =>
       from === null ? `Le pagaste a ${to}` : to === null ? `${from} te pagó` : `${from} le pagó a ${to}`,
     side: {
@@ -207,6 +212,15 @@ export const es: Dict = {
     moreComing: 'Pronto habrá más idiomas',
     moreComingNote: 'Por ahora, inglés y español',
     animationsHint: 'Las burbujas de gastos suben detrás del resumen y los interruptores ruedan.',
+    pastTitle: 'Gastos anteriores',
+    pastHint: 'Sumá a tu historial personal los gastos en los que participaste antes de que existiera la confirmación.',
+    pastButton: 'Sumar gastos anteriores',
+    pastRunning: (added: number, remaining: number) => `Se sumaron ${added}, faltan ${remaining}…`,
+    pastDone: (added: number) => n(added, 'Listo. Se sumó {n} gasto.', 'Listo. Se sumaron {n} gastos.'),
+    pastSkipped: (count: number) =>
+      n(count, 'No se pudo sumar {n} gasto de un grupo al que no estás conectado.', 'No se pudieron sumar {n} gastos de grupos a los que no estás conectado.'),
+    consentText: 'Afterm.at necesita tu permiso para escribir en tu historial personal.',
+    consentButton: 'Dar permiso',
     accountHint: 'Tus grupos y gastos viven en tu propia cuenta, y van adonde ella vaya.'
   },
   bubbles: [
@@ -245,6 +259,9 @@ export const es: Dict = {
     Deleted: 'Lo borrado no se puede editar',
     NotAdmitted: 'El grupo todavía no te aceptó',
     JoinClosed: 'Este grupo no está sumando miembros',
+    ConsentRequired: 'Afterm.at necesita tu permiso para hacer eso.',
+    NotAParticipant: 'No participaste en este gasto.',
+    Changed: 'Este gasto cambió. Revisalo y probá de nuevo.',
     UpstreamFailure: 'El servidor del grupo no respondió. Probá de nuevo.',
     TitleRequired: 'Falta la descripción',
     TitleTooLong: (p: Params) => `Como máximo ${p.max} caracteres`,

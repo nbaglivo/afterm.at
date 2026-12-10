@@ -48,6 +48,7 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
         <span className="group-card-name">{groupName(info)}</span>
         {summary && <span className="small-note">{t.home.people(summary.members)}</span>}
       </div>
+      {summary && summary.pending > 0 && <span className="badge badge-unconfirmed">{t.home.pending(summary.pending)}</span>}
       <div className="chip-row">
         {!summary ? (
           info.connected === false ? <span className="chip">{t.home.connectToOpen}</span> : <Bone w={150} h={30} r={999} />

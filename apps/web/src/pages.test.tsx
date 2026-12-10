@@ -30,6 +30,7 @@ const view = (isAdmin: boolean) => ({
   ],
   people: { [alice]: 'alice.test', [bob]: 'bob.test' },
   items: [],
+  confirmations: {},
   balances: {},
   transfers: []
 });
@@ -645,5 +646,95 @@ describe('language when signed in', () => {
     expect(await screen.findByText('El servidor del grupo no respondió. Probá de nuevo.', { exact: false })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Volver a ingresar' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
+  });
+});
+
+describe('history in the overview and Settings', () => {
+  const base = (pending: number) => ({
+    'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+    'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }] } },
+    [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: {
+      json: { groups: [{ did: group, displayName: 'Trip', members: 2, balance: {}, spent: {}, pending }] }
+    },
+    'GET /api/invites': { json: { invites: [] } }
+  });
+
+  it('Home shows the pending count of a group when above 0', async () => {
+    mockApi(base(3));
+    render(<App />);
+    expect(await screen.findByText('3 to confirm')).toBeTruthy();
+    cleanup();
+    mockApi(base(0));
+    render(<App />);
+    await screen.findByText('all settled up');
+    expect(screen.queryByText(/to confirm/)).toBeNull();
+  });
+
+  it('Settings runs batches until nothing remains, showing progress', async () => {
+    at('/settings');
+    const answers = [
+      { written: 50, remaining: 20 },
+      { written: 20, remaining: 0 }
+    ];
+    const calls = mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 70 } },
+      'POST /api/history/past': () => ({ json: answers.shift() })
+    });
+    render(<App />);
+    const button = await screen.findByRole('button', { name: 'Add past expenses' });
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(button);
+    expect(await screen.findByText('Done. Added 70 expenses.')).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(2);
+  });
+
+  it('Settings stops when a batch writes nothing and says what was left out', async () => {
+    at('/settings');
+    const calls = mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 4 } },
+      'POST /api/history/past': { json: { written: 0, remaining: 4 } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    expect(await screen.findByText(/4 expenses from groups you're not connected to couldn't be added/)).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'POST /api/history/past')).toHaveLength(1);
+  });
+
+  it('Settings stops running batches once left', async () => {
+    at('/settings');
+    let resolve!: (r: Response) => void;
+    let posts = 0;
+    mockApi({ ...base(0), 'GET /api/history/past': { json: { remaining: 9 } } });
+    const real = fetch as unknown as (i: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && input === '/api/history/past') {
+        posts++;
+        return new Promise<Response>((r) => (resolve = r));
+      }
+      return real(input, init);
+    });
+    const view = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    await waitFor(() => expect(posts).toBe(1));
+    view.unmount();
+    resolve(new Response(JSON.stringify({ written: 5, remaining: 4 }), { status: 200 }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(posts).toBe(1);
+  });
+
+  it('Settings shows an error and the permission notice on ConsentRequired', async () => {
+    at('/settings');
+    mockApi({
+      ...base(0),
+      'GET /api/history/past': { json: { remaining: 2 } },
+      'POST /api/history/past': { status: 403, json: { error: 'ConsentRequired' } },
+      'POST /api/login': { json: { url: 'https://pds.test/auth' } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add past expenses' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Give permission' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/auth'));
   });
 });

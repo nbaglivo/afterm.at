@@ -564,3 +564,9 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 }
 .dd-soon .dd-code { background: var(--pink); color: var(--rose); font-size: 15px; }
 .dd-soon b { display: block; color: var(--ink-2); font-weight: 600; font-size: 14px; }
+
+.badge { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font: 600 11px var(--mono); background: var(--line-2); color: var(--muted); }
+.badge-unconfirmed { background: var(--neg-bg); }
+.badge-changed { background: var(--lav); }
+.badge-removed { background: var(--line-2); }
+.ledger .what .btn { margin-left: 8px; }

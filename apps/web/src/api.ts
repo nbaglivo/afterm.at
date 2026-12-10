@@ -38,7 +38,9 @@ export type GroupView = {
   items: LedgerItem[];
   balances: Balances;
   transfers: Transfer[];
+  confirmations: Record<string, Confirmation>;
 };
+export type Confirmation = { mine: 'unconfirmed' | 'changed' | 'removed' | null; waiting: string[] };
 export type Me = { did: string; handle?: string; language?: 'en' | 'es' | null };
 export type GroupSummary = GroupInfo & {
   members: number;
@@ -46,6 +48,8 @@ export type GroupSummary = GroupInfo & {
   balance: Record<string, number>;
   /** What expenses added up to since the asked date, per currency. */
   spent: Record<string, number>;
+  /** Expenses waiting for my confirmation. */
+  pending: number;
 };
 
 const g = (group: string) => `/api/groups/${encodeURIComponent(group)}`;
@@ -72,6 +76,9 @@ export const api = {
   addPayment: (group: string, draft: unknown) => request<{ uri: string }>('POST', `${g(group)}/payments`, draft),
   edit: (group: string, uri: string, draft: object) => request('PUT', `${g(group)}/items`, { uri, ...draft }),
   remove: (group: string, uri: string) => request('DELETE', `${g(group)}/items`, { uri }),
+  confirm: (group: string, uri: string, cid: string) => request<{ ok: true }>('POST', `${g(group)}/items/confirm`, { uri, cid }),
+  pastHistory: () => request<{ remaining: number }>('GET', '/api/history/past'),
+  pastHistoryBatch: () => request<{ written: number; remaining: number }>('POST', '/api/history/past'),
   history: (group: string, uri: string) =>
     request<{ item: LedgerItem }>('GET', `${g(group)}/history?uri=${encodeURIComponent(uri)}`)
 };
