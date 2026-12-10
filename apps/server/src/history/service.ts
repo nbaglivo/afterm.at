@@ -106,7 +106,7 @@ export class HistoryService {
    * Writes up to `limit` seeded rows into the person's history. A row is written only while its expense is live,
    * the person takes part and it is still the version that was seeded; every other row is dropped, so each batch
    * makes progress (edited expenses then show up as unconfirmed). Rows of groups `load` can't open are left alone.
-   * A row the PDS refuses (a 4xx other than consent) is left in place, counted in `failed` and not selected again
+   * A row the PDS refuses (a 4xx other than consent, 401 or 429) is left in place, counted in `failed` and not selected again
    * in this process, so it can't block the rows after it. Any other failure stops the batch; `written` counts what
    * was saved before it, `processed` that plus the dropped rows.
    */
@@ -190,9 +190,17 @@ export class HistoryService {
   }
 }
 
-/** The PDS turning down this one record (4xx), as opposed to consent, an outage or the network. */
+/**
+ * The PDS turning down this one record (4xx), as opposed to consent, an outage or the network. A 401 (the
+ * session) and a 429 (rate limit) are about the person, not the row: they stop the batch like a 5xx.
+ */
 const isRefusal = (e: unknown) =>
-  e instanceof StorageError && !(e instanceof ConsentRequired) && e.status >= 400 && e.status < 500;
+  e instanceof StorageError &&
+  !(e instanceof ConsentRequired) &&
+  e.status >= 400 &&
+  e.status < 500 &&
+  e.status !== 401 &&
+  e.status !== 429;
 
 const nameOf = (g: GroupInfo) => {
   const name = g.displayName ?? g.handle;

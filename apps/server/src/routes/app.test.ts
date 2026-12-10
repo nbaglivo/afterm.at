@@ -830,6 +830,21 @@ describe('past expenses', () => {
       expect(history.puts).toBe(puts);
     });
 
+    for (const status of [401, 429]) {
+      it(`a ${status} stops the batch with 502 and the row is tried again next time`, async () => {
+        const [bad] = await three();
+        const put = history.put.bind(history);
+        refuse(bad!, new StorageError(status, 'Nope'));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const res = await past();
+        warn.mockRestore();
+        expect(res.status).toBe(502);
+        expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 0, processed: 0, failed: 0, remaining: 3 });
+        history.put = put;
+        expect(await (await past()).json()).toEqual({ written: 3, processed: 3, failed: 0, remaining: 0 });
+      });
+    }
+
     it('a 5xx still stops the batch with 502', async () => {
       const [bad] = await three();
       refuse(bad!, new StorageError(503, 'Unavailable'));
