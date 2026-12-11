@@ -72,7 +72,9 @@ Three tools:
   among all members, and it uses the group's usual currency.
 - `get_balance`: shows your balance in a group.
 
-A repeat of the same expense within 2 minutes is refused as a duplicate.
+A repeat of the same expense within 2 minutes isn't added again: the assistant
+gets back the existing expense as already added, and can add it anyway only
+after you confirm you meant a second one.
 
 A group must be connected in the web app first: open it in Afterm.at and
 connect it once. `list_groups` only shows connected groups as ready. A group
