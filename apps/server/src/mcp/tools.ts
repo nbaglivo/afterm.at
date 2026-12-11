@@ -67,7 +67,7 @@ export type Balance = { ok: true; group: GroupRef; balance: Money[]; transfers: 
 
 /** An expense the same person added this recently, with the same content, is taken for a retry. */
 export const DEDUPE_WINDOW_MS = 120_000;
-export const HISTORY_NOTE = 'Your private history entry will be waiting for you to confirm next time you open Afterm.at.';
+export const HISTORY_NOTE = 'Your private history entry may need confirming next time you open Afterm.at.';
 
 const fail = (code: ToolError['code'], message: string, more: Partial<ToolError> = {}): ToolError => ({ ok: false, code, message, ...more });
 const money = (minor: number, currency: string): Money => ({ minor, currency, text: formatAmount(minor, currency) });

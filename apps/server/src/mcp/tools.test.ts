@@ -207,7 +207,7 @@ describe('addExpense', () => {
     auth.noPersonal.add(alice);
     const out = await added(beer);
     expect(out.historyNote).toBe(
-      'Your private history entry will be waiting for you to confirm next time you open Afterm.at.'
+      'Your private history entry may need confirming next time you open Afterm.at.'
     );
   });
 
