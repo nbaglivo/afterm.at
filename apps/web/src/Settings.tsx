@@ -78,7 +78,7 @@ export function Settings({ me, onSignOut }: Props) {
       </section>
       <ConnectedAssistants />
       <p className="muted small-note">
-        <Link to={paths.privacy}>{t.privacy.title}</Link>
+        <Link to={paths.support}>{t.support.title}</Link> · <Link to={paths.privacy}>{t.privacy.title}</Link>
       </p>
       {status === 'saved' && (
         <p className="ok" role="status">

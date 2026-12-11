@@ -108,6 +108,7 @@ export function Footer() {
         <span>
           Afterm<span className="rose">.at</span>
         </span>
+        <Link to={paths.support}>{t.support.link}</Link>
         <Link to={paths.privacy}>{t.privacy.link}</Link>
       </span>
       <AnimationsSwitch />

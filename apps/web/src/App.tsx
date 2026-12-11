@@ -10,7 +10,7 @@ import { I18nProvider, type Language, detectLanguage, pendingLanguage, useI18n }
 import { ItemPage } from './ItemPage.tsx';
 import { Login } from './Login.tsx';
 import { NewGroup } from './NewGroup.tsx';
-import { Privacy } from './Privacy.tsx';
+import { Privacy, Support } from './Doc.tsx';
 import { paths, route as routeOf, usePath } from './router.ts';
 import { Settings } from './Settings.tsx';
 import { SettleUp } from './SettleUp.tsx';
@@ -62,6 +62,7 @@ function Root() {
   if (me === undefined) return <Boot />;
   const route = routeOf(path, location.search);
   if (route.page === 'privacy') return <Privacy />;
+  if (route.page === 'support') return <Support />;
   if (route.page === 'assistants') return <Assistants />;
   if (me === null) {
     const returnTo =

@@ -2,10 +2,10 @@ import { plural } from './plural.ts';
 
 export type Params = Record<string, string | number>;
 
-/** Privacy policy text: `code` in backticks; privacy@afterm.at becomes a mail link. */
-export type PrivacyLine = string | { lead: string; text: string };
-export type PrivacyBlock = { text: string } | { lead: string; text: string } | { items: PrivacyLine[] };
-export type PrivacySection = { title: string; blocks: PrivacyBlock[] };
+/** Text for plain document pages: `code` in backticks, [words](/path) for an in-app link, and an @afterm.at address becomes a mail link. */
+export type DocLine = string | { lead: string; text: string };
+export type DocBlock = { text: string } | { lead: string; text: string } | { items: DocLine[] };
+export type DocSection = { title: string; blocks: DocBlock[] };
 const n = (count: number, one: string, other: string) => plural('en', count, { one, other });
 
 /** The source dictionary: every other language has exactly these keys. */
@@ -319,6 +319,61 @@ export const en = {
     disconnectAfter: '. Its access stops at once.',
     linkLabel: 'How to connect'
   },
+  support: {
+    link: 'Help',
+    title: 'Help and support',
+    intro: [
+      "Something not working, or a question about Afterm.at? Write to support@afterm.at. Tell us your handle, the group, what you did and what happened, with a screenshot if you have one. We'll never ask for your password."
+    ],
+    sections: [
+      {
+        title: 'Signing in',
+        blocks: [
+          {
+            items: [
+              'You sign in with your AT Protocol account, such as a Bluesky account: type your handle (for example alice.bsky.social), then approve Afterm.at with your provider.',
+              'Forgot your password? Reset it with your account provider (for Bluesky, at bsky.app). Afterm.at never sees or stores it.',
+              'No account yet? [Create one](/signup) with Bluesky, Eurosky or another provider.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Groups',
+        blocks: [
+          {
+            items: [
+              'A group you were invited to shows up once you accept the invite.',
+              "Open each group once in Afterm.at to connect it. Until then its expenses can't be loaded, and assistants can't use it.",
+              'To fix a wrong expense, open it in its group and edit or delete it.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'AI assistants (ChatGPT, Claude)',
+        blocks: [
+          {
+            items: [
+              '[Connect ChatGPT or Claude](/assistants) by adding the connector URL `https://afterm.at/mcp`.',
+              "If the assistant says a group isn't connected, open that group in Afterm.at and connect it, then ask again.",
+              "Asking twice for the same expense within 2 minutes doesn't add it twice: the assistant says it's already there, and adds it again only if you tell it to.",
+              "Assistants can't edit or delete expenses. Do that in Afterm.at.",
+              "To stop an assistant, disconnect it in [Settings](/settings), under Connected assistants. Signing out doesn't disconnect it."
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Your data',
+        blocks: [
+          {
+            text: 'The [privacy policy](/privacy) explains what Afterm.at keeps. To have your data removed, write to privacy@afterm.at.'
+          }
+        ]
+      }
+    ] as DocSection[]
+  },
   privacy: {
     link: 'Privacy',
     title: 'Privacy policy',
@@ -459,7 +514,7 @@ export const en = {
         ]
       },
       { title: 'Contact', blocks: [{ text: 'Questions about privacy: privacy@afterm.at.' }] }
-    ] as PrivacySection[]
+    ] as DocSection[]
   },
   errors: {
     Error: 'Something went wrong. Try again.',

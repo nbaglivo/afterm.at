@@ -314,6 +314,61 @@ export const es: Dict = {
     disconnectAfter: '. Su acceso se corta al instante.',
     linkLabel: 'Cómo conectarlo'
   },
+  support: {
+    link: 'Ayuda',
+    title: 'Ayuda y soporte',
+    intro: [
+      '¿Algo no funciona o tenés una pregunta sobre Afterm.at? Escribí a support@afterm.at. Contanos tu usuario, el grupo, qué hiciste y qué pasó, con una captura si tenés. Nunca te vamos a pedir tu contraseña.'
+    ],
+    sections: [
+      {
+        title: 'Ingresar',
+        blocks: [
+          {
+            items: [
+              'Ingresás con tu cuenta de AT Protocol, como una cuenta de Bluesky: escribí tu usuario (por ejemplo alice.bsky.social) y aprobá Afterm.at en tu proveedor.',
+              '¿Te olvidaste la contraseña? Cambiala desde tu proveedor de cuenta (en Bluesky, en bsky.app). Afterm.at nunca la ve ni la guarda.',
+              '¿Todavía no tenés cuenta? [Creá una](/signup) con Bluesky, Eurosky u otro proveedor.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Grupos',
+        blocks: [
+          {
+            items: [
+              'Un grupo al que te invitaron aparece cuando aceptás la invitación.',
+              'Abrí cada grupo una vez en Afterm.at para conectarlo. Hasta entonces no se pueden cargar sus gastos y los asistentes no lo pueden usar.',
+              'Para corregir un gasto, abrilo en su grupo y editalo o borralo.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Asistentes de IA (ChatGPT, Claude)',
+        blocks: [
+          {
+            items: [
+              '[Conectá ChatGPT o Claude](/assistants) agregando la URL del conector `https://afterm.at/mcp`.',
+              'Si el asistente dice que un grupo no está conectado, abrí ese grupo en Afterm.at, conectalo y volvé a pedírselo.',
+              'Si pedís el mismo gasto dos veces en menos de 2 minutos, no se agrega dos veces: el asistente te avisa que ya está y lo vuelve a agregar solo si se lo pedís.',
+              'Los asistentes no pueden editar ni borrar gastos. Eso se hace en Afterm.at.',
+              'Para frenar un asistente, desconectalo en [Ajustes](/settings), en Asistentes conectados. Cerrar sesión no lo desconecta.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Tus datos',
+        blocks: [
+          {
+            text: 'La [política de privacidad](/privacy) explica qué guarda Afterm.at. Para que borremos tus datos, escribí a privacy@afterm.at.'
+          }
+        ]
+      }
+    ]
+  },
   privacy: {
     link: 'Privacidad',
     title: 'Política de privacidad',

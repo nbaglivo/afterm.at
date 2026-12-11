@@ -942,3 +942,25 @@ describe('privacy policy', () => {
     expect((await screen.findByRole('link', { name: 'Privacy' })).getAttribute('href')).toBe('/privacy');
   });
 });
+
+describe('support page', () => {
+  it('opens signed out, with mail and in-app links', async () => {
+    at('/support');
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Help and support' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'support@afterm.at' }).getAttribute('href')).toBe('mailto:support@afterm.at');
+    expect(screen.getByRole('link', { name: 'Connect ChatGPT or Claude' }).getAttribute('href')).toBe('/assistants');
+    expect(screen.getByRole('link', { name: 'privacy policy' }).getAttribute('href')).toBe('/privacy');
+    expect(screen.getByText('https://afterm.at/mcp').tagName).toBe('CODE');
+    fireEvent.click(screen.getByRole('button', { name: 'Español' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Ayuda y soporte' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Conectá ChatGPT o Claude' }).getAttribute('href')).toBe('/assistants');
+  });
+
+  it('is linked from the sign-in page footer', async () => {
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect((await screen.findByRole('link', { name: 'Help' })).getAttribute('href')).toBe('/support');
+  });
+});
