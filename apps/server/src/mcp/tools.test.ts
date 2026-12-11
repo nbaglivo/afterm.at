@@ -157,6 +157,12 @@ describe('addExpense', () => {
     expect(sameAgain.status).toBe('duplicate');
   });
 
+  it('adds once when two identical calls run together', async () => {
+    const [a, b] = await Promise.all([addExpense(d, alice, beer), addExpense(d, alice, beer)]);
+    expect([a, b].map((o) => (o.ok ? o.status : o.code))).toEqual(['added', 'duplicate']);
+    expect(await ledgerSize()).toBe(2);
+  });
+
   it('adds again after 120 s', async () => {
     await added(beer);
     clock += 121_000;
@@ -343,6 +349,15 @@ describe('listGroups', () => {
   it('lists only connected groups without a personal session', async () => {
     auth.noPersonal.add(alice);
     expect((await listGroups(d, alice)).groups.map((g) => g.id)).toEqual([household]);
+  });
+
+  it('lists a group the user left as not connected', async () => {
+    const agent = await auth.personalAgent(alice);
+    await storage.leaveGroup({ agent: agent!, user: alice }, household);
+    const g = (await listGroups(d, alice)).groups.find((x) => x.id === household)!;
+    expect(g.connected).toBe(false);
+    expect(g.members).toBeUndefined();
+    expect(g.usualCurrency).toBeUndefined();
   });
 
   it('still lists a group whose members cannot be read', async () => {

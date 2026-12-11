@@ -16,6 +16,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import { createExpenses, stripStamp, validSplit } from '../expenses/service.ts';
+import { type McpDeps, mcpRoutes } from '../mcp/server.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup } from '../profiles.ts';
 import type { HistoryService } from '../history/service.ts';
@@ -48,6 +49,8 @@ type Deps = {
   historyTimeoutMs?: number;
   /** The authorization server for MCP clients; left out, its routes don't exist. */
   oauth?: OAuthDeps;
+  /** The MCP endpoint at /mcp; left out, it doesn't exist. */
+  mcp?: McpDeps;
 };
 const LOGIN_COOKIE = 'afterm_login';
 const RETURN_COOKIE = 'afterm_return';
@@ -92,7 +95,8 @@ export function createApp({
   avatars = async () => ({}),
   preferencesTimeoutMs = 1500,
   historyTimeoutMs = 3000,
-  oauth
+  oauth,
+  mcp
 }: Deps) {
   const app = new Hono<Env>();
   const expenses = createExpenses({ auth, storage, ledger, history, historyTimeoutMs });
@@ -107,6 +111,9 @@ export function createApp({
     console.error(err);
     return c.json({ error: 'InternalError', message: 'Something went wrong' }, 500);
   });
+
+  // Outside /api: bearer tokens, not the session cookie.
+  if (mcp) app.route('/', mcpRoutes(mcp));
 
   // Mutations must be JSON: a cross-site form can't send that without CORS.
   app.use('/api/*', async (c, next) => {

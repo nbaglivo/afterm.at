@@ -175,7 +175,8 @@ export async function listGroups(d: ToolDeps, user: string, query?: string): Pro
         if (!g.connected) return g;
         try {
           const opened = await d.expenses.open(user, g.id);
-          if (!opened.ok) return g;
+          // A session for a group the person left (or lost) must not look usable.
+          if (!opened.ok) return { ...g, connected: false };
           const [dids, view] = await Promise.all([d.expenses.memberDids(opened.session), d.expenses.view(opened.session)]);
           return { ...g, members: refsOf(await people(d, dids), dids), usualCurrency: usualCurrency(view.items) };
         } catch {
@@ -232,10 +233,29 @@ function parse(amount: string, currency: string): number | ToolError {
   }
 }
 
+// Per (user, group): an assistant retrying a slow add_expense must find the first write in the dedupe check.
+const running = new Map<string, Promise<unknown>>();
+
+function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (running.get(key) ?? Promise.resolve()).then(fn);
+  const tail = run.then(
+    () => {},
+    () => {}
+  );
+  running.set(key, tail);
+  void tail.then(() => {
+    if (running.get(key) === tail) running.delete(key);
+  });
+  return run;
+}
+
 export async function addExpense(d: ToolDeps, user: string, input: AddExpenseInput): Promise<AddedExpense | ToolError> {
   const opened = await openGroup(d, user, input.group);
   if ('ok' in opened) return opened;
-  const { group, session } = opened;
+  return oneAtATime(`${user} ${opened.group.id}`, () => addTo(d, user, input, opened));
+}
+
+async function addTo(d: ToolDeps, user: string, input: AddExpenseInput, { group, session }: Open): Promise<AddedExpense | ToolError> {
   const [dids, before] = await Promise.all([d.expenses.memberDids(session), d.expenses.view(session)]);
 
   const currency = input.currency ? input.currency.trim().toUpperCase() : usualCurrency(before.items);

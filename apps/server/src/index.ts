@@ -4,7 +4,8 @@ import { Auth } from './auth/oauth.ts';
 import { FileStore } from './auth/store.ts';
 import { loadConfig } from './config.ts';
 import { OAuthStore } from './oauth/store.ts';
-import { createAvatarLookup } from './profiles.ts';
+import { createProfiles } from './profiles.ts';
+import { createExpenses } from './expenses/service.ts';
 import { createApp } from './routes/app.ts';
 import { scheduleBackups } from './storage/backup.ts';
 import { openDatabase, SqliteLedger } from './storage/ledger-db.ts';
@@ -26,6 +27,9 @@ const db = openDatabase(join(config.dataDir, 'afterm.db'));
 scheduleBackups(db, join(config.dataDir, 'backups'));
 const ledger = new MigratingLedger(new SqliteLedger(db), storage);
 const history = new HistoryService(new SqliteConfirmations(db), new PdsHistory());
+const profiles = createProfiles();
+const oauthStore = new OAuthStore(db);
+const resource = `${config.publicUrl}/mcp`;
 const app = createApp({
   auth,
   storage,
@@ -33,12 +37,19 @@ const app = createApp({
   history,
   preferences: { getLanguage, setLanguage },
   config,
-  avatars: createAvatarLookup(),
-  oauth: {
-    store: new OAuthStore(db),
+  avatars: profiles.avatars,
+  oauth: { store: oauthStore, issuer: config.publicUrl, resource, webUrl: config.webUrl },
+  mcp: {
+    store: oauthStore,
     issuer: config.publicUrl,
-    resource: `${config.publicUrl}/mcp`,
-    webUrl: config.webUrl
+    resource,
+    tools: {
+      auth,
+      storage,
+      expenses: createExpenses({ auth, storage, ledger, history, historyTimeoutMs: 3000 }),
+      displayNames: profiles.displayNames,
+      webUrl: config.webUrl
+    }
   }
 });
 
