@@ -3,6 +3,7 @@ import type { Expense, Payment } from '@aftermath/shared/split';
 import { useState } from 'react';
 import { api } from './api.ts';
 import { Button, Link, PageHead } from './bits.tsx';
+import { DeleteDialog } from './DeleteDialog.tsx';
 import { ConfirmButton, ConsentNotice, StatusBadge, Waiting, isConsent, useConfirm } from './Confirm.tsx';
 import { ExpenseForm } from './ExpenseForm.tsx';
 import { expenseToForm, paymentToForm } from './form.ts';
@@ -48,6 +49,7 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
   const { t } = useI18n();
   const state = useGroup(group);
   const [error, setError] = useState<unknown>(null);
+  const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const confirmer = useConfirm(group, state.reload);
   const back = () => navigate(paths.group(group));
@@ -117,21 +119,33 @@ export function ItemPage({ group, uri, me }: { group: string; uri: string; me: s
               <History steps={item.history} people={view.people} />
               {!item.deleted && (
                 <div className="actions">
-                  <Button
-                    className="btn btn-danger"
-                    busy={deleting}
-                    onClick={() => {
-                      if (!confirm(t.item.confirmDelete)) return;
-                      setDeleting(true);
-                      api.remove(group, uri).then(back, (e) => {
-                        setError(e);
-                        setDeleting(false);
-                      });
-                    }}
-                  >
+                  <Button className="btn btn-danger" onClick={() => setAsking(true)}>
                     {t.item.delete}
                   </Button>
                 </div>
+              )}
+              {asking && !item.deleted && (
+                <DeleteDialog
+                  payment={r?.$type === 'at.afterm.payment'}
+                  subtitle={
+                    r?.$type === 'at.afterm.expense'
+                      ? `${r.title} · ${money(r.amount, r.currency)}`
+                      : summary(t, r, view.people)
+                  }
+                  steps={item.history}
+                  people={view.people}
+                  busy={deleting}
+                  onCancel={() => setAsking(false)}
+                  onConfirm={() => {
+                    setError(null);
+                    setDeleting(true);
+                    api.remove(group, uri).then(back, (e) => {
+                      setError(e);
+                      setDeleting(false);
+                      setAsking(false);
+                    });
+                  }}
+                />
               )}
               {error !== null && <p className="error">{errorText(t, error)}</p>}
             </>

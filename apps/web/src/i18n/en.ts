@@ -213,7 +213,11 @@ export const en = {
     deletedNotice: 'This was deleted. It stays in the history.',
     editExpense: 'Edit expense',
     editPayment: 'Edit payment',
-    confirmDelete: 'Delete this? It stays in the history.',
+    deleteExpenseTitle: 'Delete this expense?',
+    deletePaymentTitle: 'Delete this payment?',
+    deletedNow: 'Deleted by you · now',
+    deleteNote: 'Nothing is erased: it moves to the history and balances update.',
+    keep: 'Keep it',
     delete: 'Delete'
   },
   settings: {

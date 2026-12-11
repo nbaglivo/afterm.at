@@ -213,7 +213,11 @@ export const es: Dict = {
     deletedNotice: 'Esto se borró. Queda en el historial.',
     editExpense: 'Editar gasto',
     editPayment: 'Editar pago',
-    confirmDelete: '¿Querés borrarlo? Queda en el historial.',
+    deleteExpenseTitle: '¿Borrar este gasto?',
+    deletePaymentTitle: '¿Borrar este pago?',
+    deletedNow: 'Borrado por vos · ahora',
+    deleteNote: 'No se pierde nada: pasa al historial y los saldos se actualizan.',
+    keep: 'Dejarlo',
     delete: 'Borrar'
   },
   settings: {

@@ -60,7 +60,12 @@ const at = (path: string) => {
 const P = `/groups/${encodeURIComponent(group)}`;
 beforeEach(() => {
   at(P);
-  vi.stubGlobal('confirm', () => true);
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
 });
 afterEach(() => {
   cleanup();
@@ -224,6 +229,15 @@ describe('an item', () => {
 
     fireEvent.click(await screen.findByRole('link', { name: 'Taxi' }));
     fireEvent.click(await screen.findByRole('button', { name: /delete/i }));
+    let dialog = screen.getByRole('dialog', { name: /delete this expense/i });
+    expect(within(dialog).getByText(/deleted by you/i)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /keep it/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.some((c) => c.key === `DELETE ${G}/items`)).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /delete/i }));
+    dialog = screen.getByRole('dialog', { name: /delete this expense/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }));
     await waitFor(() => expect(calls.some((c) => c.key === `DELETE ${G}/items`)).toBe(true));
     expect(calls.find((c) => c.key === `DELETE ${G}/items`)!.body).toEqual({ uri });
   });

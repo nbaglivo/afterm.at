@@ -120,6 +120,13 @@ export const LogoMark = () => (
   </svg>
 );
 
+/** A bin, drawn in fine lines like the expense icons. */
+export const TrashIcon = () => (
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+  </svg>
+);
+
 export const Info = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ flex: 'none', marginTop: 2 }}>
     <circle cx="12" cy="12" r="9" />
