@@ -94,7 +94,7 @@ const isPrivateIPv4 = (h: string): boolean => {
 
 /** IP literals and localhost names only; DNS is not resolved. */
 const isPrivateHost = (hostname: string): boolean => {
-  const h = hostname.toLowerCase();
+  const h = hostname.toLowerCase().replace(/\.$/, '');
   if (h === 'localhost' || h.endsWith('.localhost')) return true;
   if (h.startsWith('[')) {
     const v6 = h.slice(1, -1);

@@ -208,15 +208,15 @@ describe('OAuthStore', () => {
     expect(count('oauth_codes')).toBe(0);
   });
 
-  it('purges expired access tokens and long-rotated refresh tokens on refresh', () => {
+  it('purges expired access tokens but keeps rotated refresh tokens for reuse detection', () => {
     const { pair } = connected();
     const next = store.refresh(pair.refreshToken, 'a') as Exclude<ReturnType<typeof store.refresh>, 'reused' | null>;
     expect(count('oauth_tokens')).toBe(4);
     advance(3601);
     store.refresh(next.refreshToken, 'a');
-    expect(count('oauth_tokens')).toBe(3);
-    expect(store.refresh(pair.refreshToken, 'a')).toBeNull();
-    expect(store.connections(alice)).toHaveLength(1);
+    expect(count('oauth_tokens')).toBe(4);
+    expect(store.refresh(pair.refreshToken, 'a')).toBe('reused');
+    expect(store.connections(alice)).toEqual([]);
   });
 
   it('round-trips a client', () => {

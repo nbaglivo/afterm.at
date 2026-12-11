@@ -103,6 +103,8 @@ describe('fetchCimd', () => {
   it.each([
     'https://localhost/c.json',
     'https://app.localhost/c.json',
+    'https://localhost./c.json',
+    'https://app.localhost./c.json',
     'https://127.0.0.1/c.json',
     'https://10.0.0.5/c.json',
     'https://172.16.0.1/c.json',

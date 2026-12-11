@@ -332,10 +332,9 @@ export class OAuthStore {
     }
     this.db
       .prepare(
-        `DELETE FROM oauth_tokens WHERE connection_id = ?
-           AND ((kind = 'access' AND expires_at <= ?) OR (kind = 'refresh' AND rotated_at <= ?))`
+        `DELETE FROM oauth_tokens WHERE connection_id = ? AND kind = 'access' AND expires_at <= ?`
       )
-      .run(r.connection_id, this.now(), this.now() - REUSE_GRACE_S * 1000);
+      .run(r.connection_id, this.now());
     this.db.prepare('UPDATE oauth_tokens SET rotated_at = ? WHERE token_hash = ?').run(this.now(), hash);
     return this.issueTokens(r.connection_id, r.resource, r.scope);
   }
