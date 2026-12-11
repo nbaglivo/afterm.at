@@ -35,7 +35,7 @@ function addedText(out: AddedExpense): string {
   const { expense, group } = out;
   const what = `"${expense.title}" (${expense.amount.text}) to ${group.name}, split among ${expense.participants.length}.`;
   const zero = `0.00 ${expense.amount.currency}`;
-  const lead = out.status === 'duplicate' ? `Already added a minute ago: ${what}` : `Added ${what}`;
+  const lead = out.status === 'duplicate' ? `Already added just now: ${what}` : `Added ${what}`;
   const text = `${lead} Your balance there: ${moneyText(out.balance, zero)}.`;
   return out.historyNote ? `${text} ${out.historyNote}` : text;
 }

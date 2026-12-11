@@ -175,7 +175,7 @@ describe('tools', () => {
     await call(token, 'add_expense', args);
     const out = await call(token, 'add_expense', args);
     expect(out.structuredContent.status).toBe('duplicate');
-    expect(out.content[0].text).toMatch(/^Already added a minute ago: /);
+    expect(out.content[0].text).toMatch(/^Already added just now: /);
   });
 
   it('list_groups and get_balance answer', async () => {
