@@ -25,6 +25,7 @@ export const paths = {
   addExpense: (group?: string) => (group ? `${g(group)}/expenses/new` : '/expenses/new'),
   group: g,
   settle: (group: string) => `${g(group)}/settle`,
+  groupSettings: (group: string) => `${g(group)}/settings`,
   item: (group: string, uri: string) => `${g(group)}/items/${encodeURIComponent(uri)}`
 };
 
@@ -35,6 +36,7 @@ export type Route =
   | { page: 'addExpense'; group?: string }
   | { page: 'group'; group: string }
   | { page: 'settle'; group: string }
+  | { page: 'groupSettings'; group: string }
   | { page: 'item'; group: string; uri: string }
   | { page: 'authorize'; request: string };
 
@@ -43,11 +45,12 @@ export function route(path: string, search = ''): Route {
   if (path === '/groups/new') return { page: 'newGroup' };
   if (path === '/settings' || path === '/settings/') return { page: 'settings' };
   if (path === '/expenses/new') return { page: 'addExpense' };
-  const m = /^\/groups\/([^/]+)(?:\/(expenses\/new|settle|items\/([^/]+)))?\/?$/.exec(path);
+  const m = /^\/groups\/([^/]+)(?:\/(expenses\/new|settle|settings|items\/([^/]+)))?\/?$/.exec(path);
   if (!m) return { page: 'home' };
   const group = decodeURIComponent(m[1]!);
   if (m[2] === 'expenses/new') return { page: 'addExpense', group };
   if (m[2] === 'settle') return { page: 'settle', group };
+  if (m[2] === 'settings') return { page: 'groupSettings', group };
   if (m[3]) return { page: 'item', group, uri: decodeURIComponent(m[3]) };
   return { page: 'group', group };
 }

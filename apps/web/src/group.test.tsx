@@ -367,3 +367,25 @@ describe('confirmations', () => {
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeTruthy();
   });
 });
+
+describe('group settings', () => {
+  it('opens from the group page', async () => {
+    mockApi(routes());
+    render(<App />);
+    const link = await screen.findByRole('link', { name: 'Group settings' });
+    expect(link.getAttribute('href')).toBe(`${P}/settings`);
+  });
+
+  it("shows the group's DID and copies it", async () => {
+    at(`${P}/settings`);
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    mockApi(routes());
+    render(<App />);
+    expect(await screen.findByText(group)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Group settings' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(group);
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+  });
+});

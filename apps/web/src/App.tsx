@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Authorize } from './Authorize.tsx';
 import { AddExpense, PickGroup } from './AddExpense.tsx';
 import { type Me, api } from './api.ts';
+import { GroupSettings } from './GroupSettings.tsx';
 import { GroupPage } from './GroupPage.tsx';
 import { Home } from './Home.tsx';
 import { I18nProvider, type Language, detectLanguage, pendingLanguage, useI18n } from './i18n/index.tsx';
@@ -72,6 +73,7 @@ function Root() {
       {route.page === 'addExpense' &&
         (route.group ? <AddExpense key={route.group} group={route.group} me={me.did} /> : <PickGroup />)}
       {route.page === 'group' && <GroupPage key={route.group} group={route.group} me={me.did} />}
+      {route.page === 'groupSettings' && <GroupSettings key={route.group} group={route.group} />}
       {route.page === 'settle' && <SettleUp key={route.group} group={route.group} me={me.did} />}
       {route.page === 'item' && <ItemPage key={route.uri} group={route.group} uri={route.uri} me={me.did} />}
     </Shell>

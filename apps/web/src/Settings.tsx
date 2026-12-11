@@ -230,7 +230,7 @@ function PastExpenses({ handle }: { handle?: string }) {
   );
 }
 
-function Row({ icon, tint, title, hint, children }: { icon: IconName; tint: string; title: ReactNode; hint: string; children: ReactNode }) {
+export function Row({ icon, tint, title, hint, children }: { icon: IconName; tint: string; title: ReactNode; hint: string; children: ReactNode }) {
   return (
     <div className="setting-row">
       <div className="setting-text">

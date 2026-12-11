@@ -208,6 +208,7 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 }
 .btn-lg { height: 50px; padding: 0 26px; }
 .btn-md { height: 48px; }
+.btn-icon { padding: 0; width: 48px; justify-content: center; }
 .btn-accent { background: var(--accent); color: var(--ink); }
 .btn-dark { background: var(--ink); color: var(--bg); }
 .btn-dark:hover { color: #fff; background: #3A3250; }
@@ -519,6 +520,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   font: 500 11px var(--mono); letter-spacing: .4px; white-space: nowrap; vertical-align: 3px;
 }
 @media (max-width: 640px) { .setting-rows { padding: 4px 20px; } .setting-control { padding-left: 60px; } }
+.did-field { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+.did-code { font: 500 13px var(--mono); padding: 8px 12px; border-radius: 10px; background: var(--line-2); overflow-wrap: anywhere; user-select: all; }
 
 .dd { position: relative; min-width: 240px; }
 .dd-btn {

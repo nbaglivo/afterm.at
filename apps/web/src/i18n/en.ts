@@ -123,7 +123,14 @@ export const en = {
     invited: (handle: string) => `Invited @${handle}. They join once they accept.`,
     connectTitle: 'Connect this group',
     connectText: 'Connect this group to Afterm.at to see its ledger. The group host asks you to approve it.',
-    connect: 'Connect'
+    connect: 'Connect',
+    settings: 'Group settings'
+  },
+  groupSettings: {
+    didTitle: 'Group DID',
+    didHint: 'The group’s permanent address on the Atmosphere. It stays the same if the group changes its name or host.',
+    copy: 'Copy',
+    copied: 'Copied'
   },
   ledger: {
     empty: 'Nothing here yet. Add the first expense.',

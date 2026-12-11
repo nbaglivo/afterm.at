@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Balances } from './Balances.tsx';
-import { Avatar, Link, Plus } from './bits.tsx';
+import { Avatar, GearIcon, Link, Plus } from './bits.tsx';
 import { ConsentNotice, isConsent, useConfirm } from './Confirm.tsx';
 import { InviteForm } from './InviteForm.tsx';
 import { Ledger } from './Ledger.tsx';
@@ -68,6 +68,9 @@ export function GroupPage({ group, me }: { group: string; me: string }) {
                     {t.group.invitePeople}
                   </button>
                 )}
+                <Link to={paths.groupSettings(group)} className="btn btn-white btn-md btn-icon" aria-label={t.group.settings} title={t.group.settings}>
+                  <GearIcon />
+                </Link>
               </div>
             </header>
             {view.me.isAdmin && inviting && <InviteForm group={group} />}

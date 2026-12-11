@@ -123,7 +123,14 @@ export const es: Dict = {
     invited: (handle: string) => `Invitaste a @${handle}. Entra al grupo cuando acepte.`,
     connectTitle: 'Conectá este grupo',
     connectText: 'Conectá este grupo a Afterm.at para ver sus gastos. El servidor del grupo te va a pedir que lo apruebes.',
-    connect: 'Conectar'
+    connect: 'Conectar',
+    settings: 'Ajustes del grupo'
+  },
+  groupSettings: {
+    didTitle: 'DID del grupo',
+    didHint: 'La dirección permanente del grupo en la Atmosphere. No cambia aunque el grupo cambie de nombre o de servidor.',
+    copy: 'Copiar',
+    copied: 'Copiado'
   },
   ledger: {
     empty: 'Todavía no hay nada. Agregá el primer gasto.',
