@@ -237,6 +237,13 @@ export const es: Dict = {
       n(count, 'No se pudo escribir {n} gasto en tu historial. Probá más tarde.', 'No se pudieron escribir {n} gastos en tu historial. Probá más tarde.'),
     consentText: 'Afterm.at necesita tu permiso para escribir en tu historial personal.',
     consentButton: 'Dar permiso',
+    assistantsTitle: 'Asistentes conectados',
+    assistantsHint: 'Asistentes a los que dejaste sumar gastos por vos. Desconectá uno para frenarlo.',
+    assistantsEmptyBefore: 'No hay asistentes conectados. Para sumar uno, agregá ',
+    assistantsEmptyAfter: ' como conector en ChatGPT o Claude.',
+    assistantName: (name: string, domain: string | null) => (domain ? `${name} · ${domain}` : name),
+    assistantDates: (connected: string, lastUsed: string | null) => `Conectado ${connected} · último uso ${lastUsed ?? 'nunca'}`,
+    disconnect: 'Desconectar',
     accountHint: 'Tus grupos y gastos viven en tu propia cuenta, y van adonde ella vaya.'
   },
   bubbles: [

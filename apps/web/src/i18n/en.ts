@@ -237,6 +237,13 @@ export const en = {
       n(count, "{n} expense couldn't be written to your history. Try again later.", "{n} expenses couldn't be written to your history. Try again later."),
     consentText: 'Afterm.at needs your permission to write to your personal history.',
     consentButton: 'Give permission',
+    assistantsTitle: 'Connected assistants',
+    assistantsHint: 'Assistants you let add expenses for you. Disconnect one to stop it.',
+    assistantsEmptyBefore: 'No assistants connected. To add one, add ',
+    assistantsEmptyAfter: ' as a connector in ChatGPT or Claude.',
+    assistantName: (name: string, domain: string | null) => (domain ? `${name} · ${domain}` : name),
+    assistantDates: (connected: string, lastUsed: string | null) => `Connected ${connected} · last used ${lastUsed ?? 'never'}`,
+    disconnect: 'Disconnect',
     accountHint: 'Your groups and expenses live in your own account, and go wherever it goes.'
   },
   bubbles: [

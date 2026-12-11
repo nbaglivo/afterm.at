@@ -27,6 +27,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return json as T;
 }
 
+export type Connection = { id: string; name: string; domain: string | null; createdAt: string; lastUsedAt: string | null };
+
 export type GroupInfo = { did: string; handle?: string; displayName?: string; connected?: boolean };
 export type Member = { did: string; roles: string[] };
 export type Invite = { group: GroupInfo; message?: string; createdAt: string; uri?: string };
@@ -89,6 +91,8 @@ export const api = {
   edit: (group: string, uri: string, draft: object) => request('PUT', `${g(group)}/items`, { uri, ...draft }),
   remove: (group: string, uri: string) => request('DELETE', `${g(group)}/items`, { uri }),
   confirm: (group: string, uri: string, cid: string) => request<{ ok: true }>('POST', `${g(group)}/items/confirm`, { uri, cid }),
+  connections: () => request<{ connections: Connection[] }>('GET', '/api/connections'),
+  disconnect: (id: string) => request<{ ok: true }>('DELETE', `/api/connections/${encodeURIComponent(id)}`),
   pastHistory: () => request<{ remaining: number }>('GET', '/api/history/past'),
   pastHistoryBatch: () => request<{ written: number; processed: number; failed: number; remaining: number }>('POST', '/api/history/past'),
   history: (group: string, uri: string) =>

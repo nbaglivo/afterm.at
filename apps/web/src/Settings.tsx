@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { ApiError, type Me, api } from './api.ts';
+import { ApiError, type Connection, type Me, api } from './api.ts';
 import { Button, Icon, PageHead } from './bits.tsx';
 import { ConsentNotice, isConsent } from './Confirm.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
@@ -75,6 +75,7 @@ export function Settings({ me, onSignOut }: Props) {
           </Button>
         </Row>
       </section>
+      <ConnectedAssistants />
       {status === 'saved' && (
         <p className="ok" role="status">
           {t.settings.saved}
@@ -94,6 +95,71 @@ export function Settings({ me, onSignOut }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** The assistants the person let in over MCP, each with a button to cut it off at once. */
+function ConnectedAssistants() {
+  const { t, locale } = useI18n();
+  const [list, setList] = useState<Connection[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    api.connections().then(
+      (r) => alive.current && setList(r.connections),
+      (err) => alive.current && setError(err)
+    );
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const disconnect = async (id: string) => {
+    setBusy(id);
+    setError(null);
+    try {
+      await api.disconnect(id);
+      if (alive.current) setList((l) => l && l.filter((c) => c.id !== id));
+    } catch (err) {
+      if (alive.current) setError(err);
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  };
+
+  const date = (iso: string) => new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium' });
+  return (
+    <section className="card panel stack-xs" aria-labelledby="assistants">
+      <h2 id="assistants" className="setting-title">
+        {t.settings.assistantsTitle}
+      </h2>
+      <p className="small-note">{t.settings.assistantsHint}</p>
+      {list && list.length === 0 && (
+        <p className="small-note">
+          {t.settings.assistantsEmptyBefore}
+          <code>{`${location.origin}/mcp`}</code>
+          {t.settings.assistantsEmptyAfter}
+        </p>
+      )}
+      {list && list.length > 0 && (
+        <ul className="stack-xs">
+          {list.map((c) => (
+            <li key={c.id} className="setting-row">
+              <div className="setting-words">
+                <b>{t.settings.assistantName(c.name, c.domain)}</b>
+                <p className="small-note">{t.settings.assistantDates(date(c.createdAt), c.lastUsedAt ? date(c.lastUsedAt) : null)}</p>
+              </div>
+              <Button className="btn btn-soft btn-sm" busy={busy === c.id} onClick={() => void disconnect(c.id)}>
+                {t.settings.disconnect}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error !== null && <p className="error">{errorText(t, error)}</p>}
+    </section>
   );
 }
 
