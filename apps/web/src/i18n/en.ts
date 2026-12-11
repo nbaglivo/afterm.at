@@ -11,7 +11,6 @@ const n = (count: number, one: string, other: string) => plural('en', count, { o
 /** The source dictionary: every other language has exactly these keys. */
 export const en = {
   common: {
-    you: 'You',
     and: 'and',
     cancel: 'Cancel',
     save: 'Save',
@@ -280,6 +279,41 @@ export const en = {
     'concert tickets',
     'fuel'
   ],
+  assistants: {
+    title: 'Use Afterm.at from your AI assistant',
+    lede: 'Connect ChatGPT or Claude once, then keep your shared expenses up to date by just telling it what you paid.',
+    you: 'You',
+    exampleAsk: 'Add 10 € for beer to Household',
+    exampleAnswer: 'Added. Your balance in Household is now −30 €.',
+    can: 'A connected assistant can list your groups, add expenses (split equally, paid by you unless you say otherwise) and tell you your balance. It can’t edit or delete anything.',
+    urlLabel: 'Connector URL',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyByHand: 'Select and copy it',
+    beforeTitle: 'Before you start',
+    before: 'Open each group you want to use in Afterm.at and connect it once. The assistant can only use connected groups.',
+    claudeSteps: [
+      'In Claude, open Settings, then Connectors.',
+      'Click Add custom connector.',
+      'Name it Afterm.at, paste the connector URL and click Add.',
+      'Click Connect, sign in with your handle and approve the assistant on the Afterm.at page.'
+    ],
+    claudeNote: 'On the Free plan you can add one custom connector. On Team and Enterprise plans an owner adds it for the organization first.',
+    chatgptSteps: [
+      'In ChatGPT, open Settings, then Apps, then Advanced settings.',
+      'Turn on Developer mode.',
+      'Back in Apps, click Create. Name it Afterm.at, paste the connector URL and keep OAuth as the authentication.',
+      'Sign in with your handle and approve the assistant on the Afterm.at page.'
+    ],
+    chatgptNote: 'On Business, Enterprise and Edu workspaces an admin has to allow developer mode first.',
+    help: 'Official help',
+    otherTitle: 'Other assistants',
+    other: 'Any assistant that supports MCP connectors with OAuth sign-in works with the same URL.',
+    disconnectBefore: 'You can disconnect an assistant any time in ',
+    disconnectLink: 'Settings → Connected assistants',
+    disconnectAfter: '. Its access stops at once.',
+    linkLabel: 'How to connect'
+  },
   privacy: {
     link: 'Privacy',
     title: 'Privacy policy',

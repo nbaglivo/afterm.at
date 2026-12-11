@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Authorize } from './Authorize.tsx';
 import { AddExpense, PickGroup } from './AddExpense.tsx';
+import { Assistants } from './Assistants.tsx';
 import { type Me, api } from './api.ts';
 import { GroupSettings } from './GroupSettings.tsx';
 import { GroupPage } from './GroupPage.tsx';
@@ -61,6 +62,7 @@ function Root() {
   if (me === undefined) return <Boot />;
   const route = routeOf(path, location.search);
   if (route.page === 'privacy') return <Privacy />;
+  if (route.page === 'assistants') return <Assistants />;
   if (me === null) {
     const returnTo =
       route.page === 'authorize' && route.request ? `/authorize?request=${encodeURIComponent(route.request)}` : undefined;

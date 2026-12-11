@@ -440,6 +440,14 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .policy li + li { margin-top: 6px; }
 .policy a { color: var(--rose); text-decoration: underline; text-underline-offset: 2px; }
 .policy code { font-size: .9em; padding: 1px 5px; border-radius: 6px; background: var(--side); }
+.policy ol { padding-left: 22px; margin: 0 0 12px; }
+.chat-sample { display: grid; gap: 8px; margin: 0 0 16px; }
+.chat-sample p { margin: 0; padding: 10px 14px; border-radius: 18px; max-width: 80%; }
+.chat-ask { justify-self: end; background: var(--lav); }
+.chat-answer { justify-self: start; background: var(--side); }
+.connector-url { display: grid; gap: 6px; margin: 4px 0 8px; }
+.connector-url-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.connector-url-row code { font-size: 1em; padding: 8px 12px; user-select: all; word-break: break-all; }
 .switch {
   display: inline-flex; align-items: center; gap: 10px; padding: 4px; border: 0; background: none;
   font: 600 13px var(--sans); color: var(--ink); cursor: pointer;

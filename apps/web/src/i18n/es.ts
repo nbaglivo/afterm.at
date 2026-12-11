@@ -6,7 +6,6 @@ const n = (count: number, one: string, other: string) => plural('es', count, { o
 /** Rioplatense Spanish, with vos. */
 export const es: Dict = {
   common: {
-    you: 'Vos',
     and: 'y',
     cancel: 'Cancelar',
     save: 'Guardar',
@@ -275,6 +274,41 @@ export const es: Dict = {
     'entradas del recital',
     'nafta'
   ],
+  assistants: {
+    title: 'Usá Afterm.at desde tu asistente de IA',
+    lede: 'Conectá ChatGPT o Claude una vez y mantené tus gastos compartidos al día contándole qué pagaste.',
+    you: 'Vos',
+    exampleAsk: 'Sumá 10 € de cerveza a Casa',
+    exampleAnswer: 'Listo. Tu saldo en Casa ahora es −30 €.',
+    can: 'Un asistente conectado puede listar tus grupos, sumar gastos (repartidos en partes iguales y pagados por vos, salvo que digas otra cosa) y decirte tu saldo. No puede editar ni borrar nada.',
+    urlLabel: 'URL del conector',
+    copy: 'Copiar',
+    copied: 'Copiada',
+    copyByHand: 'Seleccionala y copiala',
+    beforeTitle: 'Antes de empezar',
+    before: 'Abrí en Afterm.at cada grupo que quieras usar y conectalo una vez. El asistente solo puede usar grupos conectados.',
+    claudeSteps: [
+      'En Claude, abrí Configuración y después Conectores.',
+      'Hacé clic en Agregar conector personalizado.',
+      'Ponele de nombre Afterm.at, pegá la URL del conector y hacé clic en Agregar.',
+      'Hacé clic en Conectar, entrá con tu usuario y aprobá el asistente en la página de Afterm.at.'
+    ],
+    claudeNote: 'Con el plan gratuito podés agregar un conector personalizado. En los planes Team y Enterprise primero lo agrega un owner para la organización.',
+    chatgptSteps: [
+      'En ChatGPT, abrí Configuración, después Apps y después Configuración avanzada.',
+      'Activá el modo desarrollador.',
+      'De vuelta en Apps, hacé clic en Crear. Ponele de nombre Afterm.at, pegá la URL del conector y dejá OAuth como autenticación.',
+      'Entrá con tu usuario y aprobá el asistente en la página de Afterm.at.'
+    ],
+    chatgptNote: 'En los espacios Business, Enterprise y Edu, primero un admin tiene que permitir el modo desarrollador.',
+    help: 'Ayuda oficial',
+    otherTitle: 'Otros asistentes',
+    other: 'Cualquier asistente que admita conectores MCP con inicio de sesión OAuth funciona con la misma URL.',
+    disconnectBefore: 'Podés desconectar un asistente cuando quieras en ',
+    disconnectLink: 'Ajustes → Asistentes conectados',
+    disconnectAfter: '. Su acceso se corta al instante.',
+    linkLabel: 'Cómo conectarlo'
+  },
   privacy: {
     link: 'Privacidad',
     title: 'Política de privacidad',

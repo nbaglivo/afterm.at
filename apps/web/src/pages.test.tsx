@@ -793,6 +793,63 @@ describe('history in the overview and Settings', () => {
   });
 });
 
+describe('assistants page', () => {
+  const signedOut = () => mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+  const url = `${window.location.origin}/mcp`;
+  const clipboard = (writeText: (s: string) => Promise<void>) =>
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+
+  it('shows the connector url and the steps per assistant, signed out', async () => {
+    signedOut();
+    at('/assistants');
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Use Afterm.at from your AI assistant' })).toBeTruthy();
+    expect(screen.getByText(url).tagName).toBe('CODE');
+    expect(screen.getByRole('heading', { level: 2, name: 'Claude' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'ChatGPT' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Connected assistants/ }).getAttribute('href')).toBe('/settings');
+    expect(screen.queryByLabelText(/handle/i)).toBeNull();
+  });
+
+  it('routes with a trailing slash', async () => {
+    signedOut();
+    at('/assistants/');
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Use Afterm.at from your AI assistant' })).toBeTruthy();
+  });
+
+  it('copies the connector url', async () => {
+    const writeText = vi.fn(async () => {});
+    clipboard(writeText);
+    signedOut();
+    at('/assistants');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Copied');
+    expect(writeText).toHaveBeenCalledWith(url);
+  });
+
+  it('asks to copy by hand when the clipboard is refused', async () => {
+    clipboard(async () => {
+      throw new Error('denied');
+    });
+    signedOut();
+    at('/assistants');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Select and copy it');
+    expect(screen.getByText(url)).toBeTruthy();
+  });
+
+  it('reads in spanish', async () => {
+    browserLanguages(['es-AR']);
+    signedOut();
+    at('/assistants');
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Usá Afterm.at desde tu asistente de IA' })).toBeTruthy();
+  });
+});
+
 describe('privacy policy', () => {
   it('opens signed out, in the browser language, with the contact address as a mail link', async () => {
     browserLanguages(['es-AR']);
