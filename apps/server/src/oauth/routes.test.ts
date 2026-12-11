@@ -467,6 +467,18 @@ describe('refresh', () => {
     expect(store.verifyAccess(body.access_token)?.user).toBe(alice);
   });
 
+  it('refuses reuse within the 30 s grace but keeps the connection and the new pair', async () => {
+    const first = await connected();
+    const next = await (await refresh(first.clientId, first.refreshToken)).json();
+    clock += 10 * 1000;
+    const reuse = await refresh(first.clientId, first.refreshToken);
+    expect(reuse.status).toBe(400);
+    expect(await reuse.json()).toMatchObject({ error: 'invalid_grant' });
+    expect(store.verifyAccess(next.access_token)?.user).toBe(alice);
+    expect((await (await as(alice).get('/api/connections')).json()).connections).toHaveLength(1);
+    expect((await refresh(first.clientId, next.refresh_token)).status).toBe(200);
+  });
+
   it('refuses reuse after 31 s and drops the connection', async () => {
     const first = await connected();
     const next = await (await refresh(first.clientId, first.refreshToken)).json();

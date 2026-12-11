@@ -109,6 +109,49 @@ const initBody = {
 };
 
 describe('auth', () => {
+  it('stops a token from the real OAuth flow once the person disconnects the assistant', async () => {
+    const cookie = { cookie: `afterm_session=${signSession(alice, cookieSecret)}`, 'content-type': 'application/json' };
+    const verifier = 'v'.repeat(43);
+    const reg = await app.request('/oauth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Claude', redirect_uris: [CALLBACK] })
+    });
+    const clientId = (await reg.json()).client_id as string;
+    const params = new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: CALLBACK,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      state: 'xyz',
+      resource,
+      scope: 'expenses'
+    });
+    const auth = await app.request(`/oauth/authorize?${params}`);
+    const req = new URL(auth.headers.get('location')!).searchParams.get('request')!;
+    const approve = await app.request(`/api/oauth/requests/${req}/approve`, { method: 'POST', headers: cookie });
+    const code = new URL((await approve.json()).redirect).searchParams.get('code')!;
+    const tok = await app.request('/oauth/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: CALLBACK, client_id: clientId, code_verifier: verifier }).toString()
+    });
+    expect(tok.status).toBe(200);
+    const accessToken = (await tok.json()).access_token as string;
+
+    expect((await post(initBody, { authorization: `Bearer ${accessToken}` })).status).toBe(200);
+
+    const list = await (await app.request('/api/connections', { headers: cookie })).json();
+    expect(list.connections).toHaveLength(1);
+    const del = await app.request(`/api/connections/${list.connections[0].id}`, { method: 'DELETE', headers: cookie });
+    expect(del.status).toBe(200);
+
+    const after = await post(initBody, { authorization: `Bearer ${accessToken}` });
+    expect(after.status).toBe(401);
+    expect(after.headers.get('www-authenticate')).toBe(CHALLENGE);
+  });
+
   it('401 without a token', async () => {
     const res = await post(initBody);
     expect(res.status).toBe(401);
