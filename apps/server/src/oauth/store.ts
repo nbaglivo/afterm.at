@@ -139,30 +139,31 @@ export class OAuthStore {
     };
   }
 
-  /** DCR clients with no connection. */
+  /** DCR clients that were never approved. */
   unapprovedClientCount(): number {
     const r = this.db
       .prepare(
-        `SELECT COUNT(*) AS n FROM oauth_clients c WHERE kind = 'dcr'
-           AND NOT EXISTS (SELECT 1 FROM oauth_connections k WHERE k.client_id = c.client_id)`
+        `SELECT COUNT(*) AS n FROM oauth_clients WHERE kind = 'dcr' AND approved_at IS NULL`
       )
       .get() as { n: number };
     return r.n;
   }
 
-  /** Deletes unapproved DCR clients older than 24 h. */
+  /** Deletes DCR clients that were never approved and are older than 24 h. */
   pruneClients(): number {
     const cutoff = new Date(this.now() - PRUNE_AFTER_MS).toISOString();
     const r = this.db
       .prepare(
-        `DELETE FROM oauth_clients WHERE kind = 'dcr' AND created_at < ?
-           AND NOT EXISTS (SELECT 1 FROM oauth_connections k WHERE k.client_id = oauth_clients.client_id)`
+        `DELETE FROM oauth_clients WHERE kind = 'dcr' AND created_at < ? AND approved_at IS NULL`
       )
       .run(cutoff);
     return Number(r.changes);
   }
 
   createRequest(r: Omit<AuthRequest, 'id' | 'expiresAt'>): AuthRequest {
+    // unauthenticated callers reach this, so clear what has expired
+    this.db.prepare('DELETE FROM oauth_requests WHERE expires_at <= ?').run(this.now());
+    this.db.prepare('DELETE FROM oauth_codes WHERE expires_at <= ?').run(this.now());
     const req: AuthRequest = { ...r, id: newToken(), expiresAt: this.now() + REQUEST_TTL_S * 1000 };
     this.db
       .prepare(
@@ -253,6 +254,7 @@ export class OAuthStore {
         .prepare('SELECT id FROM oauth_connections WHERE user_did = ? AND redirect_host = ?')
         .all(user, redirectHost) as { id: string }[];
       for (const { id } of old) this.removeConnection(id);
+      this.db.prepare('UPDATE oauth_clients SET approved_at = ? WHERE client_id = ? AND approved_at IS NULL').run(conn.createdAt, client.clientId);
       this.db
         .prepare(
           `INSERT INTO oauth_connections (id, user_did, client_id, client_name, client_kind, redirect_host, created_at, last_used_at)
@@ -328,6 +330,12 @@ export class OAuthStore {
       if (this.now() - r.rotated_at > REUSE_GRACE_S * 1000) this.removeConnection(r.connection_id);
       return 'reused';
     }
+    this.db
+      .prepare(
+        `DELETE FROM oauth_tokens WHERE connection_id = ?
+           AND ((kind = 'access' AND expires_at <= ?) OR (kind = 'refresh' AND rotated_at <= ?))`
+      )
+      .run(r.connection_id, this.now(), this.now() - REUSE_GRACE_S * 1000);
     this.db.prepare('UPDATE oauth_tokens SET rotated_at = ? WHERE token_hash = ?').run(this.now(), hash);
     return this.issueTokens(r.connection_id, r.resource, r.scope);
   }

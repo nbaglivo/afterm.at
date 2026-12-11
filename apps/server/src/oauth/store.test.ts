@@ -23,6 +23,7 @@ const client = (id: string, over: Partial<OAuthClient> = {}): OAuthClient => ({
 let clock: number;
 let db: DatabaseSync;
 let store: OAuthStore;
+const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 const advance = (s: number) => (clock += s * 1000);
 
 beforeEach(() => {
@@ -187,6 +188,35 @@ describe('OAuthStore', () => {
     expect(store.client('cimd')).not.toBeNull();
     expect(store.client('used')).not.toBeNull();
     expect(store.unapprovedClientCount()).toBe(0);
+  });
+
+  it('keeps DCR clients that were once approved, even after the connection is gone', () => {
+    const { conn } = connected(alice, client('used', { createdAt: new Date(clock).toISOString() }));
+    store.disconnect(alice, conn.id);
+    expect(store.unapprovedClientCount()).toBe(0);
+    advance(25 * 3600);
+    expect(store.pruneClients()).toBe(0);
+    expect(store.client('used')).not.toBeNull();
+  });
+
+  it('purges expired requests and codes when a request is created', () => {
+    request();
+    store.issueCode(request().id, alice);
+    advance(601);
+    request();
+    expect(count('oauth_requests')).toBe(1);
+    expect(count('oauth_codes')).toBe(0);
+  });
+
+  it('purges expired access tokens and long-rotated refresh tokens on refresh', () => {
+    const { pair } = connected();
+    const next = store.refresh(pair.refreshToken, 'a') as Exclude<ReturnType<typeof store.refresh>, 'reused' | null>;
+    expect(count('oauth_tokens')).toBe(4);
+    advance(3601);
+    store.refresh(next.refreshToken, 'a');
+    expect(count('oauth_tokens')).toBe(3);
+    expect(store.refresh(pair.refreshToken, 'a')).toBeNull();
+    expect(store.connections(alice)).toHaveLength(1);
   });
 
   it('round-trips a client', () => {

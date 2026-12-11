@@ -48,7 +48,7 @@ type Deps = {
   historyTimeoutMs?: number;
 };
 const LOGIN_COOKIE = 'afterm_login';
-type Env = { Variables: { user: string; session: GroupSession; member: Member } };
+export type Env = { Variables: { user: string; session: GroupSession; member: Member } };
 
 /** One handle label: lowercase letters, digits and inner hyphens, as hosts make group handles from. */
 const isLabel = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(v);

@@ -91,7 +91,8 @@ export function openDatabase(path: string): DatabaseSync {
           redirect_uris TEXT NOT NULL,
           secret_hash TEXT,
           created_at TEXT NOT NULL,
-          fetched_at TEXT
+          fetched_at TEXT,
+          approved_at TEXT
         );
         CREATE TABLE oauth_requests (
           id TEXT PRIMARY KEY,
