@@ -221,6 +221,16 @@ describe('full flow', () => {
     expect(redirect.searchParams.get('iss')).toBe(issuer);
   });
 
+  it('answers approve and deny with no-store, as they carry a live code', async () => {
+    const { clientId } = await newClient();
+    const approve = await as(alice).post(`/api/oauth/requests/${requestId(await authorize(clientId))}/approve`);
+    expect(approve.status).toBe(200);
+    expect(approve.headers.get('cache-control')).toBe('no-store');
+    const deny = await as(alice).post(`/api/oauth/requests/${requestId(await authorize(clientId))}/deny`);
+    expect(deny.status).toBe(200);
+    expect(deny.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('exchanges the code for tokens that verify as alice', async () => {
     const { clientId, code } = await approved();
     const res = await exchange(clientId, code);

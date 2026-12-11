@@ -144,6 +144,7 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
   });
 
   app.post('/api/oauth/requests/:id/approve', (c) => {
+    c.header('Cache-Control', 'no-store');
     const p = pending(c);
     if (!p) return notFound(c);
     const user = c.get('user');
@@ -155,6 +156,7 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
   });
 
   app.post('/api/oauth/requests/:id/deny', (c) => {
+    c.header('Cache-Control', 'no-store');
     const p = pending(c);
     if (!p) return notFound(c);
     store.deleteRequest(p.req.id);
