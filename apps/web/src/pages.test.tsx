@@ -793,6 +793,61 @@ describe('history in the overview and Settings', () => {
   });
 });
 
+describe('home assistants card', () => {
+  const title = 'Add expenses by talking to ChatGPT or Claude';
+  const home = (connections: { status?: number; json: unknown }) =>
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups: [] } },
+      [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: { json: { groups: [] } },
+      'GET /api/invites': { json: { invites: [] } },
+      'GET /api/connections': connections
+    });
+  const asked = (calls: { key: string }[]) => calls.some((c) => c.key === 'GET /api/connections');
+
+  it('shows when no assistant is connected', async () => {
+    home({ json: { connections: [] } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /How to connect/ }).getAttribute('href')).toBe('/assistants');
+  });
+
+  it('stays hidden once an assistant is connected', async () => {
+    const calls = home({
+      json: { connections: [{ id: 'c1', name: 'Claude', domain: 'claude.ai', createdAt: '2026-12-01T00:00:00Z', lastUsedAt: null }] }
+    });
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Your groups' });
+    await waitFor(() => expect(asked(calls)).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByRole('heading', { name: title })).toBeNull();
+  });
+
+  it('stays hidden, without an error, when connections fail', async () => {
+    const calls = home({ status: 500, json: { error: 'Boom' } });
+    const { container } = render(<App />);
+    await waitFor(() => expect(asked(calls)).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    expect(container.querySelector('.error')).toBeNull();
+  });
+
+  it('goes away for good once dismissed', async () => {
+    home({ json: { connections: [] } });
+    const first = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    expect(localStorage.getItem('afterm.assistantsCard')).toBe('dismissed');
+    first.unmount();
+    const calls = home({ json: { connections: [] } });
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Your groups' });
+    await act(async () => {});
+    expect(screen.queryByRole('heading', { name: title })).toBeNull();
+    expect(asked(calls)).toBe(false);
+  });
+});
+
 describe('assistants page', () => {
   const signedOut = () => mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
   const url = `${window.location.origin}/mcp`;

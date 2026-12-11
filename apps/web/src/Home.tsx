@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
+import { AssistantsCard } from './AssistantsCard.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
 import { HeroBubbles } from './Flourish.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
@@ -136,6 +137,8 @@ export function Home({ me }: { me: string }) {
           <Others book={t.spent} main={main} />
         </div>
       </div>
+
+      <AssistantsCard />
 
       {invites.length > 0 && (
         <section className="stack-sm" aria-label={dict.home.invites}>

@@ -89,6 +89,11 @@ export const en = {
     signOut: 'Sign out'
   },
   home: {
+    assistantsCard: {
+      title: 'Add expenses by talking to ChatGPT or Claude',
+      text: 'Connect your assistant once, then just tell it what you paid.',
+      dismiss: 'Dismiss'
+    },
     owedHeadline: (amount: string) => `You're owed ${amount}`,
     oweHeadline: (amount: string) => `You owe ${amount}`,
     square: "You're all square",

@@ -84,6 +84,11 @@ export const es: Dict = {
     signOut: 'Salir'
   },
   home: {
+    assistantsCard: {
+      title: 'Sumá gastos hablándole a ChatGPT o Claude',
+      text: 'Conectá tu asistente una vez y después contale qué pagaste.',
+      dismiss: 'Descartar'
+    },
     owedHeadline: (amount: string) => `Te deben ${amount}`,
     oweHeadline: (amount: string) => `Debés ${amount}`,
     square: 'Estás al día',
