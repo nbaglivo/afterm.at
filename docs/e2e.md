@@ -57,13 +57,13 @@ harbor.test (password `password`).
     1. In claude.ai, Settings, Connectors, Add custom connector:
        `https://afterm.at/mcp`. Approve it on the `/authorize` page.
     2. Ask "Add 10 euros for Beer to household": the reply gives the new
-       balance.
+       balance. It needs a connected group with that name.
     3. Do the same in ChatGPT (developer mode connector).
     4. In Settings, "Connected assistants", disconnect one. Its next tool call
        asks to reconnect.
     5. Re-add it in claude.ai: Settings shows one row for it, not two.
     6. Optional: the browser-based MCP Inspector sends an `Origin` header, and
        `/mcp` refuses any Origin other than the app's own. Use the Inspector's
-       proxy mode, or rely on claude.ai and ChatGPT.
+       proxy mode, which works because the proxy sends no `Origin` header, or rely on claude.ai and ChatGPT.
 
 Also confirm the storage README's "Not yet verified live" items.

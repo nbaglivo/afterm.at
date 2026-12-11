@@ -61,8 +61,7 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 ## Assistants (MCP)
 
 ChatGPT and claude.ai can work with your groups through an MCP endpoint. Add
-the connector URL `https://afterm.at/mcp` (in dev,
-`http://127.0.0.1:3000/mcp`) as a custom connector. The assistant signs in
+the connector URL `https://afterm.at/mcp` as a custom connector. The assistant signs in
 through the backend's OAuth server, and you approve it on the `/authorize`
 page of the web app.
 
@@ -73,10 +72,23 @@ Three tools:
   among all members, and it uses the group's usual currency.
 - `get_balance`: shows your balance in a group.
 
-A repeat of the same expense within 2 minutes is refused as a duplicate. A
-group must be connected in the web app first. Revoke an assistant in Settings,
+A repeat of the same expense within 2 minutes is refused as a duplicate.
+
+A group must be connected in the web app first: open it in Afterm.at and
+connect it once. `list_groups` only shows connected groups as ready. A group
+that isn't connected is listed with a hint to connect it, and the other tools
+answer "connect it first". While you are signed out of the web app, only
+connected groups show up at all, and new history entries wait to be confirmed.
+
+Revoke an assistant in Settings,
 under "Connected assistants". Signing out of the web app does not disconnect
 assistants.
+
+In dev, use a local MCP client such as the MCP Inspector in proxy mode against
+`http://127.0.0.1:3000/mcp`, with `WEB_URL` pointing at the dev web app (the
+approval page is served there; the Vite dev server proxies only `/api` and
+`/oauth`). claude.ai and ChatGPT need a public https URL, so they only work
+against the deployed site.
 
 ## Deploy
 
