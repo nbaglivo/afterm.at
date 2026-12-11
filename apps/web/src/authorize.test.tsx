@@ -36,6 +36,28 @@ describe('approval page', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 
+  it('shows where a verified client sends you back, without a warning when it is the same site', async () => {
+    mockApi({ ...me, [REQ]: { json: cimd } });
+    render(<App />);
+    const host = await screen.findByText('claude.ai', { selector: 'strong' });
+    expect(host.parentElement!.textContent).toBe('It will send you back to claude.ai. That is where the access goes.');
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('warns when a verified client sends you back to a different site', async () => {
+    const elsewhere = {
+      client: { name: 'Claude', kind: 'cimd', domain: 'raw.githubusercontent.com', redirectHost: 'attacker.example' },
+      scope: 'mcp'
+    };
+    mockApi({ ...me, [REQ]: { json: elsewhere } });
+    render(<App />);
+    const note = await screen.findByRole('note');
+    expect(note.textContent).toContain(
+      'Different site: it was verified as raw.githubusercontent.com, but it will send you back to another site.'
+    );
+    expect(within(note).getByText('attacker.example').tagName).toBe('STRONG');
+  });
+
   it('says the name is unverified for DCR', async () => {
     mockApi({ ...me, [REQ]: { json: dcr } });
     render(<App />);

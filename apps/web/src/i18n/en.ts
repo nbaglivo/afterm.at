@@ -37,6 +37,7 @@ export const en = {
     seeGroups: 'See your groups and balances',
     addExpenses: 'Add expenses as you',
     verified: (name: string, domain: string) => `${name} · verified as ${domain}`,
+    otherSite: (domain: string) => `Different site: it was verified as ${domain}, but it will send you back to another site.`,
     titleUnverified: 'Connect an assistant to Afterm.at',
     unverifiedNote: 'Unverified: this name was chosen by the app, not checked by Afterm.at',
     calledBy: (name: string) => `The app calls itself ${name} (name given by the app).`,

@@ -49,6 +49,26 @@ export function Authorize({ request }: { request: string }) {
               <>
                 <h1 className="display">{a.title(info.client.name)}</h1>
                 <p className="muted">{a.verified(info.client.name, info.client.domain)}</p>
+                {info.client.redirectHost === info.client.domain ? (
+                  <p>
+                    {a.sendsTo.before}
+                    <strong>{info.client.redirectHost}</strong>
+                    {a.sendsTo.after}
+                  </p>
+                ) : (
+                  <div
+                    role="note"
+                    className="card card-pink"
+                    style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 6 }}
+                  >
+                    <strong>{a.otherSite(info.client.domain)}</strong>
+                    <span>
+                      {a.sendsTo.before}
+                      <strong>{info.client.redirectHost}</strong>
+                      {a.sendsTo.after}
+                    </span>
+                  </div>
+                )}
               </>
             ) : (
               <>
