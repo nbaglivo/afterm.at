@@ -298,7 +298,7 @@ export const es: Dict = {
       'Ponele de nombre Afterm.at, pegá la URL del conector y hacé clic en Agregar.',
       'Hacé clic en Conectar, entrá con tu usuario y aprobá el asistente en la página de Afterm.at.'
     ],
-    claudeNote: 'Con el plan gratuito podés agregar un conector personalizado. En los planes Team y Enterprise primero lo agrega un owner para la organización.',
+    claudeNote: 'Con el plan gratuito podés agregar un conector personalizado. En los planes Team y Enterprise primero lo agrega para la organización quien la administra.',
     chatgptSteps: [
       'En ChatGPT, abrí Configuración, después Apps y después Configuración avanzada.',
       'Activá el modo desarrollador.',

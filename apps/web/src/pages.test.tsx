@@ -909,6 +909,7 @@ describe('assistants page', () => {
     at('/assistants');
     render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Usá Afterm.at desde tu asistente de IA' })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\bowner\b/i);
   });
 });
 
