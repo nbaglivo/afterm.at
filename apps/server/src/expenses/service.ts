@@ -1,5 +1,6 @@
 import {
   type Balances,
+  type Expense,
   type ExpenseDraft,
   type FieldError,
   type LedgerItem,
@@ -25,6 +26,27 @@ export type ExpenseDeps = { auth: AuthService; storage: GroupStorage; ledger: Le
 
 /** The stamp comes from the ledger when it stores the record, never from the writer. */
 export const stripStamp = <T extends { createdBy?: unknown; createdAt?: unknown }>({ createdBy, createdAt, ...rest }: T) => rest;
+
+/** The split's shape, before buildExpense looks inside it. */
+export const validSplit = (split: any) =>
+  (split?.$type === 'at.afterm.expense#equal' && Array.isArray(split.participants)) ||
+  ((split?.$type === 'at.afterm.expense#percent' || split?.$type === 'at.afterm.expense#absolute') &&
+    Array.isArray(split.shares) &&
+    split.shares.every((s: any) => s && typeof s === 'object'));
+
+/** An expense as it was just written, for when the ledger can't be read back. */
+const writtenItem = (uri: string, cid: string, record: Expense): LedgerItem => ({
+  kind: 'expense',
+  uri,
+  cid,
+  versionCid: cid,
+  current: record,
+  deleted: false,
+  createdBy: record.createdBy,
+  createdAt: record.createdAt,
+  updatedAt: record.createdAt,
+  history: [{ uri, cid, action: 'create', createdBy: record.createdBy, createdAt: record.createdAt, record }]
+});
 
 /** A group's ledger as members see it, and adding to it: what the REST routes and the MCP tools share. */
 export function createExpenses({ auth, storage, ledger, history, historyTimeoutMs }: ExpenseDeps) {
@@ -104,13 +126,21 @@ export function createExpenses({ auth, storage, ledger, history, historyTimeoutM
     return { ...out, history: outcome };
   }
 
+  // Once the ledger holds the expense, nothing may turn it into an error: a client
+  // retrying on one would add it twice. A failed read-back gives the item as written.
   async function addExpense(s: GroupSession, draft: ExpenseDraft): Promise<Added> {
+    if (!validSplit(draft.split)) return { ok: false, errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] };
     const built = buildExpense(draft, await author(s));
     if (!built.ok) return { ok: false, errors: built.errors };
     const { uri, cid } = await ledger.write(s, stripStamp(built.record));
-    const item = await findItem(s, uri);
-    if (!item) throw new Error(`The expense just written is missing from ${s.group}`);
-    return { ok: true, uri, cid, item, history: await boundedHistory(s, recordHistory(s, item)) };
+    try {
+      const item = await findItem(s, uri);
+      if (item) return { ok: true, uri, cid, item, history: await boundedHistory(s, recordHistory(s, item)) };
+      console.warn(`expense ${uri} missing from ${s.group} right after its write`);
+    } catch (e) {
+      console.warn(`reading back expense ${uri} in ${s.group} failed: ${(e as Error).message}`);
+    }
+    return { ok: true, uri, cid, item: writtenItem(uri, cid, built.record), history: 'pending' };
   }
 
   /** The user's net per currency (positive is owed, negative owes) and the transfers they're in. */

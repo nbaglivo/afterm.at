@@ -127,6 +127,28 @@ describe('addExpense', () => {
     warn.mockRestore();
   });
 
+  it('returns InvalidSplit and writes nothing for a malformed split', async () => {
+    const s = await sessionOf(alice);
+    for (const split of [undefined, { $type: 'at.afterm.expense#equal' }, { $type: 'at.afterm.expense#percent', shares: [1] }]) {
+      const added = await expenses.addExpense(s, { ...taxi(), split: split as never });
+      expect(added).toEqual({ ok: false, errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] });
+    }
+    expect((await expenses.view(s)).items).toHaveLength(0);
+  });
+
+  it("never fails once written: a failed read-back is 'pending' with the written item", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = await sessionOf(alice);
+    vi.spyOn(deps.ledger, 'list').mockRejectedValueOnce(new Error('read failed'));
+    const added = await expenses.addExpense(s, taxi());
+    if (!added.ok) throw new Error('not added');
+    expect(added.history).toBe('pending');
+    expect(added.item).toMatchObject({ kind: 'expense', uri: added.uri, cid: added.cid, deleted: false, createdBy: alice });
+    expect(added.item.current).toMatchObject({ title: 'Taxi', amount: 3000, paidBy: alice });
+    expect((await expenses.view(s)).items).toHaveLength(1);
+    warn.mockRestore();
+  });
+
   it("is 'notInvolved' when the adder neither paid nor is in the split", async () => {
     const added = await expenses.addExpense(await sessionOf(alice), taxi(bob, [bob, carol]));
     expect(added.ok && added.history).toBe('notInvolved');

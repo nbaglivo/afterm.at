@@ -15,7 +15,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import { createExpenses, stripStamp } from '../expenses/service.ts';
+import { createExpenses, stripStamp, validSplit } from '../expenses/service.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup } from '../profiles.ts';
 import type { HistoryService } from '../history/service.ts';
@@ -81,12 +81,6 @@ function paymentDraft(body: any): PaymentDraft {
   if (body?.note) draft.note = String(body.note);
   return draft;
 }
-
-const validSplit = (split: any) =>
-  (split?.$type === 'at.afterm.expense#equal' && Array.isArray(split.participants)) ||
-  ((split?.$type === 'at.afterm.expense#percent' || split?.$type === 'at.afterm.expense#absolute') &&
-    Array.isArray(split.shares) &&
-    split.shares.every((s: any) => s && typeof s === 'object'));
 
 export function createApp({
   auth,
@@ -444,7 +438,6 @@ export function createApp({
 
   app.post('/api/groups/:group/expenses', async (c) => {
     const draft = expenseDraft(await body(c));
-    if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] }, 400);
     const added = await expenses.addExpense(c.get('session'), draft);
     if (!added.ok) return c.json({ errors: added.errors }, 400);
     return c.json({ uri: added.uri, cid: added.cid }, 201);
