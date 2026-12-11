@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { a, b, c, expense, payment, revise } from './fixtures.test-util.ts';
-import { resolveLedger } from './ledger.ts';
+import { resolveLedger, usualCurrency } from './ledger.ts';
 
 describe('resolveLedger', () => {
   it('lists expenses and payments with their original as current state', () => {
@@ -98,5 +98,27 @@ describe('resolveLedger', () => {
     const two = resolveLedger([y, e, x])[0]!.current as any;
     expect(one.amount).toBe(two.amount);
     expect(one.amount).toBe(200);
+  });
+});
+
+describe('usualCurrency', () => {
+  it('is EUR for an empty ledger', () => {
+    expect(usualCurrency([])).toBe('EUR');
+  });
+
+  it('is the currency of the newest item by creation, payments included', () => {
+    expect(usualCurrency(resolveLedger([expense(1, 900, 'EUR', a, [a, b]), expense(5, 900, 'USD', a, [a, b])]))).toBe('USD');
+    expect(usualCurrency(resolveLedger([expense(5, 900, 'USD', a, [a, b]), payment(9, 300, 'GBP', b, a)]))).toBe('GBP');
+  });
+
+  it('orders by when an item was added, not when it was last edited', () => {
+    const old = expense(1, 900, 'EUR', a, [a, b]);
+    const edited = revise(9, old, 'update', a, { ...(old.record as any), currency: 'CHF' });
+    expect(usualCurrency(resolveLedger([old, edited, expense(5, 900, 'USD', a, [a, b])]))).toBe('USD');
+  });
+
+  it('skips deleted items', () => {
+    const usd = expense(5, 900, 'USD', a, [a, b]);
+    expect(usualCurrency(resolveLedger([expense(1, 900, 'EUR', a, [a, b]), usd, revise(6, usd, 'delete', a)]))).toBe('EUR');
   });
 });

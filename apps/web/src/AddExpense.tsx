@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usualCurrency } from '@aftermath/shared/ledger';
 import { type GroupInfo, api } from './api.ts';
 import { Link, PageHead } from './bits.tsx';
 import { ExpenseForm } from './ExpenseForm.tsx';
@@ -28,7 +29,7 @@ export function AddExpense({ group, me }: { group: string; me: string }) {
               members={view.members.map((m) => m.did)}
               people={view.people}
               avatars={view.avatars}
-              defaultCurrency={view.items.find((i) => i.current)?.current?.currency ?? 'EUR'}
+              defaultCurrency={usualCurrency(view.items)}
               onSubmit={async (draft) => {
                 await api.addExpense(group, draft);
                 navigate(paths.group(group));

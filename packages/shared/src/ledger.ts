@@ -118,3 +118,12 @@ export function resolveLedger(entries: readonly LedgerEntry[], { now = new Date(
 export function liveItems(items: readonly LedgerItem[]): LedgerItem[] {
   return items.filter((i) => !i.deleted && i.current);
 }
+
+/**
+ * The currency of the newest item that has content, or 'EUR'; what the add form starts with.
+ * Newest is first in `resolveLedger` order, by when the item was added rather than last edited,
+ * and payments count. Deleted items have no content, so they are skipped.
+ */
+export function usualCurrency(items: readonly LedgerItem[]): string {
+  return items.find((i) => i.current)?.current?.currency ?? 'EUR';
+}

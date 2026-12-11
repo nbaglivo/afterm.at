@@ -163,8 +163,10 @@ export class FakeAuth implements AuthService {
     this.connect(user, this.nextGroup.group);
     return this.nextGroup;
   }
+  /** Users whose personal session is gone: personalAgent answers null for them. */
+  noPersonal = new Set<string>();
   async personalAgent(user: string) {
-    return agent(user);
+    return this.noPersonal.has(user) ? null : agent(user);
   }
   async groupAgent(user: string, group: string) {
     return this.groupSessions.get(user)?.has(group) ? agent(group) : null;
