@@ -139,14 +139,10 @@ function ConnectedAssistants() {
       <h2 id="assistants" className="setting-title">
         {t.settings.assistantsTitle}
       </h2>
-      <p className="small-note">{t.settings.assistantsHint}</p>
-      {list && list.length === 0 && (
-        <p className="small-note">
-          {t.settings.assistantsEmptyBefore}
-          <code>{`${location.origin}/mcp`}</code>
-          {t.settings.assistantsEmptyAfter}
-        </p>
-      )}
+      <p className="small-note">
+        {t.settings.assistantsHint} <Link to={paths.assistants}>{t.assistants.linkLabel}</Link>
+      </p>
+      {list && list.length === 0 && <p className="small-note">{t.settings.assistantsEmpty}</p>}
       {list && list.length > 0 && (
         <ul className="stack-xs">
           {list.map((c) => (

@@ -56,11 +56,18 @@ describe('connected assistants in Settings', () => {
     expect(screen.getByText('ChatGPT')).toBeTruthy();
   });
 
-  it('shows the connector url when none is connected', async () => {
+  it('points to the setup steps when none is connected', async () => {
     mockApi({ ...base, 'GET /api/connections': { json: { connections: [] } } });
     render(<App />);
-    expect(await screen.findByText('https://afterm.at/mcp')).toBeTruthy();
-    expect(screen.getByText(/No assistants connected/)).toBeTruthy();
+    expect(await screen.findByText('No assistants connected yet.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'How to connect' }).getAttribute('href')).toBe('/assistants');
+  });
+
+  it('keeps the setup link with assistants connected', async () => {
+    mockApi({ ...base, 'GET /api/connections': { json: { connections } } });
+    render(<App />);
+    await screen.findByText('Claude · claude.ai');
+    expect(screen.getByRole('link', { name: 'How to connect' }).getAttribute('href')).toBe('/assistants');
   });
 
   it('keeps the row and shows the error when disconnecting fails', async () => {

@@ -62,7 +62,9 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 ## Assistants (MCP)
 
 ChatGPT and claude.ai can work with your groups through an MCP endpoint. Add
-the connector URL `https://afterm.at/mcp` as a custom connector. The assistant signs in
+the connector URL `https://afterm.at/mcp` as a custom connector. Step-by-step
+instructions for users are at <https://afterm.at/assistants>, linked from the
+landing page, Home and Settings. The assistant signs in
 through the backend's OAuth server, and you approve it on the `/authorize`
 page of the web app.
 
