@@ -1,8 +1,10 @@
 import { type CSSProperties, useEffect, useRef } from 'react';
+import { Link } from './bits.tsx';
 import { type IconName, coloured, iconElement, iconParts } from './icons.ts';
 import { useT } from './i18n/index.tsx';
 import { money } from './look.ts';
 import { setAnimations, useAnimations } from './motion.ts';
+import { paths } from './router.ts';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -99,10 +101,14 @@ const pizza = iconParts('pizza');
 
 /** The footer of the signed-out page, with the animations switch. */
 export function Footer() {
+  const t = useT();
   return (
     <footer className="footer">
-      <span>
-        Afterm<span className="rose">.at</span>
+      <span className="footer-links">
+        <span>
+          Afterm<span className="rose">.at</span>
+        </span>
+        <Link to={paths.privacy}>{t.privacy.link}</Link>
       </span>
       <AnimationsSwitch />
     </footer>

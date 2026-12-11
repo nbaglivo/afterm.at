@@ -792,3 +792,33 @@ describe('history in the overview and Settings', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/auth'));
   });
 });
+
+describe('privacy policy', () => {
+  it('opens signed out, in the browser language, with the contact address as a mail link', async () => {
+    browserLanguages(['es-AR']);
+    at('/privacy');
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Política de privacidad' })).toBeTruthy();
+    const mail = screen.getAllByRole('link', { name: 'privacy@afterm.at' });
+    expect(mail[0]!.getAttribute('href')).toBe('mailto:privacy@afterm.at');
+    expect(screen.queryByLabelText(/usuario|handle/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Assistants (ChatGPT, Claude)' })).toBeTruthy();
+    expect(screen.getByText('afterm_session').tagName).toBe('CODE');
+  });
+
+  it('opens signed in too, without the app around it', async () => {
+    at('/privacy');
+    mockApi({ 'GET /api/me': { json: { did: alice, handle: 'alice.test' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Privacy policy' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: /groups/i })).toBeNull();
+  });
+
+  it('is linked from the sign-in page', async () => {
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect((await screen.findByRole('link', { name: 'Privacy' })).getAttribute('href')).toBe('/privacy');
+  });
+});

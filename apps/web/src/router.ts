@@ -20,6 +20,7 @@ const g = (group: string) => `/groups/${encodeURIComponent(group)}`;
 export const paths = {
   home: '/',
   signup: '/signup',
+  privacy: '/privacy',
   settings: '/settings',
   newGroup: '/groups/new',
   addExpense: (group?: string) => (group ? `${g(group)}/expenses/new` : '/expenses/new'),
@@ -38,10 +39,12 @@ export type Route =
   | { page: 'settle'; group: string }
   | { page: 'groupSettings'; group: string }
   | { page: 'item'; group: string; uri: string }
-  | { page: 'authorize'; request: string };
+  | { page: 'authorize'; request: string }
+  | { page: 'privacy' };
 
 export function route(path: string, search = ''): Route {
   if (path === '/authorize') return { page: 'authorize', request: new URLSearchParams(search).get('request') ?? '' };
+  if (path === '/privacy' || path === '/privacy/') return { page: 'privacy' };
   if (path === '/groups/new') return { page: 'newGroup' };
   if (path === '/settings' || path === '/settings/') return { page: 'settings' };
   if (path === '/expenses/new') return { page: 'addExpense' };

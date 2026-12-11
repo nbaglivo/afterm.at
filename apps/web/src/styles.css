@@ -430,6 +430,16 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); font: 400 15px var(--display); color: var(--muted);
 }
 .rose { color: var(--rose); }
+.footer-links { display: inline-flex; align-items: baseline; gap: 18px; }
+.footer-links a { font: 500 14px var(--sans); color: var(--muted); }
+.policy { max-width: 720px; width: 100%; margin: 0 auto; line-height: 1.6; }
+.policy h1 { margin: 0 0 4px; }
+.policy h2 { margin: 28px 0 8px; font: 600 20px var(--display); }
+.policy p, .policy ul { margin: 0 0 12px; }
+.policy ul { padding-left: 22px; }
+.policy li + li { margin-top: 6px; }
+.policy a { color: var(--rose); text-decoration: underline; text-underline-offset: 2px; }
+.policy code { font-size: .9em; padding: 1px 5px; border-radius: 6px; background: var(--side); }
 .switch {
   display: inline-flex; align-items: center; gap: 10px; padding: 4px; border: 0; background: none;
   font: 600 13px var(--sans); color: var(--ink); cursor: pointer;

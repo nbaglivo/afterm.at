@@ -275,6 +275,154 @@ export const es: Dict = {
     'entradas del recital',
     'nafta'
   ],
+  privacy: {
+    link: 'Privacidad',
+    title: 'Política de privacidad',
+    updated: 'Última actualización: 11 de diciembre de 2026',
+    intro: [
+      'Afterm.at es una app chica para compartir gastos con amigos, gente con la que vivís o grupos de viaje. Esta página explica qué guarda Afterm.at sobre vos, dónde lo guarda, quién más interviene y cómo pedir que lo borremos.',
+      'En resumen: Afterm.at guarda solo lo que necesita para llevar los gastos de tus grupos, no muestra publicidad, no te rastrea y no vende ni comparte tus datos.'
+    ],
+    sections: [
+      {
+        title: 'Cómo ingresás',
+        blocks: [
+          {
+            text: 'Ingresás con una cuenta que ya tenés en la red AT Protocol, como una cuenta de Bluesky. Afterm.at nunca ve tu contraseña. Tu proveedor de cuenta te pide que apruebes a Afterm.at y le da un acceso limitado a lo que la app necesita: tus grupos, tus preferencias de Afterm.at y tu historial privado de Afterm.at.'
+          },
+          {
+            items: [
+              'Afterm.at guarda esas sesiones en su servidor para que la app siga funcionando entre una visita y otra.',
+              'Una cookie, `afterm_session`, mantiene tu sesión abierta hasta 30 días. Otras dos cookies de corta duración (10 minutos) se usan solo mientras ingresás. No hay otras cookies.',
+              'Cerrar sesión termina tu sesión personal y la revoca en tu proveedor de cuenta.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Qué guardamos y dónde',
+        blocks: [
+          { lead: 'En la base de datos de Afterm.at', text: ', en nuestro servidor:' },
+          {
+            items: [
+              'Los gastos y pagos de tus grupos: para qué fue cada uno, la descripción si la hay, el monto y la moneda, la fecha, quién pagó, entre quiénes se dividió y quién lo agregó. También se guarda cada cambio, para que el grupo pueda ver qué se editó y quién lo hizo. Todo el grupo puede ver esto.',
+              'Qué gastos confirmaste.',
+              'Si conectás un asistente: cuál es, cuándo lo conectaste y cuándo se usó por última vez (ver más abajo).'
+            ]
+          },
+          {
+            lead: 'En el host de grupos',
+            text: ' (group.nbaglivo.dev, un host de Atmosphere Groups que administramos): el nombre de cada grupo, sus miembros, cómo se suma gente y sus invitaciones.'
+          },
+          { lead: 'En tu propia cuenta', text: ' (tu PDS, a cargo de tu proveedor de cuenta):' },
+          {
+            items: [
+              'Tus preferencias de Afterm.at, como el idioma. Este registro es público, como todo lo que está en tu repositorio público de AT Protocol.',
+              'Tu historial privado: una copia de cada gasto en el que participaste, guardada en un espacio privado de tu cuenta que solo podés leer vos y las apps que aprobás.'
+            ]
+          },
+          {
+            lead: 'Lo que no guardamos:',
+            text: ' tu nombre, tu usuario y tu foto se piden al servicio público de perfiles de Bluesky cuando se los mostramos a tu grupo, y quedan en memoria unos 10 minutos. Nunca se guardan.'
+          }
+        ]
+      },
+      {
+        title: 'Asistentes (ChatGPT, Claude)',
+        blocks: [
+          {
+            text: 'Podés conectar un asistente de IA, como ChatGPT o Claude, para que agregue gastos por vos. No se comparte nada hasta que apruebes al asistente en una página de Afterm.at.'
+          },
+          {
+            items: [
+              'Un asistente conectado puede ver tus grupos, agregarles gastos y consultar tu saldo. No puede borrar ni editar nada, ni ver el historial privado de otras personas, ni hacer nada fuera de Afterm.at.',
+              'Afterm.at recibe solo lo que el asistente manda para hacer eso: el grupo, el monto, para qué fue y entre quiénes se divide. Lo que le decís al asistente, y cómo se guarda, depende de quien lo ofrece y lo cubre su propia política de privacidad.',
+              'Guardamos un registro de la conexión (el nombre del asistente, cuándo lo conectaste y cuándo se usó por última vez) y sus tokens de acceso. Los tokens se guardan solo cifrados (hasheados).',
+              'Podés desconectar un asistente cuando quieras en Ajustes, en Asistentes conectados. Su acceso se corta en el momento. Cerrar sesión en Afterm.at no desconecta tus asistentes.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Lo que no hacemos',
+        blocks: [
+          {
+            items: [
+              'Nada de publicidad, analíticas ni scripts de rastreo.',
+              'No vendemos, alquilamos ni compartimos tus datos con nadie para que los use para sí.',
+              'No usamos tus datos para entrenar modelos de IA.'
+            ]
+          },
+          {
+            lead: 'Registros del servidor.',
+            text: ' Para que el servicio funcione y sea seguro, nuestro servidor registra eventos técnicos, por ejemplo que una cuenta conectó un asistente o que un asistente agregó un gasto y si salió bien. Esos registros nunca incluyen para qué fue un gasto, montos ni tokens de acceso. Nuestro servidor web también puede registrar direcciones IP y las páginas pedidas. Los registros se guardan 14 días.'
+          }
+        ]
+      },
+      {
+        title: 'Quién más maneja tus datos',
+        blocks: [
+          {
+            items: [
+              { lead: 'Hetzner Online', text: ', nuestro proveedor de hosting. Nuestro servidor está en Núremberg, Alemania.' },
+              {
+                lead: 'Tu proveedor de cuenta',
+                text: ' (por ejemplo Bluesky), que guarda tu cuenta, tus preferencias y tu historial privado según su propia política de privacidad.'
+              },
+              {
+                lead: 'El servicio público de perfiles de Bluesky',
+                text: ', al que le pedimos los nombres y las fotos de la gente de tus grupos.'
+              },
+              {
+                lead: 'Quien ofrece tu asistente',
+                text: ', como OpenAI o Anthropic, solo si conectás un asistente.'
+              }
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Cuánto tiempo, y cómo borrarlo',
+        blocks: [
+          {
+            items: [
+              {
+                lead: 'Los gastos y pagos',
+                text: ' se guardan mientras exista su grupo, porque el resto de los miembros los necesita para saldar cuentas. Si dejás un grupo, los gastos en los que participaste quedan en sus registros.'
+              },
+              { lead: 'Las sesiones', text: ' duran hasta que cerrás sesión o vencen.' },
+              { lead: 'Las conexiones de asistentes', text: ' duran hasta que las desconectás.' },
+              { lead: 'Copias de seguridad:', text: ' hacemos una copia de la base de datos por día y guardamos las últimas 14.' },
+              {
+                lead: 'En tu propia cuenta',
+                text: ', tus preferencias y tu historial privado son tuyos: los podés borrar desde tu proveedor de cuenta.'
+              }
+            ]
+          },
+          {
+            text: 'Para que borremos tus datos de Afterm.at, escribí a privacy@afterm.at. Vamos a borrar lo que podamos en un plazo de 30 días. Si un gasto es compartido con otras personas, podemos quitar tu nombre, pero el grupo conserva los montos que necesita para saldar cuentas.'
+          }
+        ]
+      },
+      {
+        title: 'Tus derechos',
+        blocks: [
+          {
+            text: 'Podés pedirnos qué datos tenemos sobre vos, que los corrijamos, una copia o que los borremos. Si estás en la Unión Europea o en el Reino Unido, también tenés derecho a oponerte y a presentar un reclamo ante tu autoridad de protección de datos.'
+          }
+        ]
+      },
+      {
+        title: 'Cambios',
+        blocks: [
+          {
+            text: 'Si esta política cambia, vamos a actualizar la fecha de arriba. Si el cambio es importante, también lo vamos a avisar en la app.'
+          }
+        ]
+      },
+      { title: 'Contacto', blocks: [{ text: 'Consultas sobre privacidad: privacy@afterm.at.' }] }
+    ]
+  },
   errors: {
     Error: 'Algo salió mal. Probá de nuevo.',
     LoginFailed: 'No se pudo ingresar. Probá de nuevo.',

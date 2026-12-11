@@ -94,7 +94,7 @@ const PROMISES: { key: "noAds" | "noLimits" | "yours"; icon: IconName; bg: strin
 ];
 
 /** English · Español, for this visit only: nothing is saved, so a reload goes back to the browser's language. */
-function LanguageSwitch() {
+export function LanguageSwitch() {
   const { t, language, setLanguage } = useI18n();
   return (
     <span className="lang-switch" role="group" aria-label={t.language.label}>

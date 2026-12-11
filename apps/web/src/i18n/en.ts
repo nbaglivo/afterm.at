@@ -1,6 +1,11 @@
 import { plural } from './plural.ts';
 
 export type Params = Record<string, string | number>;
+
+/** Privacy policy text: `code` in backticks; privacy@afterm.at becomes a mail link. */
+export type PrivacyLine = string | { lead: string; text: string };
+export type PrivacyBlock = { text: string } | { lead: string; text: string } | { items: PrivacyLine[] };
+export type PrivacySection = { title: string; blocks: PrivacyBlock[] };
 const n = (count: number, one: string, other: string) => plural('en', count, { one, other });
 
 /** The source dictionary: every other language has exactly these keys. */
@@ -275,6 +280,148 @@ export const en = {
     'concert tickets',
     'fuel'
   ],
+  privacy: {
+    link: 'Privacy',
+    title: 'Privacy policy',
+    updated: 'Last updated 11 December 2026',
+    intro: [
+      'Afterm.at is a small app for sharing expenses with friends, housemates and travel groups. This page explains what Afterm.at keeps about you, where it keeps it, who else is involved and how to get it removed.',
+      "The short version: Afterm.at keeps only what it needs to keep your groups' expenses, it shows no ads, it doesn't track you, and it doesn't sell or share your data."
+    ],
+    sections: [
+      {
+        title: 'Signing in',
+        blocks: [
+          {
+            text: 'You sign in with an account you already have on the AT Protocol network, such as a Bluesky account. Afterm.at never sees your password. Your account provider asks you to approve Afterm.at, and gives it access limited to what the app needs: your groups, your Afterm.at preferences and your private Afterm.at history.'
+          },
+          {
+            items: [
+              'Afterm.at keeps those sign-in sessions on its server so the app keeps working between visits.',
+              'A cookie, `afterm_session`, keeps you signed in for up to 30 days. Two short-lived cookies (10 minutes) are used only while you sign in. There are no other cookies.',
+              'Signing out ends your personal session and revokes it with your account provider.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'What we keep and where',
+        blocks: [
+          { lead: "In Afterm.at's database", text: ', on our server:' },
+          {
+            items: [
+              'The expenses and payments in your groups: what each was for, any description, the amount and currency, the date, who paid, who shared it and who added it. Every change is kept too, so a group can see what was edited and by whom. Everyone in the group can see these.',
+              'Which expenses you have confirmed.',
+              'If you connect an assistant: which assistant, when you connected it and when it was last used (see below).'
+            ]
+          },
+          {
+            lead: 'On the group host',
+            text: " (group.nbaglivo.dev, an Atmosphere Groups host we run): each group's name, its members, its join settings and its invites."
+          },
+          { lead: 'On your own account', text: ' (your PDS, run by your account provider):' },
+          {
+            items: [
+              'Your Afterm.at preferences, such as your language. This record is public, like everything else in your public AT Protocol repository.',
+              'Your private history: a copy of each expense you took part in, kept in a private space on your account that only you and apps you approve can read.'
+            ]
+          },
+          {
+            lead: 'Not kept:',
+            text: " your name, handle and avatar are fetched from Bluesky's public profile service when we show them to your group, and held in memory for about 10 minutes, never written down."
+          }
+        ]
+      },
+      {
+        title: 'Assistants (ChatGPT, Claude)',
+        blocks: [
+          {
+            text: 'You can connect an AI assistant, such as ChatGPT or Claude, so it can add expenses for you. Nothing is shared until you approve the assistant on an Afterm.at page.'
+          },
+          {
+            items: [
+              "A connected assistant can list your groups, add expenses to them and read your balance. It can't delete or edit anything, see other people's private history or act outside Afterm.at.",
+              "Afterm.at receives only what the assistant sends to do those things: the group, the amount, what it was for and who shared it. What you say to the assistant, and how it is stored, is up to the assistant's provider and covered by their privacy policy.",
+              "We store a record of the connection (the assistant's name, when you connected it and when it was last used) and its access tokens. Tokens are stored only in scrambled (hashed) form.",
+              "You can disconnect an assistant at any time in Settings, under Connected assistants. Its access stops at once. Signing out of Afterm.at doesn't disconnect your assistants."
+            ]
+          }
+        ]
+      },
+      {
+        title: "What we don't do",
+        blocks: [
+          {
+            items: [
+              'No ads, no analytics and no tracking scripts.',
+              "We don't sell, rent or share your data with anyone for their own use.",
+              "We don't use your data to train AI models."
+            ]
+          },
+          {
+            lead: 'Server logs.',
+            text: ' To keep the service running and safe, our server records technical events, for example that an account connected an assistant or that an assistant added an expense and whether it worked. These records never include what an expense was for, amounts or access tokens. Our web server may also record IP addresses and the pages requested. Logs are kept for 14 days.'
+          }
+        ]
+      },
+      {
+        title: 'Who else handles your data',
+        blocks: [
+          {
+            items: [
+              { lead: 'Hetzner Online', text: ', our hosting provider. Our server is in Nuremberg, Germany.' },
+              {
+                lead: 'Your account provider',
+                text: ' (for example Bluesky), which holds your account, your preferences and your private history under its own privacy policy.'
+              },
+              { lead: "Bluesky's public profile service", text: ', which we ask for the names and avatars of people in your groups.' },
+              { lead: "Your assistant's provider", text: ', such as OpenAI or Anthropic, but only if you connect an assistant.' }
+            ]
+          }
+        ]
+      },
+      {
+        title: 'How long, and deleting it',
+        blocks: [
+          {
+            items: [
+              {
+                lead: 'Expenses and payments',
+                text: ' stay as long as their group does, because the other members rely on them to settle up. If you leave a group, the expenses you took part in stay in its records.'
+              },
+              { lead: 'Sign-in sessions', text: ' last until you sign out or they expire.' },
+              { lead: 'Assistant connections', text: ' last until you disconnect them.' },
+              { lead: 'Backups:', text: ' we take a copy of the database every day and keep the last 14.' },
+              {
+                lead: 'On your own account',
+                text: ', your preferences and private history are yours: you can delete them through your account provider.'
+              }
+            ]
+          },
+          {
+            text: "To have your data removed from Afterm.at, write to privacy@afterm.at. We'll remove what we can within 30 days. Where an expense is shared with other people, we can remove your name from it, but the group keeps the amounts it needs to settle up."
+          }
+        ]
+      },
+      {
+        title: 'Your rights',
+        blocks: [
+          {
+            text: 'You can ask us what we hold about you, ask us to correct it, ask for a copy, or ask us to delete it. If you are in the European Union or the UK, you also have the right to object and to complain to your data protection authority.'
+          }
+        ]
+      },
+      {
+        title: 'Changes',
+        blocks: [
+          {
+            text: "If this policy changes, we'll update the date at the top. For important changes, we'll also say so in the app."
+          }
+        ]
+      },
+      { title: 'Contact', blocks: [{ text: 'Questions about privacy: privacy@afterm.at.' }] }
+    ] as PrivacySection[]
+  },
   errors: {
     Error: 'Something went wrong. Try again.',
     LoginFailed: 'Signing in did not work. Try again.',

@@ -1,10 +1,11 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type Connection, type Me, api } from './api.ts';
-import { Button, Icon, PageHead } from './bits.tsx';
+import { Button, Icon, Link, PageHead } from './bits.tsx';
 import { ConsentNotice, isConsent } from './Confirm.tsx';
 import { AnimationsSwitch } from './Flourish.tsx';
 import type { IconName } from './icons.ts';
 import { LANGUAGES, type Language, errorText, useI18n } from './i18n/index.tsx';
+import { paths } from './router.ts';
 
 /** Each language as it names Afterm.at in itself, whatever the page's language. */
 const IN_ITSELF: Record<Language, string> = { en: 'Afterm.at in English', es: 'Afterm.at en español' };
@@ -76,6 +77,9 @@ export function Settings({ me, onSignOut }: Props) {
         </Row>
       </section>
       <ConnectedAssistants />
+      <p className="muted small-note">
+        <Link to={paths.privacy}>{t.privacy.title}</Link>
+      </p>
       {status === 'saved' && (
         <p className="ok" role="status">
           {t.settings.saved}
