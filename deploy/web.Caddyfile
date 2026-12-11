@@ -6,7 +6,12 @@
 :80 {
 	encode zstd gzip
 
-	@backend path /api/* /oauth/* /oauth-client-metadata.json /jwks.json
+	header {
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+	}
+
+	@backend path /api/* /oauth/* /oauth-client-metadata.json /jwks.json /mcp /.well-known/oauth-*
 	handle @backend {
 		reverse_proxy afterm-server:3000 {
 			lb_try_duration 10s

@@ -52,5 +52,18 @@ harbor.test (password `password`).
    before this feature, open Settings, "Past expenses", and press "Add past
    expenses": it shows "Added n, m to go" as the count falls 10 at a time, then
    "Done". A second run writes nothing.
+10. **Assistants connect, add expenses and can be revoked.** Needs a deployed
+    `https://afterm.at/mcp`.
+    1. In claude.ai, Settings, Connectors, Add custom connector:
+       `https://afterm.at/mcp`. Approve it on the `/authorize` page.
+    2. Ask "Add 10 euros for Beer to household": the reply gives the new
+       balance.
+    3. Do the same in ChatGPT (developer mode connector).
+    4. In Settings, "Connected assistants", disconnect one. Its next tool call
+       asks to reconnect.
+    5. Re-add it in claude.ai: Settings shows one row for it, not two.
+    6. Optional: the browser-based MCP Inspector sends an `Origin` header, and
+       `/mcp` refuses any Origin other than the app's own. Use the Inspector's
+       proxy mode, or rely on claude.ai and ChatGPT.
 
 Also confirm the storage README's "Not yet verified live" items.

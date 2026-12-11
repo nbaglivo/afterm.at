@@ -58,6 +58,26 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 | `DATA_DIR` | `.data` (OAuth session state, `afterm.db` with the ledger, and `backups/`) |
 | `GROUP_NAMESPACE` | `org.atgrp` (or `fyi.opensocial`) |
 
+## Assistants (MCP)
+
+ChatGPT and claude.ai can work with your groups through an MCP endpoint. Add
+the connector URL `https://afterm.at/mcp` (in dev,
+`http://127.0.0.1:3000/mcp`) as a custom connector. The assistant signs in
+through the backend's OAuth server, and you approve it on the `/authorize`
+page of the web app.
+
+Three tools:
+
+- `list_groups`: the groups you can use, with their ids and usual currency.
+- `add_expense`: adds an expense. By default you paid, it is split equally
+  among all members, and it uses the group's usual currency.
+- `get_balance`: shows your balance in a group.
+
+A repeat of the same expense within 2 minutes is refused as a duplicate. A
+group must be connected in the web app first. Revoke an assistant in Settings,
+under "Connected assistants". Signing out of the web app does not disconnect
+assistants.
+
 ## Deploy
 
 `deploy/README.md`: Docker images, a Caddy in front, and the reference group
