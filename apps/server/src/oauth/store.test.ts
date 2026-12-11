@@ -174,6 +174,15 @@ describe('OAuthStore', () => {
     expect(store.connections(alice)).toEqual([]);
   });
 
+  it('names the owner of a token, rotated or not', () => {
+    const { conn, pair } = connected();
+    expect(store.tokenOwner(pair.refreshToken)).toEqual({ user: alice, clientId: 'a', connectionId: conn.id });
+    store.refresh(pair.refreshToken, 'a');
+    expect(store.tokenOwner(pair.refreshToken)).toEqual({ user: alice, clientId: 'a', connectionId: conn.id });
+    expect(store.tokenOwner(pair.accessToken)?.user).toBe(alice);
+    expect(store.tokenOwner('nope')).toBeNull();
+  });
+
   it('prunes unapproved DCR clients after a day', () => {
     const created = new Date(clock).toISOString();
     store.saveClient(client('old', { createdAt: created }));

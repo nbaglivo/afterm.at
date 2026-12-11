@@ -1,19 +1,44 @@
-import { Hono } from 'hono';
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openDatabase } from '../storage/ledger-db.ts';
-import { oauthRoutes } from './routes.ts';
+import { signSession } from '../auth/cookie.ts';
+import { HistoryService } from '../history/service.ts';
+import { createApp } from '../routes/app.ts';
+import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from '../routes/fakes.test-util.ts';
+import { SqliteConfirmations } from '../storage/confirmations.ts';
+import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
+import { MigratingLedger } from '../storage/ledger.ts';
 import { OAuthStore } from './store.ts';
 
 const issuer = 'https://afterm.at';
+const resource = `${issuer}/mcp`;
+const WEB = 'https://web.test';
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
+const cookieSecret = 'x'.repeat(32);
+const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+const VERIFIER = 'v'.repeat(43);
+const challenge = (v: string) => createHash('sha256').update(v).digest('base64url');
 
+let clock: number;
 let store: OAuthStore;
-let app: Hono;
+let fetchMock: ReturnType<typeof vi.fn>;
+let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
-  store = new OAuthStore(openDatabase(':memory:'));
-  app = new Hono();
-  app.route('/', oauthRoutes({ store, issuer, resource: `${issuer}/mcp`, webUrl: issuer }));
+  clock = Date.now();
+  const db = openDatabase(':memory:');
+  store = new OAuthStore(db, () => clock);
+  const storage = new MemoryStorage();
+  fetchMock = vi.fn(async () => new Response('not found', { status: 404 }));
+  app = createApp({
+    auth: new FakeAuth(),
+    storage,
+    ledger: new MigratingLedger(new SqliteLedger(db), storage),
+    history: new HistoryService(new SqliteConfirmations(db), new MemoryHistory()),
+    preferences: new MemoryPreferences(),
+    config: { cookieSecret, webUrl: WEB, publicUrl: issuer },
+    oauth: { store, issuer, resource, webUrl: WEB, fetch: fetchMock as unknown as typeof fetch }
+  });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -23,6 +48,80 @@ const register = (body: unknown) =>
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body)
   });
+
+const as = (user: string | null) => {
+  const headers = (extra: Record<string, string> = {}) => ({
+    ...(user ? { cookie: `afterm_session=${signSession(user, cookieSecret)}` } : {}),
+    ...extra
+  });
+  const json = (method: string) => (path: string) => app.request(path, { method, headers: headers({ 'content-type': 'application/json' }) });
+  return { get: (path: string) => app.request(path, { headers: headers() }), post: json('POST'), del: json('DELETE') };
+};
+
+const authorizeParams = (clientId: string, over: Record<string, string | undefined> = {}) => {
+  const all: Record<string, string | undefined> = {
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: CALLBACK,
+    code_challenge: challenge(VERIFIER),
+    code_challenge_method: 'S256',
+    state: 'xyz',
+    ...over
+  };
+  return new URLSearchParams(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined));
+};
+const authorize = (clientId: string, over: Record<string, string | undefined> = {}) =>
+  app.request(`/oauth/authorize?${authorizeParams(clientId, over)}`);
+
+const location = (res: Response) => new URL(res.headers.get('location')!);
+const requestId = (res: Response) => location(res).searchParams.get('request')!;
+
+const token = (form: Record<string, string>, headers: Record<string, string> = {}) =>
+  app.request('/oauth/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    body: new URLSearchParams(form).toString()
+  });
+const exchange = (clientId: string, code: string, extra: Record<string, string> = {}) =>
+  token({ grant_type: 'authorization_code', code, redirect_uri: CALLBACK, client_id: clientId, code_verifier: VERIFIER, ...extra });
+const refresh = (clientId: string, refreshToken: string) =>
+  token({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId });
+
+const newClient = async (extra: Record<string, unknown> = {}) => {
+  const body = await (await register({ client_name: 'Claude', redirect_uris: [CALLBACK], ...extra })).json();
+  return { clientId: body.client_id as string, secret: body.client_secret as string | undefined };
+};
+
+/** Registers (or reuses) a client, authorizes and approves as `user`; returns the code. */
+const approved = async (user = alice, clientId?: string) => {
+  const id = clientId ?? (await newClient()).clientId;
+  const req = requestId(await authorize(id));
+  const res = await as(user).post(`/api/oauth/requests/${req}/approve`);
+  const redirect = new URL((await res.json()).redirect);
+  return { clientId: id, code: redirect.searchParams.get('code')!, redirect };
+};
+
+const connected = async (user = alice) => {
+  const { clientId, code } = await approved(user);
+  const body = await (await exchange(clientId, code)).json();
+  return { clientId, accessToken: body.access_token as string, refreshToken: body.refresh_token as string };
+};
+
+const expectUnknownClientPage = async (res: Response) => {
+  expect(res.status).toBe(400);
+  expect(res.headers.get('location')).toBeNull();
+  expect(res.headers.get('content-type')).toContain('text/html');
+  expect(await res.text()).toContain("This assistant couldn't be identified");
+};
+
+const expectErrorRedirect = (res: Response, error: string) => {
+  expect(res.status).toBe(302);
+  const url = location(res);
+  expect(url.origin + url.pathname).toBe(CALLBACK);
+  expect(url.searchParams.get('error')).toBe(error);
+  expect(url.searchParams.get('state')).toBe('xyz');
+  expect(url.searchParams.get('iss')).toBe(issuer);
+};
 
 describe('metadata', () => {
   it('describes the authorization server', async () => {
@@ -97,5 +196,354 @@ describe('POST /oauth/register', () => {
       store.saveClient({ clientId: `c${i}`, kind: 'dcr', name: 'x', redirectUris: [CALLBACK], createdAt: new Date().toISOString() });
     }
     expect((await register({ redirect_uris: [CALLBACK] })).status).toBe(503);
+  });
+});
+
+describe('full flow', () => {
+  it('authorizes and shows the pending request to the signed-in user', async () => {
+    const { clientId } = await newClient();
+    const res = await authorize(clientId);
+    expect(res.status).toBe(302);
+    expect(location(res).origin + location(res).pathname).toBe(`${WEB}/authorize`);
+    const view = await as(alice).get(`/api/oauth/requests/${requestId(res)}`);
+    expect(view.status).toBe(200);
+    expect(await view.json()).toEqual({
+      client: { name: 'Claude', kind: 'dcr', domain: null, redirectHost: 'claude.ai' },
+      scope: 'expenses'
+    });
+  });
+
+  it('approves with a code, the same state and the issuer', async () => {
+    const { redirect, code } = await approved();
+    expect(redirect.origin + redirect.pathname).toBe(CALLBACK);
+    expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(redirect.searchParams.get('state')).toBe('xyz');
+    expect(redirect.searchParams.get('iss')).toBe(issuer);
+  });
+
+  it('exchanges the code for tokens that verify as alice', async () => {
+    const { clientId, code } = await approved();
+    const res = await exchange(clientId, code);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = await res.json();
+    expect(body).toEqual({
+      access_token: expect.any(String),
+      token_type: 'Bearer',
+      expires_in: 3600,
+      refresh_token: expect.any(String),
+      scope: 'expenses'
+    });
+    expect(store.verifyAccess(body.access_token)).toMatchObject({ user: alice, clientId, resource, scope: 'expenses' });
+  });
+
+  it('defaults a missing resource and scope, and accepts the right ones', async () => {
+    const { clientId } = await newClient();
+    const res = await authorize(clientId, { resource, scope: 'expenses' });
+    expect(res.status).toBe(302);
+    expect(store.request(requestId(res))).toMatchObject({ resource, scope: 'expenses' });
+    expect(store.request(requestId(await authorize(clientId)))).toMatchObject({ resource, scope: 'expenses' });
+  });
+
+  it('shows the domain of a CIMD client', async () => {
+    const clientId = 'https://assistant.example/client.json';
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ client_id: clientId, client_name: 'Example', redirect_uris: ['https://assistant.example/cb'] })
+    );
+    const res = await authorize(clientId, { redirect_uri: 'https://assistant.example/cb' });
+    expect(res.status).toBe(302);
+    const view = await (await as(alice).get(`/api/oauth/requests/${requestId(res)}`)).json();
+    expect(view.client).toEqual({ name: 'Example', kind: 'cimd', domain: 'assistant.example', redirectHost: 'assistant.example' });
+  });
+
+  it('answers 404 for an unknown request', async () => {
+    const res = await as(alice).get('/api/oauth/requests/nope');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'NotFound' });
+  });
+});
+
+describe('PKCE', () => {
+  it('refuses the wrong verifier', async () => {
+    const { clientId, code } = await approved();
+    const res = await exchange(clientId, code, { code_verifier: 'w'.repeat(43) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('redirects with invalid_request for the plain method', async () => {
+    const { clientId } = await newClient();
+    expectErrorRedirect(await authorize(clientId, { code_challenge_method: 'plain', code_challenge: VERIFIER }), 'invalid_request');
+  });
+
+  it('redirects with invalid_request for a missing challenge', async () => {
+    const { clientId } = await newClient();
+    expectErrorRedirect(await authorize(clientId, { code_challenge: undefined }), 'invalid_request');
+    expectErrorRedirect(await authorize(clientId, { code_challenge_method: undefined }), 'invalid_request');
+  });
+});
+
+describe('exactness', () => {
+  it('shows an error page, without redirecting, for an unregistered redirect_uri', async () => {
+    const { clientId } = await newClient();
+    await expectUnknownClientPage(await authorize(clientId, { redirect_uri: 'https://evil.test/cb' }));
+    await expectUnknownClientPage(await authorize(clientId, { redirect_uri: `${CALLBACK}/` }));
+    await expectUnknownClientPage(await authorize(clientId, { redirect_uri: undefined }));
+  });
+
+  it('shows an error page for an unknown client', async () => {
+    await expectUnknownClientPage(await authorize('nobody'));
+    await expectUnknownClientPage(await authorize(''));
+  });
+
+  it('shows an error page, without fetching, for a CIMD client_id at a private address', async () => {
+    await expectUnknownClientPage(await authorize('https://10.0.0.5/c.json'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a token request whose redirect_uri differs', async () => {
+    const { clientId, code } = await approved();
+    const res = await exchange(clientId, code, { redirect_uri: `${CALLBACK}?x=1` });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('refuses a token request for another resource', async () => {
+    const { clientId, code } = await approved();
+    expect(await (await exchange(clientId, code, { resource: 'https://evil.test/mcp' })).json()).toMatchObject({
+      error: 'invalid_grant'
+    });
+  });
+
+  it('redirects with invalid_target for another resource', async () => {
+    const { clientId } = await newClient();
+    expectErrorRedirect(await authorize(clientId, { resource: 'https://evil.test/mcp' }), 'invalid_target');
+  });
+
+  it('redirects with invalid_scope for an unknown scope', async () => {
+    const { clientId } = await newClient();
+    expectErrorRedirect(await authorize(clientId, { scope: 'expenses admin' }), 'invalid_scope');
+  });
+
+  it('redirects with unsupported_response_type for another response type', async () => {
+    const { clientId } = await newClient();
+    expectErrorRedirect(await authorize(clientId, { response_type: 'token' }), 'unsupported_response_type');
+  });
+
+  it('refuses a code issued to another client', async () => {
+    const { code } = await approved();
+    const other = await newClient();
+    expect(await (await exchange(other.clientId, code)).json()).toMatchObject({ error: 'invalid_grant' });
+  });
+});
+
+describe('codes', () => {
+  it('refuses a second exchange of the same code', async () => {
+    const { clientId, code } = await approved();
+    expect((await exchange(clientId, code)).status).toBe(200);
+    const again = await exchange(clientId, code);
+    expect(again.status).toBe(400);
+    expect(await again.json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('refuses an expired code', async () => {
+    const { clientId, code } = await approved();
+    clock += 301 * 1000;
+    expect(await (await exchange(clientId, code)).json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
+  it('refuses unsupported and missing grant types', async () => {
+    const { clientId } = await newClient();
+    expect(await (await token({ grant_type: 'password', client_id: clientId })).json()).toMatchObject({
+      error: 'unsupported_grant_type'
+    });
+    expect(await (await token({ client_id: clientId })).json()).toMatchObject({ error: 'invalid_request' });
+  });
+
+  it('refuses a request without the code fields', async () => {
+    const { clientId } = await newClient();
+    const res = await token({ grant_type: 'authorization_code', client_id: clientId });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'invalid_request' });
+  });
+});
+
+describe('client secrets', () => {
+  const secretFlow = async (method: string) => {
+    const { clientId, secret } = await newClient({ token_endpoint_auth_method: method });
+    const { code } = await approved(alice, clientId);
+    return { clientId, secret: secret!, code };
+  };
+
+  it('refuses a client_secret_post client without its secret, and accepts it with', async () => {
+    const { clientId, secret, code } = await secretFlow('client_secret_post');
+    const without = await exchange(clientId, code);
+    expect(without.status).toBe(401);
+    expect(await without.json()).toMatchObject({ error: 'invalid_client' });
+    const wrong = await exchange(clientId, code, { client_secret: 'nope' });
+    expect(await wrong.json()).toMatchObject({ error: 'invalid_client' });
+    const ok = await exchange(clientId, code, { client_secret: secret });
+    expect(ok.status).toBe(200);
+  });
+
+  it('accepts client_secret_basic', async () => {
+    const { clientId, secret, code } = await secretFlow('client_secret_basic');
+    const basic = Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(secret)}`).toString('base64');
+    const res = await token(
+      { grant_type: 'authorization_code', code, redirect_uri: CALLBACK, code_verifier: VERIFIER },
+      { authorization: `Basic ${basic}` }
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it('refuses an unknown client', async () => {
+    const res = await exchange('nobody', 'code');
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: 'invalid_client' });
+  });
+});
+
+describe('refresh', () => {
+  it('rotates the pair', async () => {
+    const first = await connected();
+    const res = await refresh(first.clientId, first.refreshToken);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = await res.json();
+    expect(body).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'expenses' });
+    expect(body.refresh_token).not.toBe(first.refreshToken);
+    expect(store.verifyAccess(body.access_token)?.user).toBe(alice);
+  });
+
+  it('refuses reuse after 31 s and drops the connection', async () => {
+    const first = await connected();
+    const next = await (await refresh(first.clientId, first.refreshToken)).json();
+    clock += 31 * 1000;
+    const reuse = await refresh(first.clientId, first.refreshToken);
+    expect(reuse.status).toBe(400);
+    expect(await reuse.json()).toMatchObject({ error: 'invalid_grant' });
+    expect(store.verifyAccess(next.access_token)).toBeNull();
+    expect(await (await as(alice).get('/api/connections')).json()).toEqual({ connections: [] });
+  });
+
+  it('refuses an unknown refresh token and one from another client', async () => {
+    const first = await connected();
+    const other = await newClient();
+    expect(await (await refresh(other.clientId, first.refreshToken)).json()).toMatchObject({ error: 'invalid_grant' });
+    expect(await (await refresh(first.clientId, 'nope')).json()).toMatchObject({ error: 'invalid_grant' });
+  });
+});
+
+describe('re-adding the connector', () => {
+  it('keeps one connection and stops the old tokens', async () => {
+    const old = await connected();
+    const fresh = await connected();
+    expect(fresh.clientId).not.toBe(old.clientId);
+    const { connections } = await (await as(alice).get('/api/connections')).json();
+    expect(connections).toHaveLength(1);
+    expect(store.verifyAccess(old.accessToken)).toBeNull();
+    expect(store.verifyAccess(fresh.accessToken)?.user).toBe(alice);
+    expect(await (await refresh(old.clientId, old.refreshToken)).json()).toMatchObject({ error: 'invalid_grant' });
+  });
+});
+
+describe('deny', () => {
+  it('redirects with access_denied and drops the request', async () => {
+    const { clientId } = await newClient();
+    const req = requestId(await authorize(clientId));
+    const res = await as(alice).post(`/api/oauth/requests/${req}/deny`);
+    expect(res.status).toBe(200);
+    const redirect = new URL((await res.json()).redirect);
+    expect(redirect.origin + redirect.pathname).toBe(CALLBACK);
+    expect(redirect.searchParams.get('error')).toBe('access_denied');
+    expect(redirect.searchParams.get('state')).toBe('xyz');
+    expect(redirect.searchParams.get('iss')).toBe(issuer);
+    const approve = await as(alice).post(`/api/oauth/requests/${req}/approve`);
+    expect(approve.status).toBe(404);
+    expect(await approve.json()).toEqual({ error: 'NotFound' });
+  });
+});
+
+describe('signed out', () => {
+  it('needs a session for the approval API', async () => {
+    const { clientId } = await newClient();
+    const req = requestId(await authorize(clientId));
+    const res = await as(null).get(`/api/oauth/requests/${req}`);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'AuthRequired' });
+    expect((await as(null).post(`/api/oauth/requests/${req}/approve`)).status).toBe(401);
+    expect((await as(null).get('/api/connections')).status).toBe(401);
+  });
+});
+
+const revoke = (form: Record<string, string>) =>
+  app.request('/oauth/revoke', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(form).toString()
+  });
+
+describe('revoke', () => {
+  it('drops the connection for the refresh token and always answers 200', async () => {
+    const { clientId, refreshToken } = await connected();
+    const res = await revoke({ token: refreshToken, client_id: clientId });
+    expect(res.status).toBe(200);
+    expect(await (await as(alice).get('/api/connections')).json()).toEqual({ connections: [] });
+    expect((await revoke({ token: 'nope', client_id: 'nobody' })).status).toBe(200);
+    expect((await revoke({})).status).toBe(200);
+  });
+
+  it("leaves another client's token alone", async () => {
+    const { accessToken } = await connected();
+    const other = await newClient();
+    expect((await revoke({ token: accessToken, client_id: other.clientId })).status).toBe(200);
+    expect(store.verifyAccess(accessToken)?.user).toBe(alice);
+  });
+});
+
+describe('connections', () => {
+  it('lists the connection', async () => {
+    await connected();
+    const { connections } = await (await as(alice).get('/api/connections')).json();
+    expect(connections).toEqual([
+      { id: expect.any(String), name: 'Claude', domain: null, createdAt: expect.any(String), lastUsedAt: null }
+    ]);
+    expect(await (await as(bob).get('/api/connections')).json()).toEqual({ connections: [] });
+  });
+
+  it("answers 404 when bob deletes alice's connection", async () => {
+    const { accessToken } = await connected();
+    const [conn] = (await (await as(alice).get('/api/connections')).json()).connections;
+    const res = await as(bob).del(`/api/connections/${conn.id}`);
+    expect(res.status).toBe(404);
+    expect(store.verifyAccess(accessToken)?.user).toBe(alice);
+    const own = await as(alice).del(`/api/connections/${conn.id}`);
+    expect(await own.json()).toEqual({ ok: true });
+    expect(store.verifyAccess(accessToken)).toBeNull();
+  });
+});
+
+describe('logs', () => {
+  it('log approve, reuse and revoke with user and client, and no tokens', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { clientId, code } = await approved();
+    const pair = await (await exchange(clientId, code)).json();
+    const next = await (await refresh(clientId, pair.refresh_token)).json();
+    clock += 31 * 1000;
+    await refresh(clientId, pair.refresh_token);
+    const again = await connected();
+    await revoke({ token: again.accessToken, client_id: again.clientId });
+    const lines = log.mock.calls.map((c) => c.join(' '));
+    const one = (event: string, client: string) => {
+      const found = lines.filter((l) => l.startsWith(`oauth ${event} `) && l.includes(`client=${client}`));
+      expect(found, event).toHaveLength(1);
+      expect(found[0]).toContain(`user=${alice}`);
+    };
+    one('approve', clientId);
+    one('refresh-reuse', clientId);
+    one('revoke', again.clientId);
+    const all = lines.join('\n');
+    const secrets = [code, pair.access_token, pair.refresh_token, next.access_token, next.refresh_token, again.accessToken, again.refreshToken];
+    for (const s of secrets) expect(all).not.toContain(s);
   });
 });

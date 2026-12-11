@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server';
 import { Auth } from './auth/oauth.ts';
 import { FileStore } from './auth/store.ts';
 import { loadConfig } from './config.ts';
+import { OAuthStore } from './oauth/store.ts';
 import { createAvatarLookup } from './profiles.ts';
 import { createApp } from './routes/app.ts';
 import { scheduleBackups } from './storage/backup.ts';
@@ -32,7 +33,13 @@ const app = createApp({
   history,
   preferences: { getLanguage, setLanguage },
   config,
-  avatars: createAvatarLookup()
+  avatars: createAvatarLookup(),
+  oauth: {
+    store: new OAuthStore(db),
+    issuer: config.publicUrl,
+    resource: `${config.publicUrl}/mcp`,
+    webUrl: config.webUrl
+  }
 });
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port }) => {

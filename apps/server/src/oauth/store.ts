@@ -364,6 +364,17 @@ export class OAuthStore {
     if (r && r.client_id === clientId) this.removeConnection(r.connection_id);
   }
 
+  /** Who holds a token, rotated or not; for logs. */
+  tokenOwner(token: string): { user: string; clientId: string; connectionId: string } | null {
+    const r = this.db
+      .prepare(
+        `SELECT c.user_did, c.client_id, c.id FROM oauth_tokens t JOIN oauth_connections c ON c.id = t.connection_id
+          WHERE t.token_hash = ?`
+      )
+      .get(hashToken(token)) as { user_did: string; client_id: string; id: string } | undefined;
+    return r ? { user: r.user_did, clientId: r.client_id, connectionId: r.id } : null;
+  }
+
   private removeConnection(id: string): void {
     this.db.prepare('DELETE FROM oauth_tokens WHERE connection_id = ?').run(id);
     this.db.prepare('DELETE FROM oauth_connections WHERE id = ?').run(id);

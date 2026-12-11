@@ -17,6 +17,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
+import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup } from '../profiles.ts';
 import type { HistoryService } from '../history/service.ts';
 import { StorageError } from '../storage/errors.ts';
@@ -46,6 +47,8 @@ type Deps = {
   preferencesTimeoutMs?: number;
   /** How long a ledger write waits for the writer's history entry before answering; the entry still finishes. */
   historyTimeoutMs?: number;
+  /** The authorization server for MCP clients; left out, its routes don't exist. */
+  oauth?: OAuthDeps;
 };
 const LOGIN_COOKIE = 'afterm_login';
 export type Env = { Variables: { user: string; session: GroupSession; member: Member } };
@@ -94,7 +97,8 @@ export function createApp({
   config,
   avatars = async () => ({}),
   preferencesTimeoutMs = 1500,
-  historyTimeoutMs = 3000
+  historyTimeoutMs = 3000,
+  oauth
 }: Deps) {
   const app = new Hono<Env>();
   const secure = config.publicUrl.startsWith('https:');
@@ -212,6 +216,9 @@ export function createApp({
     c.set('user', user);
     await next();
   });
+
+  // After the session middleware: /api/oauth/* and /api/connections need a signed-in user; /oauth/* and /.well-known/* stay public.
+  if (oauth) app.route('/', oauthRoutes(oauth));
 
   // A slow or failing PDS never holds up boot: the app goes on with the browser's language.
   const savedLanguage = (p: PersonalSession) =>
