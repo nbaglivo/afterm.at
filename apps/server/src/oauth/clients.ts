@@ -39,7 +39,7 @@ const checkRedirects = (uris: unknown): string[] | ClientError => {
 };
 
 const cleanName = (v: unknown, fallback: string): string => {
-  const name = typeof v === 'string' ? v.trim().slice(0, MAX_NAME) : '';
+  const name = typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, MAX_NAME) : '';
   return name || fallback;
 };
 

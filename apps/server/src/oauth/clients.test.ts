@@ -23,6 +23,20 @@ describe('registerDcr', () => {
     expect((r as { client: { secretHash?: string } }).client.secretHash).toBeUndefined();
   });
 
+  it.each([
+    ['a bidi override', 'Claude\u202E gro.evil', 'Claude gro.evil'],
+    ['zero-width characters', 'Cl\u200Baude\u200D', 'Claude'],
+    ['control characters', 'Cla\u0000ude\n', 'Claude']
+  ])('strips %s from the name', (_label, given, shown) => {
+    const r = registerDcr({ client_name: given, redirect_uris: [CALLBACK] }, NOW);
+    expect(r).toMatchObject({ client: { name: shown } });
+  });
+
+  it('names a client Unnamed assistant when nothing visible is left', () => {
+    const r = registerDcr({ client_name: '\u202E\u200B  ', redirect_uris: [CALLBACK] }, NOW);
+    expect(r).toMatchObject({ client: { name: 'Unnamed assistant' } });
+  });
+
   it('issues a secret for client_secret_post and keeps only its hash', () => {
     const r = registerDcr({ redirect_uris: [CALLBACK], token_endpoint_auth_method: 'client_secret_post' }, NOW);
     if ('error' in r || !r.secret) throw new Error('expected a secret');
