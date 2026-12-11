@@ -80,6 +80,69 @@ export function openDatabase(path: string): DatabaseSync {
       throw e;
     }
   }
+  if (version < 3) {
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+        CREATE TABLE oauth_clients (
+          client_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          name TEXT NOT NULL,
+          redirect_uris TEXT NOT NULL,
+          secret_hash TEXT,
+          created_at TEXT NOT NULL,
+          fetched_at TEXT
+        );
+        CREATE TABLE oauth_requests (
+          id TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL,
+          redirect_uri TEXT NOT NULL,
+          state TEXT,
+          code_challenge TEXT NOT NULL,
+          resource TEXT NOT NULL,
+          scope TEXT NOT NULL,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE TABLE oauth_codes (
+          code_hash TEXT PRIMARY KEY,
+          user_did TEXT NOT NULL,
+          client_id TEXT NOT NULL,
+          redirect_uri TEXT NOT NULL,
+          state TEXT,
+          code_challenge TEXT NOT NULL,
+          resource TEXT NOT NULL,
+          scope TEXT NOT NULL,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE TABLE oauth_connections (
+          id TEXT PRIMARY KEY,
+          user_did TEXT NOT NULL,
+          client_id TEXT NOT NULL,
+          client_name TEXT NOT NULL,
+          client_kind TEXT NOT NULL,
+          redirect_host TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          last_used_at TEXT
+        );
+        CREATE INDEX oauth_connections_user ON oauth_connections (user_did);
+        CREATE TABLE oauth_tokens (
+          token_hash TEXT PRIMARY KEY,
+          connection_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          resource TEXT NOT NULL,
+          scope TEXT NOT NULL,
+          expires_at INTEGER,
+          rotated_at INTEGER
+        );
+        CREATE INDEX oauth_tokens_connection ON oauth_tokens (connection_id);
+      `);
+      db.exec('PRAGMA user_version = 3');
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
   return db;
 }
 

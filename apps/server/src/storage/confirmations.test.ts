@@ -114,7 +114,7 @@ describe('seeding', () => {
     v1.close();
 
     const db = openDatabase(path);
-    expect((db.prepare('PRAGMA user_version').get() as any).user_version).toBe(2);
+    expect((db.prepare('PRAGMA user_version').get() as any).user_version).toBe(3);
     const m = seeded(db);
     expect([...m.keys()]).toEqual([live.uri]);
     expect([...m.get(live.uri)!.keys()].sort()).toEqual([alice, bob].sort());
