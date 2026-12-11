@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { memoryStorage, mockApi } from './test-util.ts';
@@ -39,9 +39,13 @@ describe('approval page', () => {
   it('says the name is unverified for DCR', async () => {
     mockApi({ ...me, [REQ]: { json: dcr } });
     render(<App />);
-    expect(
-      await screen.findByText('Sketchy (name given by the app) · will send you back to example.test')
-    ).toBeTruthy();
+    const note = await screen.findByRole('note');
+    expect(note.textContent).toContain('Unverified: this name was chosen by the app, not checked by Afterm.at');
+    expect(note.textContent).toContain('Sketchy');
+    expect(within(note).getByText('example.test').tagName).toBe('STRONG');
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1.textContent).toBe('Connect an assistant to Afterm.at');
+    expect(h1.textContent).not.toContain('Sketchy');
   });
 
   it('Allow approves and goes to the redirect', async () => {

@@ -45,12 +45,29 @@ export function Authorize({ request }: { request: string }) {
         {info === null && error !== null && <p className="error">{errorText(t, error)}</p>}
         {info !== null && info !== 'expired' && (
           <>
-            <h1 className="display">{a.title(info.client.name)}</h1>
-            <p className="muted">
-              {info.client.kind === 'cimd' && info.client.domain
-                ? a.verified(info.client.name, info.client.domain)
-                : a.unverified(info.client.name, info.client.redirectHost)}
-            </p>
+            {info.client.kind === 'cimd' && info.client.domain ? (
+              <>
+                <h1 className="display">{a.title(info.client.name)}</h1>
+                <p className="muted">{a.verified(info.client.name, info.client.domain)}</p>
+              </>
+            ) : (
+              <>
+                <h1 className="display">{a.titleUnverified}</h1>
+                <div
+                  role="note"
+                  className="card card-pink"
+                  style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 6 }}
+                >
+                  <strong>{a.unverifiedNote}</strong>
+                  <span>{a.calledBy(info.client.name)}</span>
+                  <span>
+                    {a.sendsTo.before}
+                    <strong>{info.client.redirectHost}</strong>
+                    {a.sendsTo.after}
+                  </span>
+                </div>
+              </>
+            )}
             <div>
               <p>{a.can}</p>
               <ul>

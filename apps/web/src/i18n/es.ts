@@ -37,11 +37,13 @@ export const es: Dict = {
     seeGroups: 'Ver tus grupos y saldos',
     addExpenses: 'Agregar gastos en tu nombre',
     verified: (name: string, domain: string) => `${name} · verificado como ${domain}`,
-    unverified: (name: string, redirectHost: string) =>
-      `${name} (nombre dado por la app) · te va a devolver a ${redirectHost}`,
+    titleUnverified: 'Conectar un asistente a Afterm.at',
+    unverifiedNote: 'Sin verificar: este nombre lo eligió la app, Afterm.at no lo comprobó',
+    calledBy: (name: string) => `La app se presenta como ${name} (nombre dado por la app).`,
+    sendsTo: { before: 'Te va a devolver a ', after: '. Ahí es donde va el acceso.' },
     allow: 'Permitir',
     deny: 'Rechazar',
-    expired: 'Este pedido venció. Volvé a empezar la conexión desde tu asistente.'
+    expired: 'Esta solicitud venció. Volvé a empezar la conexión desde tu asistente.'
   },
   login: {
     signIn: 'Ingresar',

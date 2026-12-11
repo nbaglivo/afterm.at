@@ -37,8 +37,10 @@ export const en = {
     seeGroups: 'See your groups and balances',
     addExpenses: 'Add expenses as you',
     verified: (name: string, domain: string) => `${name} · verified as ${domain}`,
-    unverified: (name: string, redirectHost: string) =>
-      `${name} (name given by the app) · will send you back to ${redirectHost}`,
+    titleUnverified: 'Connect an assistant to Afterm.at',
+    unverifiedNote: 'Unverified: this name was chosen by the app, not checked by Afterm.at',
+    calledBy: (name: string) => `The app calls itself ${name} (name given by the app).`,
+    sendsTo: { before: 'It will send you back to ', after: '. That is where the access goes.' },
     allow: 'Allow',
     deny: 'Deny',
     expired: 'This request has expired. Start connecting again from your assistant.'
