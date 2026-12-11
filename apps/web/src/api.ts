@@ -34,6 +34,8 @@ export type Member = { did: string; roles: string[] };
 export type Invite = { group: GroupInfo; message?: string; createdAt: string; uri?: string };
 export type GroupView = {
   group: GroupInfo;
+  /** The group host's console page for the group, when it has one. */
+  manageUrl?: string;
   me: { did: string; roles: string[]; isAdmin: boolean };
   members: Member[];
   people: Record<string, string | null>;

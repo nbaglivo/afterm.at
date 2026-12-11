@@ -33,7 +33,13 @@ import type {
   PreferenceStorage
 } from '../storage/types.ts';
 
-export type AppConfig = { cookieSecret: string; webUrl: string; publicUrl: string };
+export type AppConfig = {
+  cookieSecret: string;
+  webUrl: string;
+  publicUrl: string;
+  /** The group host's web console; left out, groups link to no console. */
+  groupConsoleUrl?: string;
+};
 type Deps = {
   auth: AuthService;
   storage: GroupStorage & { forget?(group: string, user: string): void };
@@ -370,10 +376,22 @@ export function createApp({
     return dids;
   }
 
+  /**
+   * The console page that manages the group, for a group on our host. The
+   * console names a group by handle, and only knows the groups of its host.
+   */
+  async function manageUrl(handle: string | undefined): Promise<string | undefined> {
+    if (!config.groupConsoleUrl || !handle) return undefined;
+    const domain = await storage.handleDomain().catch(() => null);
+    if (!domain || !handle.endsWith(domain)) return undefined;
+    return new URL(`g/${encodeURIComponent(handle)}/settings`, config.groupConsoleUrl.replace(/\/?$/, '/')).href;
+  }
+
   app.get('/api/groups/:group', async (c) => {
     const s = c.get('session');
     const me = c.get('member');
     const [info, members, view] = await Promise.all([storage.groupInfo(s), storage.members(s), expenses.view(s)]);
+    const manage = await manageUrl(info.handle);
     const dids = new Set([...members.map((m) => m.did), ...involved(view.items)]);
     const people: Record<string, string | null> = {};
     const [pictures] = await Promise.all([
@@ -382,6 +400,7 @@ export function createApp({
     ]);
     return c.json({
       group: info,
+      ...(manage ? { manageUrl: manage } : {}),
       me: { did: me.did, roles: me.roles, isAdmin: me.roles.includes('admin') },
       members,
       people,

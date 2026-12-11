@@ -29,6 +29,13 @@ export function GroupSettings({ group }: { group: string }) {
                   <CopyButton text={view.group.did} />
                 </div>
               </Row>
+              {view.manageUrl && (
+                <Row icon="home" tint="var(--pos-bg)" title={t.groupSettings.manageTitle} hint={t.groupSettings.manageHint}>
+                  <a className="btn btn-soft btn-sm" href={view.manageUrl} target="_blank" rel="noopener noreferrer">
+                    {t.groupSettings.manage}
+                  </a>
+                </Row>
+              )}
             </section>
           </>
         )}

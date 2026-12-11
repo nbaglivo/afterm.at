@@ -387,5 +387,16 @@ describe('group settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith(group);
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open console' })).toBeNull();
+  });
+
+  it('links to the group host console when the group has one', async () => {
+    at(`${P}/settings`);
+    const manageUrl = 'https://host.test/g/trip.groups.test/settings';
+    mockApi(routes({ [`GET ${G}`]: { json: { ...view, manageUrl } } }));
+    render(<App />);
+    const link = await screen.findByRole('link', { name: 'Open console' });
+    expect(link.getAttribute('href')).toBe(manageUrl);
+    expect(link.getAttribute('target')).toBe('_blank');
   });
 });

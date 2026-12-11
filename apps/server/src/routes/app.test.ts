@@ -255,6 +255,21 @@ describe('groups', () => {
     expect((await res.json()).error).toBe('HandleTaken');
   });
 
+  it('links to the host console for a group on the host, when one is configured', async () => {
+    expect((await (await as(alice).get(`/api/groups/${group}`)).json()).manageUrl).toBeUndefined();
+    app = createApp({
+      auth,
+      storage,
+      ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
+      history: new HistoryService(confirmations, history),
+      preferences,
+      config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test', groupConsoleUrl: 'https://console.test/' }
+    });
+    expect((await (await as(alice).get(`/api/groups/${group}`)).json()).manageUrl).toBe('https://console.test/g/trip.groups.test/settings');
+    storage.groupInfo = async (s) => ({ did: s.group, handle: 'trip.elsewhere.test' });
+    expect((await (await as(alice).get(`/api/groups/${group}`)).json()).manageUrl).toBeUndefined();
+  });
+
   it('answers the handle domain new groups get', async () => {
     expect(await (await as(alice).get('/api/host')).json()).toEqual({ handleDomain: '.groups.test' });
   });

@@ -5,6 +5,8 @@ export type Config = {
   webUrl: string;
   /** The group host new groups are created on (`org.atgrp.internal.createGroup`). */
   groupHostUrl: string;
+  /** The group host's web console, linked from each group's settings. */
+  groupConsoleUrl?: string;
   plcDirectoryUrl: string;
   handleResolver?: string;
   cookieSecret: string;
@@ -35,6 +37,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port,
     host: env.HOST ?? '127.0.0.1'
   };
+  if (env.GROUP_CONSOLE_URL) config.groupConsoleUrl = env.GROUP_CONSOLE_URL;
   if (env.HANDLE_RESOLVER) config.handleResolver = env.HANDLE_RESOLVER;
   if (env.PRIVATE_KEY_JWK) config.privateKeyJwk = env.PRIVATE_KEY_JWK;
   if (publicUrl.startsWith('https:') && !config.privateKeyJwk) {

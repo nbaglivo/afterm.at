@@ -130,7 +130,10 @@ export const en = {
     didTitle: 'Group DID',
     didHint: 'The group’s permanent address on the Atmosphere. It stays the same if the group changes its name or host.',
     copy: 'Copy',
-    copied: 'Copied'
+    copied: 'Copied',
+    manageTitle: 'Manage on the group host',
+    manageHint: 'Members, roles, rules and moderation live on the group host. Its console opens in a new tab.',
+    manage: 'Open console'
   },
   ledger: {
     empty: 'Nothing here yet. Add the first expense.',

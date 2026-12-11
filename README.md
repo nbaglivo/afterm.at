@@ -51,6 +51,7 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 | `PUBLIC_URL` | `http://127.0.0.1:$PORT` |
 | `WEB_URL` | `http://127.0.0.1:5173` |
 | `GROUP_HOST_URL` | `http://localhost:2600` |
+| `GROUP_CONSOLE_URL` | none (the group host's web console; groups on the host link to their page there) |
 | `PLC_URL` | `https://plc.directory` |
 | `HANDLE_RESOLVER` | none (an XRPC service that resolves handles, e.g. the PDS) |
 | `COOKIE_SECRET` | required, 32+ chars |

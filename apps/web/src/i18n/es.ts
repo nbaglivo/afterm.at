@@ -130,7 +130,10 @@ export const es: Dict = {
     didTitle: 'DID del grupo',
     didHint: 'La dirección permanente del grupo en la Atmosphere. No cambia aunque el grupo cambie de nombre o de servidor.',
     copy: 'Copiar',
-    copied: 'Copiado'
+    copied: 'Copiado',
+    manageTitle: 'Administrar en el servidor del grupo',
+    manageHint: 'Los miembros, roles, reglas y la moderación viven en el servidor del grupo. Su consola se abre en otra pestaña.',
+    manage: 'Abrir consola'
   },
   ledger: {
     empty: 'Todavía no hay nada. Agregá el primer gasto.',
