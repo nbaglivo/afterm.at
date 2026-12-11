@@ -2,7 +2,7 @@ import { type Context, Hono } from 'hono';
 import type { Env } from '../routes/app.ts';
 import { registerDcr, resolveClient } from './clients.ts';
 import type { OAuthStore } from './store.ts';
-import { tokenRoutes } from './token.ts';
+import { sameResource, tokenRoutes } from './token.ts';
 
 export type OAuthDeps = {
   store: OAuthStore;
@@ -113,9 +113,8 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
     if (one('code_challenge_method') !== 'S256' || !challenge || !S256_CHALLENGE.test(challenge)) return fail('invalid_request');
     if ((c.req.queries('state') ?? []).length > 1) return fail('invalid_request');
     const resources = c.req.queries('resource') ?? [];
-    if (resources.some((r) => r !== resource)) return fail('invalid_target');
-    const scopes = (c.req.queries('scope') ?? []).join(' ').split(' ').filter(Boolean);
-    if (!scopes.every((s) => SCOPES.includes(s))) return fail('invalid_scope');
+    if (resources.some((r) => !sameResource(r, resource))) return fail('invalid_target');
+    // Clients add scopes of their own (offline_access, openid…): ignore them, there is only `expenses`.
 
     const req = store.createRequest({ clientId: client.clientId, redirectUri, state, codeChallenge: challenge, resource, scope: 'expenses' });
     return c.redirect(`${deps.webUrl}/authorize?request=${encodeURIComponent(req.id)}`, 302);
@@ -184,7 +183,7 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
     return c.json({ ok: true });
   });
 
-  app.route('/', tokenRoutes(store, resource, SCOPES));
+  app.route('/', tokenRoutes(store, resource));
 
   return app;
 }

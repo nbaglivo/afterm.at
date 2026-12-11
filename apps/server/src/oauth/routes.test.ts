@@ -330,9 +330,46 @@ describe('exactness', () => {
     expectErrorRedirect(await authorize(clientId, { resource: 'https://evil.test/mcp' }), 'invalid_target');
   });
 
-  it('redirects with invalid_scope for an unknown scope', async () => {
+  it('ignores scopes it does not know and issues expenses', async () => {
     const { clientId } = await newClient();
-    expectErrorRedirect(await authorize(clientId, { scope: 'expenses admin' }), 'invalid_scope');
+    for (const scope of ['expenses offline_access', 'admin', 'openid profile']) {
+      const res = await authorize(clientId, { scope });
+      expect(location(res).origin + location(res).pathname).toBe(`${WEB}/authorize`);
+      expect(store.request(requestId(res))).toMatchObject({ scope: 'expenses' });
+    }
+  });
+
+  it('issues tokens for expenses after a request for expenses offline_access', async () => {
+    const { clientId } = await newClient();
+    const req = requestId(await authorize(clientId, { scope: 'expenses offline_access' }));
+    const code = new URL((await (await as(alice).post(`/api/oauth/requests/${req}/approve`)).json()).redirect).searchParams.get('code')!;
+    const body = await (await exchange(clientId, code)).json();
+    expect(body.scope).toBe('expenses');
+    const next = await (await token({ grant_type: 'refresh_token', refresh_token: body.refresh_token, client_id: clientId, scope: 'expenses offline_access' })).json();
+    expect(next).toMatchObject({ token_type: 'Bearer', scope: 'expenses' });
+  });
+
+  it('accepts the resource with a trailing slash at authorize, token and refresh', async () => {
+    const { clientId } = await newClient();
+    const res = await authorize(clientId, { resource: `${resource}/` });
+    expect(location(res).origin + location(res).pathname).toBe(`${WEB}/authorize`);
+    expect(store.request(requestId(res))).toMatchObject({ resource });
+    const code = new URL((await (await as(alice).post(`/api/oauth/requests/${requestId(res)}/approve`)).json()).redirect).searchParams.get('code')!;
+    const tokens = await exchange(clientId, code, { resource: `${resource}/` });
+    expect(tokens.status).toBe(200);
+    const body = await tokens.json();
+    expect(store.verifyAccess(body.access_token)).toMatchObject({ resource });
+    const next = await token({ grant_type: 'refresh_token', refresh_token: body.refresh_token, client_id: clientId, resource: `${resource}/` });
+    expect(next.status).toBe(200);
+  });
+
+  it('still refuses other resource spellings', async () => {
+    const { clientId } = await newClient();
+    expectErrorRedirect(await authorize(clientId, { resource: `${resource}//` }), 'invalid_target');
+    expectErrorRedirect(await authorize(clientId, { resource: `${resource}/x` }), 'invalid_target');
+    const first = await connected();
+    const res = await token({ grant_type: 'refresh_token', refresh_token: first.refreshToken, client_id: first.clientId, resource: `${issuer}/` });
+    expect(await res.json()).toMatchObject({ error: 'invalid_grant' });
   });
 
   it('redirects with unsupported_response_type for another response type', async () => {

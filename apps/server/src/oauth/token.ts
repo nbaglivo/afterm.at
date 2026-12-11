@@ -3,10 +3,14 @@ import { type Context, Hono } from 'hono';
 import type { Env } from '../routes/app.ts';
 import { type OAuthClient, type OAuthStore, type TokenPair, hashToken } from './store.ts';
 
-type TokenError = 'invalid_request' | 'invalid_client' | 'invalid_grant' | 'unsupported_grant_type' | 'invalid_scope';
+type TokenError = 'invalid_request' | 'invalid_client' | 'invalid_grant' | 'unsupported_grant_type';
 type Form = Record<string, string>;
 
 const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
+
+/** Resource indicators match up to one trailing slash: https://afterm.at/mcp/ is https://afterm.at/mcp. */
+export const sameResource = (given: string, expected: string) =>
+  (given.endsWith('/') ? given.slice(0, -1) : given) === expected;
 
 const s256 = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
 
@@ -47,7 +51,7 @@ function authenticate(c: Context<Env>, form: Form, store: OAuthStore): OAuthClie
   return client;
 }
 
-export function tokenRoutes(store: OAuthStore, resource: string, scopes: string[]): Hono<Env> {
+export function tokenRoutes(store: OAuthStore, resource: string): Hono<Env> {
   const app = new Hono<Env>();
 
   app.post('/oauth/token', async (c) => {
@@ -71,7 +75,7 @@ export function tokenRoutes(store: OAuthStore, resource: string, scopes: string[
         grant.clientId !== client.clientId ||
         grant.redirectUri !== redirect_uri ||
         grant.codeChallenge !== s256(code_verifier) ||
-        (form.resource !== undefined && form.resource !== grant.resource)
+        (form.resource !== undefined && !sameResource(form.resource, grant.resource))
       ) {
         return fail('invalid_grant');
       }
@@ -85,8 +89,8 @@ export function tokenRoutes(store: OAuthStore, resource: string, scopes: string[
     if (form.grant_type === 'refresh_token') {
       const refreshToken = form.refresh_token;
       if (!refreshToken) return fail('invalid_request');
-      if (form.resource !== undefined && form.resource !== resource) return fail('invalid_grant');
-      if (form.scope !== undefined && !form.scope.split(' ').every((s) => !s || scopes.includes(s))) return fail('invalid_scope');
+      if (form.resource !== undefined && !sameResource(form.resource, resource)) return fail('invalid_grant');
+      // As at /oauth/authorize, a scope parameter is ignored: the pair keeps its `expenses` scope.
       const owner = store.tokenOwner(refreshToken);
       const pair = store.refresh(refreshToken, client.clientId);
       if (pair === 'reused') {
