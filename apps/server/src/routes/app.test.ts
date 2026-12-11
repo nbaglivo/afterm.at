@@ -91,6 +91,44 @@ describe('sessions', () => {
     expect(cb.headers.get('set-cookie')).toMatch(/afterm_session=.*HttpOnly/);
   });
 
+  const loginReturning = async (returnTo: string) => {
+    const res = await as(null).post('/api/login', { handle: 'alice.test', returnTo });
+    const cookies = res.headers.get('set-cookie') ?? '';
+    const nonce = /afterm_login=([^;]+)/.exec(cookies)?.[1];
+    const ret = /afterm_return=([^;]+)/.exec(cookies)?.[1];
+    return { nonce, ret, cookies };
+  };
+
+  it('login returns to the approval page', async () => {
+    const { nonce, ret, cookies } = await loginReturning('/authorize?request=abc');
+    expect(cookies).toMatch(/afterm_return=[^;]+; Max-Age=600; Path=\/oauth; HttpOnly; SameSite=Lax/i);
+    auth.nextLogin = alice;
+    const cb = await app.request('/oauth/callback?code=x&state=y', {
+      headers: { cookie: `afterm_login=${nonce}; afterm_return=${ret}` }
+    });
+    expect(cb.headers.get('location')).toBe('http://web.test/authorize?request=abc');
+    expect(cb.headers.get('set-cookie')).toMatch(/afterm_return=;/);
+  });
+
+  it('ignores other returnTo values', async () => {
+    for (const bad of ['https://evil.test', '//evil.test', '/settings', '/authorize?request=a&x=1']) {
+      const { nonce, ret } = await loginReturning(bad);
+      expect(ret).toBeUndefined();
+      auth.nextLogin = alice;
+      const cb = await app.request('/oauth/callback?code=x&state=y', { headers: { cookie: `afterm_login=${nonce}` } });
+      expect(cb.headers.get('location')).toBe('http://web.test/');
+    }
+  });
+
+  it('a failed login still goes to /?error=login', async () => {
+    const { ret } = await loginReturning('/authorize?request=abc');
+    const cb = await app.request('/oauth/callback?code=x&state=y', {
+      headers: { cookie: `afterm_login=other; afterm_return=${ret}` }
+    });
+    expect(cb.headers.get('location')).toBe('http://web.test/?error=login');
+    expect(cb.headers.get('set-cookie')).toMatch(/afterm_return=;/);
+  });
+
   it('starts sign-up at the chosen provider and finishes like a login', async () => {
     const res = await as(null).post('/api/signup', { provider: 'https://eurosky.test' });
     expect(await res.json()).toEqual({ url: 'https://eurosky.test/authorize?prompt=create' });

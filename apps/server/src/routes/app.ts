@@ -51,6 +51,9 @@ type Deps = {
   oauth?: OAuthDeps;
 };
 const LOGIN_COOKIE = 'afterm_login';
+const RETURN_COOKIE = 'afterm_return';
+/** Where sign-in may send someone back to: only the assistant approval page. */
+const RETURN_TO = /^\/authorize\?request=[A-Za-z0-9_-]{1,64}$/;
 export type Env = { Variables: { user: string; session: GroupSession; member: Member } };
 
 /** One handle label: lowercase letters, digits and inner hyphens, as hosts make group handles from. */
@@ -134,12 +137,17 @@ export function createApp({
   app.get('/jwks.json', (c) => c.json(auth.jwks));
 
   app.post('/api/login', async (c) => {
-    const { handle } = await body(c);
+    const { handle, returnTo } = await body(c);
     if (typeof handle !== 'string' || !handle.trim()) return c.json({ error: 'InvalidHandle' }, 400);
     try {
       const nonce = randomBytes(16).toString('base64url');
       const url = await auth.loginUrl(handle.trim(), nonce);
       setCookie(c, LOGIN_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/oauth', maxAge: 600 });
+      if (typeof returnTo === 'string' && RETURN_TO.test(returnTo)) {
+        setCookie(c, RETURN_COOKIE, returnTo, { httpOnly: true, secure, sameSite: 'Lax', path: '/oauth', maxAge: 600 });
+      } else {
+        deleteCookie(c, RETURN_COOKIE, { path: '/oauth' });
+      }
       return c.json({ url });
     } catch {
       return c.json({ error: 'InvalidHandle', message: 'Could not find that account' }, 400);
@@ -172,6 +180,8 @@ export function createApp({
     try {
       const nonce = getCookie(c, LOGIN_COOKIE);
       deleteCookie(c, LOGIN_COOKIE, { path: '/oauth' });
+      const returnTo = getCookie(c, RETURN_COOKIE);
+      deleteCookie(c, RETURN_COOKIE, { path: '/oauth' });
       const user = await auth.finishLogin(new URL(c.req.url).searchParams, nonce);
       setCookie(c, SESSION_COOKIE, signSession(user, config.cookieSecret), {
         httpOnly: true,
@@ -180,7 +190,7 @@ export function createApp({
         path: '/',
         maxAge: SESSION_TTL_MS / 1000
       });
-      return c.redirect(`${config.webUrl}/`);
+      return c.redirect(`${config.webUrl}${returnTo && RETURN_TO.test(returnTo) ? returnTo : '/'}`);
     } catch {
       return c.redirect(`${config.webUrl}/?error=login`);
     }
