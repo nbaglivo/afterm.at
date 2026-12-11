@@ -70,7 +70,8 @@ export const en = {
         title: 'Your data stays yours',
         before: 'Your expenses live in your own account on the ',
         after: ', and go wherever it goes.'
-      }
+      },
+      assistants: { title: 'Works with ChatGPT and Claude', text: 'Add expenses and check balances by asking your AI assistant.' }
     },
     handle: 'Your handle',
     chooseProvider: 'Choose a provider',

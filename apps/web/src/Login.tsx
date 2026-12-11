@@ -77,6 +77,12 @@ export function Login({ signup = false, returnTo }: { signup?: boolean; returnTo
                     {promise.after}
                   </>
                 )}
+                {p.key === "assistants" && (
+                  <>
+                    {" "}
+                    <Link to={paths.assistants}>{t.assistants.linkLabel} →</Link>
+                  </>
+                )}
               </p>
             </li>
           );
@@ -87,10 +93,11 @@ export function Login({ signup = false, returnTo }: { signup?: boolean; returnTo
   );
 }
 
-const PROMISES: { key: "noAds" | "noLimits" | "yours"; icon: IconName; bg: string }[] = [
+const PROMISES: { key: "noAds" | "noLimits" | "yours" | "assistants"; icon: IconName; bg: string }[] = [
   { key: "noAds", icon: "receipt", bg: "var(--pink)" },
   { key: "noLimits", icon: "cart", bg: "var(--pos-bg)" },
   { key: "yours", icon: "home", bg: "var(--lav)" },
+  { key: "assistants", icon: "person", bg: "var(--neg-bg)" },
 ];
 
 /** English · Español, for this visit only: nothing is saved, so a reload goes back to the browser's language. */

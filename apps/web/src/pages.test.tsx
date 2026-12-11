@@ -841,6 +841,13 @@ describe('assistants page', () => {
     expect(screen.getByText(url)).toBeTruthy();
   });
 
+  it('is advertised on the landing page', async () => {
+    signedOut();
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Works with ChatGPT and Claude' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /How to connect/ }).getAttribute('href')).toBe('/assistants');
+  });
+
   it('reads in spanish', async () => {
     browserLanguages(['es-AR']);
     signedOut();

@@ -65,7 +65,8 @@ export const es: Dict = {
         title: 'Tus datos siguen siendo tuyos',
         before: 'Tus gastos viven en tu propia cuenta del ',
         after: ', y van a donde vaya ella.'
-      }
+      },
+      assistants: { title: 'Funciona con ChatGPT y Claude', text: 'Sumá gastos y mirá saldos pidiéndoselo a tu asistente de IA.' }
     },
     handle: 'Tu handle',
     chooseProvider: 'Elegí un proveedor',
