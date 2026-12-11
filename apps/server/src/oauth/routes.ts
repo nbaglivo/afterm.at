@@ -68,8 +68,8 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
   app.post('/oauth/register', async (c) => {
     c.header('Cache-Control', 'no-store');
     const body: unknown = await c.req.json().catch(() => null);
-    const now = new Date().toISOString();
-    const reg = registerDcr(body, now);
+    const issuedAt = new Date();
+    const reg = registerDcr(body, issuedAt.toISOString());
     if ('error' in reg) return c.json(reg, 400);
     store.pruneClients();
     if (store.unapprovedClientCount() >= MAX_UNAPPROVED_CLIENTS) {
@@ -82,10 +82,11 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
         client_id: reg.client.clientId,
         client_name: reg.client.name,
         redirect_uris: reg.client.redirectUris,
-        token_endpoint_auth_method: reg.secret ? (body as { token_endpoint_auth_method: string }).token_endpoint_auth_method : 'none',
+        client_id_issued_at: Math.floor(issuedAt.getTime() / 1000),
+        token_endpoint_auth_method: reg.authMethod,
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
-        ...(reg.secret ? { client_secret: reg.secret } : {})
+        ...(reg.secret ? { client_secret: reg.secret, client_secret_expires_at: 0 } : {})
       },
       201
     );

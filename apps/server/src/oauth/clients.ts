@@ -45,12 +45,17 @@ const cleanName = (v: unknown, fallback: string): string => {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export function registerDcr(body: unknown, now: string): { client: OAuthClient; secret?: string } | ClientError {
+export type AuthMethod = (typeof AUTH_METHODS)[number];
+
+export function registerDcr(
+  body: unknown,
+  now: string
+): { client: OAuthClient; authMethod: AuthMethod; secret?: string } | ClientError {
   if (!isObject(body)) return fail('invalid_client_metadata', 'expected a JSON object');
   const uris = checkRedirects(body.redirect_uris);
   if (!Array.isArray(uris)) return uris;
   const method = body.token_endpoint_auth_method ?? 'none';
-  if (!AUTH_METHODS.includes(method as (typeof AUTH_METHODS)[number])) {
+  if (!AUTH_METHODS.includes(method as AuthMethod)) {
     return fail('invalid_client_metadata', 'unsupported token_endpoint_auth_method');
   }
   const secret = method === 'none' ? undefined : randomBytes(32).toString('base64url');
@@ -62,7 +67,8 @@ export function registerDcr(body: unknown, now: string): { client: OAuthClient; 
     ...(secret ? { secretHash: hashToken(secret) } : {}),
     createdAt: now
   };
-  return secret ? { client, secret } : { client };
+  const authMethod = method as AuthMethod;
+  return secret ? { client, authMethod, secret } : { client, authMethod };
 }
 
 /** A client id that is a URL to a metadata document: https, with a path, no fragment. */

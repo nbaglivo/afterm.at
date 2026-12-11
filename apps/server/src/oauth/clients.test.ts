@@ -20,6 +20,7 @@ describe('registerDcr', () => {
     const r = registerDcr({ client_name: 'Claude', redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none' }, NOW);
     expect(r).toMatchObject({ client: { kind: 'dcr', name: 'Claude', redirectUris: [CALLBACK], createdAt: NOW } });
     expect('secret' in r).toBe(false);
+    expect(r).toMatchObject({ authMethod: 'none' });
     expect((r as { client: { secretHash?: string } }).client.secretHash).toBeUndefined();
   });
 
@@ -41,6 +42,11 @@ describe('registerDcr', () => {
     const r = registerDcr({ redirect_uris: [CALLBACK], token_endpoint_auth_method: 'client_secret_post' }, NOW);
     if ('error' in r || !r.secret) throw new Error('expected a secret');
     expect(r.client.secretHash).toBe(hashToken(r.secret));
+    expect(r.authMethod).toBe('client_secret_post');
+  });
+
+  it('defaults the auth method to none when none is given', () => {
+    expect(registerDcr({ redirect_uris: [CALLBACK] }, NOW)).toMatchObject({ authMethod: 'none' });
   });
 
   it.each([

@@ -165,6 +165,9 @@ describe('POST /oauth/register', () => {
     const body = await res.json();
     expect(body).toMatchObject({ client_name: 'Claude', redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none' });
     expect(body.client_secret).toBeUndefined();
+    expect(body.client_secret_expires_at).toBeUndefined();
+    expect(Number.isInteger(body.client_id_issued_at)).toBe(true);
+    expect(Math.abs(body.client_id_issued_at - Date.now() / 1000)).toBeLessThan(5);
     expect(store.client(body.client_id)).toMatchObject({ kind: 'dcr', name: 'Claude' });
     const line = log.mock.calls.map((c) => c.join(' ')).join('\n');
     expect(line).toContain(body.client_id);
@@ -178,6 +181,8 @@ describe('POST /oauth/register', () => {
     expect(res.status).toBe(201);
     expect(body.token_endpoint_auth_method).toBe('client_secret_basic');
     expect(typeof body.client_secret).toBe('string');
+    expect(body.client_secret_expires_at).toBe(0);
+    expect(Number.isInteger(body.client_id_issued_at)).toBe(true);
     expect(store.client(body.client_id)?.secretHash).toBeDefined();
     expect(JSON.stringify(store.client(body.client_id))).not.toContain(body.client_secret);
   });
