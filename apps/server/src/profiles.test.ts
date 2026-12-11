@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAvatarLookup } from './profiles.ts';
+import { createAvatarLookup, createProfiles } from './profiles.ts';
 
 const a = 'did:plc:aaaa';
 const b = 'did:plc:bbbb';
@@ -108,5 +108,23 @@ describe('avatar lookup', () => {
     const f = fakeFetch();
     expect(await createAvatarLookup({ fetch: f.fetch })([])).toEqual({});
     expect(f.calls()).toBe(0);
+  });
+});
+
+describe('display names', () => {
+  it('come from the same getProfiles answer as avatars', async () => {
+    const f = fakeFetch(() =>
+      Response.json({ profiles: [{ did: a, avatar: 'x', displayName: ' Alice ' }, { did: b, displayName: '' }, { did: c }] })
+    );
+    const { avatars, displayNames } = createProfiles({ fetch: f.fetch });
+    expect(await displayNames([a, b, c])).toEqual({ [a]: 'Alice' });
+    expect(await avatars([a, b, c])).toEqual({ [a]: 'x' });
+    expect(f.calls()).toBe(1);
+  });
+
+  it('are empty when the lookup fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = fakeFetch(() => Promise.reject(new Error('down')));
+    expect(await createProfiles({ fetch: f.fetch }).displayNames([a])).toEqual({});
   });
 });
