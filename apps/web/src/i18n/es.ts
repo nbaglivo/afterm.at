@@ -6,6 +6,7 @@ const n = (count: number, one: string, other: string) => plural('es', count, { o
 /** Rioplatense Spanish, with vos. */
 export const es: Dict = {
   common: {
+    you: 'Vos',
     and: 'y',
     cancel: 'Cancelar',
     save: 'Guardar',
@@ -277,7 +278,6 @@ export const es: Dict = {
   assistants: {
     title: 'Usá Afterm.at desde tu asistente de IA',
     lede: 'Conectá ChatGPT o Claude una vez y mantené tus gastos compartidos al día contándole qué pagaste.',
-    you: 'Vos',
     exampleAsk: 'Sumá 10 € de cerveza a Casa',
     exampleAnswer: 'Listo. Tu saldo en Casa ahora es −30 €.',
     can: 'Un asistente conectado puede listar tus grupos, sumar gastos (repartidos en partes iguales y pagados por vos, salvo que digas otra cosa) y decirte tu saldo. No puede editar ni borrar nada.',

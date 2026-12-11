@@ -11,6 +11,7 @@ const n = (count: number, one: string, other: string) => plural('en', count, { o
 /** The source dictionary: every other language has exactly these keys. */
 export const en = {
   common: {
+    you: 'You',
     and: 'and',
     cancel: 'Cancel',
     save: 'Save',
@@ -282,7 +283,6 @@ export const en = {
   assistants: {
     title: 'Use Afterm.at from your AI assistant',
     lede: 'Connect ChatGPT or Claude once, then keep your shared expenses up to date by just telling it what you paid.',
-    you: 'You',
     exampleAsk: 'Add 10 € for beer to Household',
     exampleAnswer: 'Added. Your balance in Household is now −30 €.',
     can: 'A connected assistant can list your groups, add expenses (split equally, paid by you unless you say otherwise) and tell you your balance. It can’t edit or delete anything.',
