@@ -54,11 +54,21 @@ export type GroupSummary = GroupInfo & {
   pending: number;
 };
 
+export type AuthRequest = {
+  client: { name: string; kind: 'cimd' | 'dcr'; domain: string | null; redirectHost: string };
+  scope: string;
+};
+
 const g = (group: string) => `/api/groups/${encodeURIComponent(group)}`;
 
 export const api = {
   me: () => request<Me>('GET', '/api/me'),
-  login: (handle: string) => request<{ url: string }>('POST', '/api/login', { handle }),
+  login: (handle: string, returnTo?: string) =>
+    request<{ url: string }>('POST', '/api/login', returnTo ? { handle, returnTo } : { handle }),
+  authRequest: (id: string) => request<AuthRequest>('GET', `/api/oauth/requests/${encodeURIComponent(id)}`),
+  approveRequest: (id: string) =>
+    request<{ redirect: string }>('POST', `/api/oauth/requests/${encodeURIComponent(id)}/approve`),
+  denyRequest: (id: string) => request<{ redirect: string }>('POST', `/api/oauth/requests/${encodeURIComponent(id)}/deny`),
   signup: (provider: string) => request<{ url: string }>('POST', '/api/signup', { provider }),
   logout: () => request('POST', '/api/logout'),
   setLanguage: (language: 'en' | 'es') => request<{ language: string }>('PUT', '/api/preferences', { language }),

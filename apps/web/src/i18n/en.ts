@@ -31,6 +31,18 @@ export const en = {
     en: 'English',
     es: 'Español'
   },
+  authorize: {
+    title: (name: string) => `Connect ${name} to Afterm.at`,
+    can: 'It will be able to:',
+    seeGroups: 'See your groups and balances',
+    addExpenses: 'Add expenses as you',
+    verified: (name: string, domain: string) => `${name} · verified as ${domain}`,
+    unverified: (name: string, redirectHost: string) =>
+      `${name} (name given by the app) · will send you back to ${redirectHost}`,
+    allow: 'Allow',
+    deny: 'Deny',
+    expired: 'This request has expired. Start connecting again from your assistant.'
+  },
   login: {
     signIn: 'Sign in',
     createAccount: 'Create an account',

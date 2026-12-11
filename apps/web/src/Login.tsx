@@ -9,7 +9,7 @@ import type { IconName } from "./icons.ts";
 import { paths } from "./router.ts";
 
 /** The signed-out page: what Afterm.at is, with sign-in, or, at /signup, account creation. */
-export function Login({ signup = false }: { signup?: boolean }) {
+export function Login({ signup = false, returnTo }: { signup?: boolean; returnTo?: string }) {
   const t = useT();
   const failed = useRedirectError();
   const atproto = <a href="https://atproto.com" target="_blank" rel="noreferrer">AT Protocol</a>;
@@ -56,7 +56,7 @@ export function Login({ signup = false }: { signup?: boolean }) {
             </p>
           </div>
         )}
-        <div className="landing-form">{signup ? <Signup /> : <SignIn />}</div>
+        <div className="landing-form">{signup ? <Signup /> : <SignIn returnTo={returnTo} />}</div>
       </section>
       <ul className="promises">
         {PROMISES.map((p) => {
@@ -110,7 +110,7 @@ function LanguageSwitch() {
   );
 }
 
-function SignIn() {
+function SignIn({ returnTo }: { returnTo?: string }) {
   const t = useT();
   const [handle, setHandle] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -121,7 +121,7 @@ function SignIn() {
     setBusy(true);
     setError(null);
     try {
-      go((await api.login(handle)).url);
+      go((await api.login(handle, returnTo)).url);
     } catch (err) {
       setError(err);
       setBusy(false);

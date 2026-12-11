@@ -35,9 +35,11 @@ export type Route =
   | { page: 'addExpense'; group?: string }
   | { page: 'group'; group: string }
   | { page: 'settle'; group: string }
-  | { page: 'item'; group: string; uri: string };
+  | { page: 'item'; group: string; uri: string }
+  | { page: 'authorize'; request: string };
 
-export function route(path: string): Route {
+export function route(path: string, search = ''): Route {
+  if (path === '/authorize') return { page: 'authorize', request: new URLSearchParams(search).get('request') ?? '' };
   if (path === '/groups/new') return { page: 'newGroup' };
   if (path === '/settings' || path === '/settings/') return { page: 'settings' };
   if (path === '/expenses/new') return { page: 'addExpense' };

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Authorize } from './Authorize.tsx';
 import { AddExpense, PickGroup } from './AddExpense.tsx';
 import { type Me, api } from './api.ts';
 import { GroupPage } from './GroupPage.tsx';
@@ -56,9 +57,13 @@ function Root() {
   };
 
   if (me === undefined) return <Boot />;
-  if (me === null) return <Login signup={path === paths.signup} />;
-
-  const route = routeOf(path);
+  const route = routeOf(path, location.search);
+  if (me === null) {
+    const returnTo =
+      route.page === 'authorize' && route.request ? `/authorize?request=${encodeURIComponent(route.request)}` : undefined;
+    return <Login signup={path === paths.signup} returnTo={returnTo} />;
+  }
+  if (route.page === 'authorize') return <Authorize request={route.request} />;
   return (
     <Shell me={me} route={route} onSignOut={() => signOut()}>
       {route.page === 'home' && <Home me={me.did} />}

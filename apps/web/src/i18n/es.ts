@@ -31,6 +31,18 @@ export const es: Dict = {
     en: 'English',
     es: 'Español'
   },
+  authorize: {
+    title: (name: string) => `Conectar ${name} a Afterm.at`,
+    can: 'Va a poder:',
+    seeGroups: 'Ver tus grupos y saldos',
+    addExpenses: 'Agregar gastos en tu nombre',
+    verified: (name: string, domain: string) => `${name} · verificado como ${domain}`,
+    unverified: (name: string, redirectHost: string) =>
+      `${name} (nombre dado por la app) · te va a devolver a ${redirectHost}`,
+    allow: 'Permitir',
+    deny: 'Rechazar',
+    expired: 'Este pedido venció. Volvé a empezar la conexión desde tu asistente.'
+  },
   login: {
     signIn: 'Ingresar',
     createAccount: 'Crear una cuenta',
