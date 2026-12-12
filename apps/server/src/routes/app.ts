@@ -10,6 +10,7 @@ import {
   splitMembers
 } from '@aftermath/shared';
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -500,6 +501,8 @@ export function createApp({
       if (!built.ok) return c.json({ errors: built.errors }, 400);
       content = stripStamp(built.record);
     }
+    // Saving without a change writes nothing: no revision, no history entry.
+    if (isDeepStrictEqual(content, stripStamp(item.current as object))) return c.json({ uri: item.uri, cid: item.cid }, 200);
     return write(c, {
       $type: 'at.afterm.revision',
       subject: { uri: item.uri, cid: item.cid } as never,

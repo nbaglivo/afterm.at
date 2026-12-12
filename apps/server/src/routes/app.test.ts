@@ -498,6 +498,19 @@ describe('ledger', () => {
     ]);
   });
 
+  it('writes no revision when an edit changes nothing', async () => {
+    const { uri } = await (await as(alice).post(`/api/groups/${group}/expenses`, taxi)).json();
+    const expense = await as(bob).put(`/api/groups/${group}/items`, { uri, ...taxi });
+    expect(expense.status).toBe(200);
+    const { uri: paymentUri } = await (await as(bob).post(`/api/groups/${group}/payments`, { to: alice, amount: 100, currency: 'EUR' })).json();
+    const payment = await as(carol).put(`/api/groups/${group}/items`, { uri: paymentUri, to: alice, amount: 100, currency: 'EUR' });
+    expect(payment.status).toBe(200);
+    for (const u of [uri, paymentUri]) {
+      const history = await (await as(alice).get(`/api/groups/${group}/history?uri=${encodeURIComponent(u)}`)).json();
+      expect(history.item.history.map((h: any) => h.action)).toEqual(['create']);
+    }
+  });
+
   it('keeps the payer of a payment edited by someone else', async () => {
     const { uri } = await (await as(bob).post(`/api/groups/${group}/payments`, { to: alice, amount: 100, currency: 'EUR' })).json();
     await as(carol).put(`/api/groups/${group}/items`, { uri, to: alice, amount: 150, currency: 'EUR' });
@@ -765,6 +778,7 @@ describe('history', () => {
       ...taxi,
       uri: item.uri,
       paidBy: alice,
+      amount: taxi.amount + 100,
       split: { $type: 'at.afterm.expense#equal', participants: [alice, bob] }
     });
     expect(res.status).toBe(201);
