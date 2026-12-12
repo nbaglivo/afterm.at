@@ -85,11 +85,11 @@ describe('group page', () => {
     render(<App />);
     const balances = await screen.findByRole('complementary', { name: /balances/i });
     expect(within(balances).getByText("You're owed in this group")).toBeTruthy();
-    expect(within(balances).getByText('6,00 €')).toBeTruthy();
+    expect(within(balances).getByText('EUR 6,00')).toBeTruthy();
     expect(within(balances).getByText('bob owes you')).toBeTruthy();
     expect(within(balances).getByText('carol owes you')).toBeTruthy();
     const row = screen.getByRole('link', { name: 'Taxi' }).closest('tr')!;
-    expect(within(row).getByText('you lent 6,00 €')).toBeTruthy();
+    expect(within(row).getByText('you lent EUR 6,00')).toBeTruthy();
     expect(within(row).getByText('edited')).toBeTruthy();
   });
 
@@ -133,8 +133,8 @@ describe('add expense', () => {
     const form = await screen.findByRole('form', { name: /add an expense/i });
     fireEvent.change(within(form).getByLabelText(/^description/i), { target: { value: 'Dinner' } });
     fireEvent.change(within(form).getByLabelText(/^amount/i), { target: { value: '10' } });
-    expect(within(form).getByText('3,34 €')).toBeTruthy();
-    expect(within(form).getAllByText('3,33 €')).toHaveLength(2);
+    expect(within(form).getByText('EUR 3,34')).toBeTruthy();
+    expect(within(form).getAllByText('EUR 3,33')).toHaveLength(2);
     expect(within(form).getByRole('button', { name: 'You' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(form).getByRole('button', { name: /save expense/i }));
     await waitFor(() => expect(calls.some((c) => c.key === `POST ${G}/expenses`)).toBe(true));
@@ -187,7 +187,7 @@ describe('settle up', () => {
     expect(await screen.findByText('bob pays you')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /carol/i }));
     expect(screen.getByText('carol pays you')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Record 3,00\u00a0€ payment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Record EUR\u00a03,00 payment' }));
     await waitFor(() => expect(calls.some((c) => c.key === `POST ${G}/payments`)).toBe(true));
     expect(calls.find((c) => c.key === `POST ${G}/payments`)!.body).toEqual({ from: carol, to: alice, amount: 300, currency: 'EUR' });
   });

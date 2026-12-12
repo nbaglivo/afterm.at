@@ -4,19 +4,25 @@ import { CURRENCY_LOCALE, currencySymbol, money, monthName, shortDate } from './
 const plain = (s: string) => s.replace(/\s/g, ' ');
 
 describe('money', () => {
-  it('formats in the currency own convention, whatever the UI language', () => {
-    expect(money(123450, 'USD')).toBe('$1,234.50');
-    expect(plain(money(123450, 'ARS'))).toBe('$ 1.234,50');
-    expect(plain(money(543, 'EUR'))).toBe('5,43 €');
+  it('puts the code first, keeping the currency own number convention', () => {
+    expect(plain(money(123450, 'USD'))).toBe('USD 1,234.50');
+    expect(plain(money(123450, 'ARS'))).toBe('ARS 1.234,50');
+    expect(plain(money(543, 'EUR'))).toBe('EUR 5,43');
+  });
+
+  it('joins code and number with a non-breaking space', () => {
+    expect(money(543, 'EUR')).toBe('EUR 5,43');
   });
 
   it('maps the known currencies to their locale and others to English', () => {
     expect(CURRENCY_LOCALE).toEqual({ USD: 'en-US', ARS: 'es-AR', EUR: 'es-ES' });
-    expect(money(500, 'JPY')).toBe('¥500');
-    expect(money(1500, 'GBP')).toBe('£15.00');
   });
 
-  it('keeps the currency decimals', () => {
+  it('handles zero, negatives, no-decimal and unlisted currencies', () => {
+    expect(plain(money(0, 'ARS'))).toBe('ARS 0,00');
+    expect(plain(money(-543, 'EUR'))).toBe('EUR -5,43');
+    expect(plain(money(500, 'JPY'))).toBe('JPY 500');
+    expect(plain(money(1500, 'GBP'))).toBe('GBP 15.00');
     expect(plain(money(1234, 'KWD'))).toBe('KWD 1.234');
   });
 

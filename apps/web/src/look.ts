@@ -7,15 +7,23 @@ import { currencyDecimals } from '@aftermath/shared/money';
 export const CURRENCY_LOCALE: Record<string, string> = { USD: 'en-US', ARS: 'es-AR', EUR: 'es-ES' };
 const currencyLocale = (currency: string) => CURRENCY_LOCALE[currency] ?? 'en';
 
-/** Minor units as the currency writes them: "$3.00", "$ 1.234,50", "54,30 €", "¥500". */
+/**
+ * Minor units with the code first, so USD and ARS never both read "$":
+ * "USD 1,234.50", "ARS 1.234,50", "EUR 54,30", "JPY 500".
+ */
 export function money(minor: number, currency: string): string {
   const decimals = currencyDecimals(currency);
-  return new Intl.NumberFormat(currencyLocale(currency), {
+  const number = new Intl.NumberFormat(currencyLocale(currency), {
     style: 'currency',
     currency,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
-  }).format(minor / 10 ** decimals);
+  })
+    .formatToParts(minor / 10 ** decimals)
+    .filter((p) => p.type !== 'currency' && p.type !== 'literal')
+    .map((p) => p.value)
+    .join('');
+  return `${currency} ${number}`;
 }
 
 /** The currency's symbol on its own, for the big amount field. */

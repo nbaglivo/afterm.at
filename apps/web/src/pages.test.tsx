@@ -379,13 +379,13 @@ describe('overview', () => {
       'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } }
     });
     render(<App />);
-    expect(await screen.findByRole('heading', { name: "You're owed 58,20\u00a0€" })).toBeTruthy();
-    expect(screen.getByText('96,20 €')).toBeTruthy();
-    expect(screen.getByText('38,00 €')).toBeTruthy();
-    expect(screen.getByText('252,10 €')).toBeTruthy();
-    expect(screen.getByText('+ $5.00')).toBeTruthy();
-    expect(screen.getByText("you're owed 96,20 €")).toBeTruthy();
-    expect(screen.getByText('you owe 38,00 €')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: "You're owed EUR\u00a058,20" })).toBeTruthy();
+    expect(screen.getByText('EUR 96,20')).toBeTruthy();
+    expect(screen.getByText('EUR 38,00')).toBeTruthy();
+    expect(screen.getByText('EUR 252,10')).toBeTruthy();
+    expect(screen.getByText('+ USD 5.00')).toBeTruthy();
+    expect(screen.getByText("you're owed EUR 96,20")).toBeTruthy();
+    expect(screen.getByText('you owe EUR 38,00')).toBeTruthy();
     expect(screen.getByRole('link', { name: /settle up/i }).getAttribute('href')).toBe(`/groups/${encodeURIComponent(group)}/settle`);
     expect(await screen.findByText(/Come!/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /accept/i }));
@@ -403,7 +403,7 @@ describe('overview', () => {
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector('.hero .bubble')).toBeTruthy());
     const first = container.querySelector('.hero .bubble')!;
-    expect(first.textContent).toBe('Ana pizza night · 42,00\u00a0€');
+    expect(first.textContent).toBe('Ana pizza night · EUR\u00a042,00');
     expect(first.querySelector('svg.ic')).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: /animations/i }));
     expect(container.querySelector('.hero .bubble')).toBeNull();
@@ -558,8 +558,8 @@ describe('language when signed in', () => {
     browserLanguages(['en-US']);
     mockApi(home('es'));
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Te deben $96.20' })).toBeTruthy();
-    expect(screen.getByText('+ $ 50,50')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Te deben USD\u00a096.20' })).toBeTruthy();
+    expect(screen.getByText('+ ARS 50,50')).toBeTruthy();
     expect(screen.getByText('3 personas')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ajustes' }).getAttribute('href')).toBe('/settings');
   });
@@ -568,7 +568,7 @@ describe('language when signed in', () => {
     browserLanguages(['es-AR']);
     mockApi(home(null));
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Te deben $96.20' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Te deben USD\u00a096.20' })).toBeTruthy();
   });
 
   it('switches at once in Settings and saves the choice', async () => {
@@ -644,7 +644,7 @@ describe('language when signed in', () => {
     at('/');
     const calls = mockApi({ ...home(null), 'PUT /api/preferences': { json: { language: 'es' } } });
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Te deben $96.20' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Te deben USD\u00a096.20' })).toBeTruthy();
     await waitFor(() => expect(calls.find((c) => c.key === 'PUT /api/preferences')?.body).toEqual({ language: 'es' }));
     expect(sessionStorage.getItem('afterm.pendingLanguage')).toBeNull();
   });
