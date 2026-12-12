@@ -269,6 +269,7 @@ export const en = {
     assistantName: (name: string, domain: string | null) => (domain ? `${name} · ${domain}` : name),
     assistantDates: (connected: string, lastUsed: string | null) => `Connected ${connected} · last used ${lastUsed ?? 'never'}`,
     disconnect: 'Disconnect',
+    signedInAs: 'Signed in as',
     accountHint: 'Your groups and expenses live in your own account, and go wherever it goes.'
   },
   bubbles: [

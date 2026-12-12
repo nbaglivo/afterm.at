@@ -85,3 +85,23 @@ describe('connected assistants in Settings', () => {
     expect(within(row).getByRole('button', { name: 'Disconnect' }).hasAttribute('disabled')).toBe(false);
   });
 });
+
+describe('account in Settings', () => {
+  it('names the account and the handle it signed in with', async () => {
+    mockApi({
+      ...base,
+      'GET /api/me': { json: { did: alice, handle: 'alice.test', displayName: 'Alice' } },
+      'GET /api/connections': { json: { connections: [] } }
+    });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Alice' })).toBeTruthy();
+    expect(screen.getByText(/^Signed in as/).textContent).toMatch(/^Signed in as @alice\.test\. Your groups/);
+  });
+
+  it('falls back to the handle when there is no name', async () => {
+    mockApi({ ...base, 'GET /api/connections': { json: { connections: [] } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: '@alice.test' })).toBeTruthy();
+    expect(screen.getByText(/^Signed in as/).textContent).toContain('@alice.test');
+  });
+});

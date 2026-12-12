@@ -264,6 +264,7 @@ export const es: Dict = {
     assistantName: (name: string, domain: string | null) => (domain ? `${name} · ${domain}` : name),
     assistantDates: (connected: string, lastUsed: string | null) => `Conectado ${connected} · último uso ${lastUsed ?? 'nunca'}`,
     disconnect: 'Desconectar',
+    signedInAs: 'Ingresaste como',
     accountHint: 'Tus grupos y gastos viven en tu propia cuenta, y van adonde ella vaya.'
   },
   bubbles: [

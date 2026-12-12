@@ -21,6 +21,7 @@ export function Settings({ me, onSignOut }: Props) {
   const { t, language, setLanguage } = useI18n();
   const [status, setStatus] = useState<'saved' | 'signInAgain' | { failed: unknown } | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const handle = me.handle ? `@${me.handle}` : me.did;
   // Only the last choice's answer counts, when choices race.
   const latest = useRef(0);
 
@@ -62,7 +63,16 @@ export function Settings({ me, onSignOut }: Props) {
         <Row icon="cart" tint="var(--lav)" title={t.settings.pastTitle} hint={t.settings.pastHint}>
           <PastExpenses handle={me.handle} />
         </Row>
-        <Row icon="person" tint="var(--pos-bg)" title={me.handle ? `@${me.handle}` : me.did} hint={t.settings.accountHint}>
+        <Row
+          icon="person"
+          tint="var(--pos-bg)"
+          title={me.displayName || handle}
+          hint={
+            <>
+              {t.settings.signedInAs} <b className="handle">{handle}</b>. {t.settings.accountHint}
+            </>
+          }
+        >
           <Button
             className="btn btn-soft btn-sm"
             busy={signingOut}
@@ -230,7 +240,7 @@ function PastExpenses({ handle }: { handle?: string }) {
   );
 }
 
-export function Row({ icon, tint, title, hint, children }: { icon: IconName; tint: string; title: ReactNode; hint: string; children: ReactNode }) {
+export function Row({ icon, tint, title, hint, children }: { icon: IconName; tint: string; title: ReactNode; hint: ReactNode; children: ReactNode }) {
   return (
     <div className="setting-row">
       <div className="setting-text">
