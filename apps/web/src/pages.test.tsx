@@ -472,6 +472,18 @@ describe('sidebar', () => {
     expect(container.querySelector('.sidebar .wm')!.getAttribute('data-melt')).toBe('text');
   });
 
+  it("shows the signed-in user's name, else their handle", async () => {
+    at('/groups/new');
+    mockApi({ ...signedIn, 'GET /api/me': { json: { did: alice, handle: 'alice.test', displayName: 'Alice' } } });
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector('.me-name')?.textContent).toBe('Alice'));
+    expect(container.querySelector('.me-name')!.getAttribute('title')).toBe('@alice.test');
+    cleanup();
+    mockApi({ ...signedIn, 'GET /api/me': { json: { did: alice, handle: 'alice.test' } } });
+    const again = render(<App />);
+    await waitFor(() => expect(again.container.querySelector('.me-name')?.textContent).toBe('@alice.test'));
+  });
+
   it('starts collapsed on narrow screens and folds back after navigating', async () => {
     narrow(true);
     at('/groups/new');

@@ -19,7 +19,7 @@ import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import { createExpenses, stripStamp, validSplit } from '../expenses/service.ts';
 import { type McpDeps, mcpRoutes } from '../mcp/server.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
-import type { AvatarLookup } from '../profiles.ts';
+import type { AvatarLookup, DisplayNameLookup } from '../profiles.ts';
 import type { HistoryService } from '../history/service.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
@@ -50,6 +50,8 @@ type Deps = {
   config: AppConfig;
   /** Profile pictures by DID; none when left out. */
   avatars?: AvatarLookup;
+  /** Profile display names by DID; none when left out. */
+  displayNames?: DisplayNameLookup;
   /** How long boot waits for the saved language before going on without it. */
   preferencesTimeoutMs?: number;
   /** How long a ledger write waits for the writer's history entry before answering; the entry still finishes. */
@@ -100,6 +102,7 @@ export function createApp({
   preferences,
   config,
   avatars = async () => ({}),
+  displayNames = async () => ({}),
   preferencesTimeoutMs = 1500,
   historyTimeoutMs = 3000,
   oauth,
@@ -247,12 +250,13 @@ export function createApp({
   app.get('/api/me', async (c) => {
     const did = c.get('user');
     const personal = await auth.personalAgent(did);
-    const [handle, language, avatar] = await Promise.all([
+    const [handle, language, avatar, displayName] = await Promise.all([
       auth.handleOf(did),
       personal ? savedLanguage({ agent: personal, user: did }) : null,
-      avatars([did]).then((a) => a[did])
+      avatars([did]).then((a) => a[did]),
+      displayNames([did]).then((n) => n[did])
     ]);
-    return c.json({ did, handle, language, ...(avatar ? { avatar } : {}) });
+    return c.json({ did, handle, ...(displayName ? { displayName } : {}), language, ...(avatar ? { avatar } : {}) });
   });
 
   // A session from before the preferences scope gets the PDS's refusal back.

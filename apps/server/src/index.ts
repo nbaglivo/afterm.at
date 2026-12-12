@@ -38,6 +38,7 @@ const app = createApp({
   preferences: { getLanguage, setLanguage },
   config,
   avatars: profiles.avatars,
+  displayNames: profiles.displayNames,
   oauth: { store: oauthStore, issuer: config.publicUrl, resource, webUrl: config.webUrl },
   mcp: {
     store: oauthStore,

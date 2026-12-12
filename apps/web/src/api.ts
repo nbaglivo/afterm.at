@@ -47,7 +47,7 @@ export type GroupView = {
   confirmations: Record<string, Confirmation>;
 };
 export type Confirmation = { mine: 'unconfirmed' | 'changed' | 'removed' | null; waiting: string[] };
-export type Me = { did: string; handle?: string; avatar?: string; language?: 'en' | 'es' | null };
+export type Me = { did: string; handle?: string; displayName?: string; avatar?: string; language?: 'en' | 'es' | null };
 export type GroupSummary = GroupInfo & {
   members: number;
   /** My net balance per currency, in minor units: positive is owed to me. */

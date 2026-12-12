@@ -104,7 +104,9 @@ export function Shell({ me, route, onSignOut, children }: Props) {
               <div className="me">
                 <Avatar did={me.did} people={people} index={0} size={36} src={me.avatar} />
                 <span className="me-text">
-                  <span className="me-name">{me.handle ? `@${me.handle}` : me.did}</span>
+                  <span className="me-name" title={me.displayName && me.handle ? `@${me.handle}` : undefined}>
+                    {me.displayName || (me.handle ? `@${me.handle}` : me.did)}
+                  </span>
                   <Button
                     className="link"
                     busy={signingOut}

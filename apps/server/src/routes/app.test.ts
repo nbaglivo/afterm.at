@@ -56,7 +56,8 @@ beforeEach(() => {
     history: new HistoryService(confirmations, history),
     preferences,
     config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
-    avatars: async (dids) => Object.fromEntries(dids.filter((d) => d === alice).map((d) => [d, 'https://cdn.test/alice.jpg']))
+    avatars: async (dids) => Object.fromEntries(dids.filter((d) => d === alice).map((d) => [d, 'https://cdn.test/alice.jpg'])),
+    displayNames: async (dids) => Object.fromEntries(dids.filter((d) => d === alice).map((d) => [d, 'Alice']))
   });
   for (const [did, handle] of [
     [alice, 'alice.test'],
@@ -163,7 +164,13 @@ describe('sessions', () => {
   });
 
   it('answers who is signed in', async () => {
-    expect(await (await as(alice).get('/api/me')).json()).toEqual({ did: alice, handle: 'alice.test', language: null, avatar: 'https://cdn.test/alice.jpg' });
+    expect(await (await as(alice).get('/api/me')).json()).toEqual({
+      did: alice,
+      handle: 'alice.test',
+      displayName: 'Alice',
+      language: null,
+      avatar: 'https://cdn.test/alice.jpg'
+    });
   });
 });
 
@@ -544,6 +551,7 @@ describe('ledger', () => {
   it("includes the signed-in user's avatar", async () => {
     expect((await (await as(alice).get('/api/me')).json()).avatar).toBe('https://cdn.test/alice.jpg');
     expect(await (await as(bob).get('/api/me')).json()).not.toHaveProperty('avatar');
+    expect(await (await as(bob).get('/api/me')).json()).not.toHaveProperty('displayName');
   });
 
   it('refuses a member who just left, even with membership cached', async () => {
