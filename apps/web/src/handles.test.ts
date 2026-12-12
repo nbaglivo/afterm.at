@@ -79,4 +79,50 @@ describe('suggestHandles', () => {
     controller.abort();
     expect(await pending).toEqual([]);
   });
+
+  it('finds a full handle the search index leaves out, through its profile', async () => {
+    const fetch = vi.fn(async (input: string) =>
+      input.includes('searchActorsTypeahead')
+        ? new Response(JSON.stringify({ actors: [] }))
+        : new Response(JSON.stringify({ did: 'did:plc:e', handle: 'eze.bsky.social', displayName: null }))
+    );
+    vi.stubGlobal('fetch', fetch);
+    expect(await suggestHandles('eze.bsky.social')).toEqual([
+      { did: 'did:plc:e', handle: 'eze.bsky.social', displayName: undefined, avatar: undefined }
+    ]);
+    expect(fetch.mock.calls.map((c) => c[0])).toContain(
+      'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=eze.bsky.social'
+    );
+  });
+
+  it('puts the exact handle first and does not repeat it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) =>
+        input.includes('searchActorsTypeahead')
+          ? new Response(JSON.stringify({ actors: [{ did: 'did:plc:x', handle: 'eze.bsky.social.fan' }, { did: 'did:plc:e', handle: 'eze.bsky.social' }] }))
+          : new Response(JSON.stringify({ did: 'did:plc:e', handle: 'eze.bsky.social' }))
+      )
+    );
+    expect((await suggestHandles('eze.bsky.social')).map((s) => s.did)).toEqual(['did:plc:e', 'did:plc:x']);
+  });
+
+  it('keeps the typeahead results when the profile lookup fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) =>
+        input.includes('searchActorsTypeahead')
+          ? new Response(JSON.stringify({ actors: [{ did: 'did:plc:a', handle: 'alice.bsky.social' }] }))
+          : new Response(JSON.stringify({ error: 'InvalidRequest' }), { status: 400 })
+      )
+    );
+    expect((await suggestHandles('alice.bsky.social')).map((s) => s.handle)).toEqual(['alice.bsky.social']);
+  });
+
+  it('does not look up a profile for a partial name', async () => {
+    const fetch = answer({ actors: [] });
+    await suggestHandles('alic');
+    await suggestHandles('alice.');
+    expect(fetch.mock.calls.every((c) => String(c[0]).includes('searchActorsTypeahead'))).toBe(true);
+  });
 });
