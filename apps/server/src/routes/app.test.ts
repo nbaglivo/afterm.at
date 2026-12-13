@@ -317,6 +317,12 @@ describe('groups', () => {
       expect(await callback(bob)).toBe(`http://web.test/?connected=${encodeURIComponent(group)}`);
     });
 
+    it('writes nothing to the group when an admin connects from home', async () => {
+      auth.nextGroup = { group, created: false, from: 'home' };
+      expect(await callback(alice)).toBe(`http://web.test/?connected=${encodeURIComponent(group)}`);
+      expect(storage.setUp).toEqual([]);
+    });
+
     it('drops the group session of someone who is not a member', async () => {
       auth.nextGroup = { group, created: false, from: 'home' };
       expect(await callback(dave)).toBe(`http://web.test/?error=notMember&group=${encodeURIComponent(group)}`);

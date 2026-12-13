@@ -224,24 +224,25 @@ export function createApp({
     if (!user) return c.redirect(`${config.webUrl}/?error=login`);
     try {
       const { group, created, from } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
-      // Setup is idempotent: run it for a new group, and again whenever an
-      // admin connects, so a group whose first setup failed can recover.
       if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
+      // Connecting from home only checks membership: nothing is written to the group.
       if (from === 'home') {
         const member = agent ? await storage.membership({ agent, user, group }) : null;
         if (!member) {
           await auth.dropGroup(user, group);
           return c.redirect(`${config.webUrl}/?error=notMember&group=${encodeURIComponent(group)}`);
         }
+        return c.redirect(`${config.webUrl}/?connected=${encodeURIComponent(group)}`);
       }
+      // Setup is idempotent: run it for a new group, and again whenever an
+      // admin connects, so a group whose first setup failed can recover.
       if (agent) {
         const session = { agent, group, user };
         if (created || (await storage.membership(session))?.roles.includes('admin')) {
           await storage.setupGroup(session);
         }
       }
-      if (from === 'home') return c.redirect(`${config.webUrl}/?connected=${encodeURIComponent(group)}`);
       return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
     } catch (e) {
       reportError('group.setup', e, { user });
