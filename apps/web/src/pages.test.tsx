@@ -871,7 +871,8 @@ describe('home tiles', () => {
       'GET /api/connections': { json: { connections: [] } },
       ...extra
     });
-  const back = (search: string) => {
+  const back = (search: string, connecting: string | null = trip) => {
+    if (connecting) sessionStorage.setItem('afterm.connecting', connecting);
     window.history.replaceState(null, '', `/${search}`);
     vi.stubGlobal('location', { ...location, assign, pathname: '/', search, href: document.URL });
   };
@@ -896,6 +897,7 @@ describe('home tiles', () => {
     expect(screen.getByRole('button', { name: 'Connect a group' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(new URL(document.URL).search).toBe('');
+    expect(sessionStorage.getItem('afterm.connecting')).toBeNull();
   });
 
   it('shows try again after an unfinished sign-in', async () => {
@@ -910,6 +912,31 @@ describe('home tiles', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
     expect(calls.find((c) => c.key.startsWith('POST'))!.body).toEqual({ from: 'home' });
     expect(new URL(document.URL).search).toBe('');
+  });
+
+  it.each([
+    ['notMember', 'You’re not in', 'You are not a member of this group.'],
+    ['groupSignIn', 'Try again', 'You didn’t finish signing in to the group’s host, so it isn’t connected.']
+  ])('tells %s only as a plain banner for a group this tab did not try to connect', async (code, text, banner) => {
+    const evil = 'did:web:evil.example';
+    back(`?error=${code}&group=${encodeURIComponent(evil)}`, null);
+    const calls = home([{ did: group, displayName: 'Flat' }]);
+    render(<App />);
+    expect((await screen.findAllByText('Flat')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(new RegExp(text))).toBeNull();
+    expect(screen.queryByText(/evil\.example/)).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe(banner);
+    expect(screen.getByRole('button', { name: 'Connect a group' }).getAttribute('aria-expanded')).toBe('false');
+    expect(calls.some((c) => c.key.includes('group-lookup'))).toBe(false);
+  });
+
+  it('names no group for a redirect about another group than the one this tab tried', async () => {
+    back(`?error=groupSignIn&group=${encodeURIComponent('did:web:evil.example')}`);
+    home([]);
+    render(<App />);
+    expect(await screen.findByText('No groups yet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await waitFor(() => expect(sessionStorage.getItem('afterm.connecting')).toBeNull());
   });
 
   it('marks the newly connected card', async () => {

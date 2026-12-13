@@ -9,6 +9,36 @@ import { type RedirectError, errorText, useT } from './i18n/index.tsx';
 const WAIT_MS = 400;
 const MIN_LENGTH = 3;
 
+const CONNECTING = 'afterm.connecting';
+
+/**
+ * The group this tab sent to its host's sign-in, so Home only tells the outcome of a sign-in it
+ * started: a crafted link can't make it name another host. Read without clearing, then cleared.
+ */
+export const connecting = {
+  get(): string | null {
+    try {
+      return sessionStorage.getItem(CONNECTING);
+    } catch {
+      return null;
+    }
+  },
+  set(group: string) {
+    try {
+      sessionStorage.setItem(CONNECTING, group);
+    } catch {
+      // No storage: Home tells the outcome in a plain banner.
+    }
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(CONNECTING);
+    } catch {
+      // Nothing kept.
+    }
+  }
+};
+
 type Kind = 'create' | 'connect';
 /** How Home opens the tiles after a redirect: the connect tile, with what went wrong for which group. */
 export type TilesInitial = { open: 'connect'; error?: RedirectError; group?: string };
@@ -150,6 +180,7 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
   const connect = (group: string) => {
     setBusy(true);
     setConnectError(null);
+    connecting.set(group);
     api.connect(group, 'home').then(
       (r) => go(r.url),
       (e) => {

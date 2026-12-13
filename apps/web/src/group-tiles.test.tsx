@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GroupTiles } from './GroupTiles.tsx';
+import { memoryStorage } from './test-util.ts';
 
 const flatmates = 'did:plc:flatmates00000000000000';
 const hikers = 'did:plc:hikers0000000000000000000';
@@ -39,6 +40,7 @@ const type = (field: HTMLInputElement, value: string) => fireEvent.change(field,
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  memoryStorage('sessionStorage');
   vi.stubGlobal('location', { ...window.location, assign });
 });
 afterEach(() => {
@@ -163,5 +165,6 @@ describe('group tiles', () => {
     const post = calls.find((c) => c.key.startsWith('POST'))!;
     expect(post).toEqual({ key: `POST /api/groups/${encodeURIComponent(flatmates)}/connect`, body: { from: 'home' } });
     expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
+    expect(sessionStorage.getItem('afterm.connecting')).toBe(flatmates);
   });
 });

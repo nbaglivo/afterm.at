@@ -3,7 +3,7 @@ import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.t
 import { AssistantsCard } from './AssistantsCard.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
 import { HeroBubbles } from './Flourish.tsx';
-import { GroupTiles, type TilesInitial } from './GroupTiles.tsx';
+import { GroupTiles, type TilesInitial, connecting } from './GroupTiles.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
@@ -80,11 +80,13 @@ export function Home({ me }: { me: string }) {
   const failed = useRedirectError(BACK);
   const [back] = useState(() => {
     const query = new URLSearchParams(location.search ?? '');
-    return { connected: query.get('connected'), group: query.get('group') };
+    return { connected: query.get('connected'), group: query.get('group'), tried: connecting.get() };
   });
-  // A group sign-in that went wrong is told in the connect tile, not in a banner.
+  useEffect(connecting.clear, []);
+  // A group sign-in that went wrong is told in the connect tile, not in a banner, when this tab started
+  // it for that group; otherwise the banner names no group.
   const initial: TilesInitial | undefined =
-    (failed === 'NotAMember' || failed === 'GroupSignIn') && back.group
+    (failed === 'NotAMember' || failed === 'GroupSignIn') && back.group && back.group === back.tried
       ? { open: 'connect', error: failed, group: back.group }
       : undefined;
   const inTile = initial !== undefined;
