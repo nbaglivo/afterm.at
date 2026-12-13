@@ -136,16 +136,44 @@ a space when its scope reads there and its member reads the space).
   sent before the inbox exists still admits them.
 - Accepting: `org.atgrp.requestJoin { group, invite }` with the person's own
   service auth, proxied through their PDS (`atproto-proxy: <hostDid>#atgrp`).
-  Then the member writes their `org.atgrp.confirmation` (key `self`) in their
-  own repo in the group's members space. This is best-effort: the reference
-  PDS in `just dev` (`@atproto/pds` 0.5.43) has no `com.atproto.space.*`
-  methods and forwards the call to its app view, which fails. The join
-  stands without it, as it does when joining from the console.
+  Afterm stops there: it never writes or deletes an `org.atgrp.confirmation`.
+  The spec doesn't require one, and the host's own console doesn't write one
+  either.
 - Roster: `org.atgrp.internal.listMembers` returns members and roles. Only a
   membership grants access; a confirmation only affects the roster.
-- Leaving: `org.atgrp.leaveGroup` with personal service auth.
+- Leaving: `org.atgrp.leaveGroup` with personal service auth, proxied to the
+  group's own host (its `#atgrp` service DID), not the configured one.
 - `com.atproto.space.createRecord` takes `validate: false`, since the host
   doesn't know `at.afterm.*` lexicons.
+
+## Connecting groups from other hosts
+
+Afterm can use a group on any atproto group host, not just `GROUP_HOST_URL`.
+There is no network-wide group discovery in the spec, so the person names the
+group: its handle, its DID, or a link that contains either.
+
+- `groups/finder.ts` turns the input into candidates (a link's path segments
+  first, its hostname last; IP addresses dropped), resolves the first that
+  answers, and reads the public `org.atgrp.declaration` to say whether the
+  account is a group. Name and avatar come from the meta `about` record when
+  it is public. A group without a declaration can still be connected: its
+  host's sign-in decides.
+- In production (`PUBLIC_URL` on https) the lookup and the personal client's
+  handle and DID resolution go through `safeFetchWrap` (5 s timeout, no
+  private addresses). Session, token and XRPC traffic keep the default fetch.
+- Connecting is the existing group sign-in, started from Home with
+  `from: 'home'`. The callback returns to `/?connected=<did>`, drops the group
+  session and returns `/?error=notMember&group=<did>` when the person isn't a
+  member, or returns `/?error=groupSignIn&group=<did>` when the sign-in fails.
+  Nothing is written to the group or to the person's repo.
+- A group that never had the old `at.afterm.ledger` space opens with an empty
+  ledger (`isMissingSpace` in `ledger.ts`).
+
+Checked on 2026-12-13 with unit and route tests only. Still to check against a
+second live host: the preview, that its sign-in accepts Afterm's group scope
+(including `space:at.afterm.ledger?skey=self&action=read`), the not-a-member
+redirect, a handle that resolves to `127.0.0.1` with an https `PUBLIC_URL`,
+and leaving through the group's own host.
 
 ## Not yet verified live
 
