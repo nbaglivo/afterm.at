@@ -1,7 +1,7 @@
 export type AppState =
   | { kind: 'login'; nonce: string }
   | { kind: 'create'; user: string }
-  | { kind: 'connect'; user: string };
+  | { kind: 'connect'; user: string; group?: string; from?: 'home' };
 
 export function encodeState(state: AppState): string {
   return JSON.stringify(state);
@@ -11,7 +11,15 @@ export function decodeState(raw: string | null | undefined): AppState {
   const parsed = raw ? JSON.parse(raw) : null;
   if (parsed?.kind === 'login' && typeof parsed.nonce === 'string') return { kind: 'login', nonce: parsed.nonce };
   if ((parsed?.kind === 'create' || parsed?.kind === 'connect') && typeof parsed.user === 'string') {
-    return { kind: parsed.kind, user: parsed.user };
+    if (parsed.kind === 'connect') {
+      return {
+        kind: 'connect',
+        user: parsed.user,
+        ...(typeof parsed.group === 'string' ? { group: parsed.group } : {}),
+        ...(parsed.from === 'home' ? { from: 'home' as const } : {})
+      };
+    }
+    return { kind: 'create', user: parsed.user };
   }
   throw new Error('Invalid OAuth state');
 }

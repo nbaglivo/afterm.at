@@ -9,6 +9,13 @@ describe('OAuth app state', () => {
     expect(decodeState(encodeState({ kind: 'create', user: alice }))).toEqual({ kind: 'create', user: alice });
   });
 
+  it('round-trips a connect with its group and origin, and drops an unknown origin', () => {
+    const state = { kind: 'connect', user: alice, group: bob, from: 'home' } as const;
+    expect(decodeState(encodeState(state))).toEqual(state);
+    expect(decodeState(JSON.stringify({ ...state, from: 'elsewhere' }))).toEqual({ kind: 'connect', user: alice, group: bob });
+    expect(decodeState(encodeState({ kind: 'connect', user: alice }))).toEqual({ kind: 'connect', user: alice });
+  });
+
   it('rejects malformed state', () => {
     expect(() => decodeState(undefined)).toThrow();
     expect(() => decodeState('{"kind":"evil"}')).toThrow();

@@ -223,20 +223,32 @@ export function createApp({
     const user = await signedInUser(c);
     if (!user) return c.redirect(`${config.webUrl}/?error=login`);
     try {
-      const { group, created } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
+      const { group, created, from } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
       // Setup is idempotent: run it for a new group, and again whenever an
       // admin connects, so a group whose first setup failed can recover.
       if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
+      if (from === 'home') {
+        const member = agent ? await storage.membership({ agent, user, group }) : null;
+        if (!member) {
+          await auth.dropGroup(user, group);
+          return c.redirect(`${config.webUrl}/?error=notMember&group=${encodeURIComponent(group)}`);
+        }
+      }
       if (agent) {
         const session = { agent, group, user };
         if (created || (await storage.membership(session))?.roles.includes('admin')) {
           await storage.setupGroup(session);
         }
       }
+      if (from === 'home') return c.redirect(`${config.webUrl}/?connected=${encodeURIComponent(group)}`);
       return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
     } catch (e) {
       reportError('group.setup', e, { user });
+      const failed = auth.failedGroupState(e);
+      if (failed?.kind === 'connect' && failed.from === 'home' && failed.group) {
+        return c.redirect(`${config.webUrl}/?error=groupSignIn&group=${encodeURIComponent(failed.group)}`);
+      }
       return c.redirect(`${config.webUrl}/?error=group`);
     }
   });
@@ -327,9 +339,10 @@ export function createApp({
     return c.json({ group: did, url: await auth.createdGroupUrl(user, did) });
   });
 
-  app.post('/api/groups/:group/connect', async (c) =>
-    c.json({ url: await auth.connectGroupUrl(c.get('user'), c.req.param('group')) })
-  );
+  app.post('/api/groups/:group/connect', async (c) => {
+    const { from } = await body(c);
+    return c.json({ url: await auth.connectGroupUrl(c.get('user'), c.req.param('group'), from === 'home' ? 'home' : undefined) });
+  });
 
   app.get('/api/invites', async (c) => {
     const user = c.get('user');

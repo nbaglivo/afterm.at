@@ -299,6 +299,47 @@ describe('groups', () => {
     expect(storage.setUp).toEqual([]);
   });
 
+  describe('connecting from home', () => {
+    const dave = 'did:plc:dddddddddddddddddddddddd';
+    const cookieOf = (user: string) => ({ cookie: `afterm_session=${signSession(user, secret)}` });
+    const callback = async (user: string) =>
+      (await app.request('/oauth/group-callback?code=x&state=y', { headers: cookieOf(user) })).headers.get('location');
+
+    it('asks for a sign-in that remembers it came from home', async () => {
+      const res = await as(alice).post(`/api/groups/${group}/connect`, { from: 'home' });
+      expect((await res.json()).url).toBe(`https://host.test/authorize?group=${group}&user=${alice}&from=home`);
+      const other = await as(alice).post(`/api/groups/${group}/connect`, { from: 'x' });
+      expect((await other.json()).url).toBe(`https://host.test/authorize?group=${group}&user=${alice}`);
+    });
+
+    it('sends a member back home, connected', async () => {
+      auth.nextGroup = { group, created: false, from: 'home' };
+      expect(await callback(bob)).toBe(`http://web.test/?connected=${encodeURIComponent(group)}`);
+    });
+
+    it('drops the group session of someone who is not a member', async () => {
+      auth.nextGroup = { group, created: false, from: 'home' };
+      expect(await callback(dave)).toBe(`http://web.test/?error=notMember&group=${encodeURIComponent(group)}`);
+      expect(await auth.groupsOf(dave)).not.toContain(group);
+    });
+
+    it('reports the group failing the sign-in', async () => {
+      auth.finishError = new Error('denied');
+      auth.failedState = { kind: 'connect', user: bob, group, from: 'home' };
+      expect(await callback(bob)).toBe(`http://web.test/?error=groupSignIn&group=${encodeURIComponent(group)}`);
+    });
+
+    it('keeps the old outcomes elsewhere', async () => {
+      auth.nextGroup = { group, created: false };
+      expect(await callback(bob)).toBe(`http://web.test/groups/${encodeURIComponent(group)}`);
+      auth.finishError = new Error('denied');
+      auth.failedState = { kind: 'connect', user: bob, group };
+      expect(await callback(bob)).toBe('http://web.test/?error=group');
+      auth.failedState = null;
+      expect(await callback(bob)).toBe('http://web.test/?error=group');
+    });
+  });
+
   it('lists the groups the user is in, marking those with a group session', async () => {
     const body = await (await as(bob).get('/api/groups')).json();
     expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip', connected: true }]);

@@ -1,6 +1,7 @@
 import { JoseKey } from '@atproto/jwk-jose';
 import {
   NodeOAuthClient,
+  OAuthCallbackError,
   type NodeOAuthClientOptions,
   type NodeSavedSession,
   type NodeSavedState,
@@ -51,10 +52,14 @@ export interface AuthService {
   signupUrl(provider: string, nonce: string): Promise<string>;
   /** Signs the app in as a group the user just founded: its callback reports it as created. */
   createdGroupUrl(user: string, group: string): Promise<string>;
-  connectGroupUrl(user: string, group: string): Promise<string>;
+  connectGroupUrl(user: string, group: string, from?: 'home'): Promise<string>;
   /** Fails unless the callback's state carries `nonce`, the browser's cookie. */
   finishLogin(params: URLSearchParams, nonce: string | undefined): Promise<string>;
-  finishGroup(user: string, params: URLSearchParams): Promise<{ group: string; created: boolean }>;
+  finishGroup(user: string, params: URLSearchParams): Promise<{ group: string; created: boolean; from?: 'home' }>;
+  /** Revokes and forgets the user's session for a group they turned out not to belong to. */
+  dropGroup(user: string, group: string): Promise<void>;
+  /** The state a failed group callback started with, when it can be read. */
+  failedGroupState(e: unknown): AppState | null;
   personalAgent(user: string): Promise<Agent | null>;
   groupAgent(user: string, group: string): Promise<Agent | null>;
   groupsOf(user: string): Promise<string[]>;
@@ -229,8 +234,8 @@ export class Auth implements AuthService {
     return this.groupUrl(user, group, { kind: 'create', user });
   }
 
-  connectGroupUrl(user: string, group: string) {
-    return this.groupUrl(user, group, { kind: 'connect', user });
+  connectGroupUrl(user: string, group: string, from?: 'home') {
+    return this.groupUrl(user, group, { kind: 'connect', user, group, ...(from ? { from } : {}) });
   }
 
   async finishLogin(params: URLSearchParams, nonce: string | undefined) {
@@ -261,7 +266,25 @@ export class Auth implements AuthService {
       await session.signOut().catch(() => {});
       throw e;
     }
-    return { group: session.did, created: app.kind === 'create' };
+    return {
+      group: session.did,
+      created: app.kind === 'create',
+      ...(app.kind === 'connect' && app.from ? { from: app.from } : {})
+    };
+  }
+
+  async dropGroup(user: string, group: string) {
+    await this.groupClient(user).client.revoke(group).catch(() => {});
+    await prefixed(this.stores.sessions, `group:${user}:`).del(group);
+  }
+
+  failedGroupState(e: unknown) {
+    if (!(e instanceof OAuthCallbackError) || !e.state) return null;
+    try {
+      return decodeState(e.state);
+    } catch {
+      return null;
+    }
   }
 
   async personalAgent(user: string): Promise<Agent | null> {

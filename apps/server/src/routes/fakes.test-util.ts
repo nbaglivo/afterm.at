@@ -1,3 +1,4 @@
+import type { AppState } from '../auth/state.ts';
 import type { LedgerEntry } from '@aftermath/shared';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import type { HistoryEntry } from '@aftermath/shared';
@@ -135,7 +136,14 @@ export class FakeAuth implements AuthService {
   groupSessions = new Map<string, Set<string>>();
   handles = new Map<string, string>();
   nextLogin = '';
-  nextGroup = { group: '', created: false };
+  nextGroup: { group: string; created: boolean; from?: 'home' } = { group: '', created: false };
+  failedState: AppState | null = null;
+  async dropGroup(user: string, group: string) {
+    this.groupSessions.get(user)?.delete(group);
+  }
+  failedGroupState() {
+    return this.failedState;
+  }
 
   connect(user: string, group: string) {
     if (!this.groupSessions.has(user)) this.groupSessions.set(user, new Set());
@@ -154,15 +162,17 @@ export class FakeAuth implements AuthService {
   async createdGroupUrl(user: string, group: string) {
     return `https://host.test/authorize?created=${group}&user=${user}`;
   }
-  async connectGroupUrl(user: string, group: string) {
-    return `https://host.test/authorize?group=${group}&user=${user}`;
+  async connectGroupUrl(user: string, group: string, from?: 'home') {
+    return `https://host.test/authorize?group=${group}&user=${user}${from ? `&from=${from}` : ''}`;
   }
   async finishLogin(_params: URLSearchParams, nonce: string | undefined) {
     if (!nonce || nonce !== this.loginNonce) throw new Error('Login started elsewhere');
     this.signIn(this.nextLogin);
     return this.nextLogin;
   }
+  finishError: Error | null = null;
   async finishGroup(user: string) {
+    if (this.finishError) throw this.finishError;
     this.connect(user, this.nextGroup.group);
     return this.nextGroup;
   }
