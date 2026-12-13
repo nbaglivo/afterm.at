@@ -98,6 +98,31 @@ describe('MigratingLedger', () => {
     expect(calls).toBe(1);
   });
 
+  it('treats a missing old record as an empty ledger, whatever the status', async () => {
+    const db = new SqliteLedger(openDatabase(':memory:'), () => at);
+    const legacy: LegacyLedgerReader = {
+      listLedger: async () => {
+        throw new StorageError(400, 'RecordNotFound', 'x');
+      }
+    };
+    expect(await new MigratingLedger(db, legacy).list(s)).toEqual([]);
+    expect(db.isMigrated(group)).toBe(true);
+  });
+
+  it.each([
+    ['a generic code', 'NotFound'],
+    ['no code', '']
+  ])('still fails on a bare 404 with %s', async (_, code) => {
+    const db = new SqliteLedger(openDatabase(':memory:'), () => at);
+    const legacy: LegacyLedgerReader = {
+      listLedger: async () => {
+        throw new StorageError(404, code, 'not found');
+      }
+    };
+    await expect(new MigratingLedger(db, legacy).list(s)).rejects.toThrow('not found');
+    expect(db.isMigrated(group)).toBe(false);
+  });
+
   it('still fails and retries on other errors', async () => {
     const db = new SqliteLedger(openDatabase(':memory:'), () => at);
     const legacy: LegacyLedgerReader = {

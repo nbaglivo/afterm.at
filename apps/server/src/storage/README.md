@@ -167,7 +167,9 @@ group: its handle, its DID, or a link that contains either.
   member, or returns `/?error=groupSignIn&group=<did>` when the sign-in fails.
   Nothing is written to the group or to the person's repo.
 - A group that never had the old `at.afterm.ledger` space opens with an empty
-  ledger (`isMissingSpace` in `ledger.ts`).
+  ledger (`isMissingSpace` in `ledger.ts`): the host has to answer
+  `SpaceNotFound` or `RecordNotFound`; any other refusal, a bare 404 included,
+  fails the list and the import is tried again.
 
 Checked on 2026-12-13 with unit and route tests only. Still to check against a
 second live host: the preview, that its sign-in accepts Afterm's group scope

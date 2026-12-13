@@ -16,12 +16,12 @@ export interface LegacyLedgerReader {
   listLedger(s: GroupSession): Promise<LedgerEntry[]>;
 }
 
-/** True when the old ledger space was never there, as for a group from another host. */
+/**
+ * True when the old ledger space was never there, as for a group from another host. Only the
+ * host's own codes count: a bare 404 may be a proxy or a route, and would skip the import for good.
+ */
 export function isMissingSpace(e: unknown): boolean {
-  return (
-    e instanceof StorageError &&
-    (e.status === 404 || e.error === 'SpaceNotFound' || e.error === 'RecordNotFound')
-  );
+  return e instanceof StorageError && (e.error === 'SpaceNotFound' || e.error === 'RecordNotFound');
 }
 
 /** The SQLite ledger, which copies a group's old space in once, on its first list or write. */
