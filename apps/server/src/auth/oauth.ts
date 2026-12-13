@@ -326,8 +326,10 @@ export class Auth implements AuthService {
 
   async resolveIdentity(id: string): Promise<Identity> {
     const { did, handle, didDoc } = await this.personal.identityResolver.resolve(id.replace(/^@/, ''));
-    const endpoint = didDoc.service?.find((s) => s.id === '#atproto_pds' || s.id === `${did}#atproto_pds`)?.serviceEndpoint;
-    if (typeof endpoint !== 'string') throw new Error('The account names no PDS');
+    const endpoint = didDoc.service?.find(
+      (s) => (s.id === '#atproto_pds' || s.id === `${did}#atproto_pds`) && s.type === 'AtprotoPersonalDataServer'
+    )?.serviceEndpoint;
+    if (typeof endpoint !== 'string' || !isHttpUrl(endpoint)) throw new Error('The account names no PDS');
     return { did, ...(handle && handle !== 'handle.invalid' ? { handle } : {}), pds: endpoint };
   }
 
@@ -338,5 +340,14 @@ export class Auth implements AuthService {
     } catch {
       return undefined;
     }
+  }
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
   }
 }

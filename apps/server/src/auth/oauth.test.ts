@@ -31,6 +31,29 @@ describe('Auth identity fetch', () => {
   });
 });
 
+describe('Auth resolveIdentity', () => {
+  const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+  const withService = async (service: object) => {
+    const doc = { '@context': ['https://www.w3.org/ns/did/v1'], id: did, alsoKnownAs: [], service: [service] };
+    const identityFetch = (async () => Response.json(doc)) as unknown as typeof fetch;
+    return Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() }, identityFetch);
+  };
+
+  it('takes the PDS from an AtprotoPersonalDataServer service with an http(s) endpoint', async () => {
+    const auth = await withService({ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' });
+    expect(await auth.resolveIdentity(did)).toEqual({ did, pds: 'https://pds.test' });
+  });
+
+  it.each([
+    ['another service type', { id: '#atproto_pds', type: 'AtprotoLabeler', serviceEndpoint: 'https://pds.test' }],
+    ['a non-http endpoint', { id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'ftp://pds.test' }],
+    ['an endpoint that is no URL', { id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'pds.test' }]
+  ])('treats %s as unresolved', async (_, service) => {
+    const auth = await withService(service);
+    await expect(auth.resolveIdentity(did)).rejects.toThrow();
+  });
+});
+
 describe('Auth', () => {
   it('builds a loopback client in local development with both callbacks and all scopes', async () => {
     const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() });
