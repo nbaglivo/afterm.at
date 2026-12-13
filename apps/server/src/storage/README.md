@@ -171,6 +171,13 @@ group: its handle, its DID, or a link that contains either.
   `SpaceNotFound` or `RecordNotFound`; any other refusal, a bare 404 included,
   fails the list and the import is tried again.
 
+Known gaps:
+
+- OAuth authorization-server metadata and the group client's DID resolution
+  still use the default fetch, without the `safeFetchWrap` guard.
+- A typed handle can appear in the outbound span's `url.full` for its
+  `/.well-known/atproto-did` lookup.
+
 Checked on 2026-12-13 with unit and route tests only. Still to check against a
 second live host: the preview, that its sign-in accepts Afterm's group scope
 (including `space:at.afterm.ledger?skey=self&action=read`), the not-a-member

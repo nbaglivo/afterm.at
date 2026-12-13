@@ -132,7 +132,8 @@ separate "Remove from Afterm".
   and `/oauth/group-callback`. The OAuth client finds the group's host from its
   DID, so this already works for any host. The group's session is what keeps it
   in the person's list: `/api/groups` already merges in `auth.groupsOf(user)`.
-- **New `GET /api/groups/lookup?q=`:**
+- **New `GET /api/group-lookup?q=`** (built outside `/api/groups/*`, so the
+  per-group membership middleware never takes `lookup` for a group DID):
   - It resolves the input to a DID: a DID as is; a handle through
     `auth.resolveHandle`; a URL by trying its path segments in order.
   - It reads the DID document's PDS endpoint, which is the group's host.
