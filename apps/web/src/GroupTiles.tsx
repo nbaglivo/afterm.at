@@ -53,7 +53,7 @@ export function GroupTiles({ groups, initial }: { groups: GroupInfo[]; initial?:
       <Tile label={t.tiles.start} tone="var(--pink)" open={open === 'create'} gone={open === 'connect'} onToggle={() => toggle('create')}>
         <CreateGroupForm className="add-form" />
       </Tile>
-      <Tile label={t.tiles.connect} tone="var(--lav)" open={open === 'connect'} gone={open === 'create'} onToggle={() => toggle('connect')}>
+      <Tile label={t.tiles.connect} hint={t.tiles.connectHint} tone="var(--lav)" open={open === 'connect'} gone={open === 'create'} onToggle={() => toggle('connect')}>
         <ConnectGroup groups={groups} initial={initial} />
       </Tile>
     </div>
@@ -62,6 +62,7 @@ export function GroupTiles({ groups, initial }: { groups: GroupInfo[]; initial?:
 
 function Tile({
   label,
+  hint,
   tone,
   open,
   gone,
@@ -69,6 +70,7 @@ function Tile({
   children
 }: {
   label: string;
+  hint?: string;
   tone: string;
   open: boolean;
   gone: boolean;
@@ -82,13 +84,28 @@ function Tile({
   return (
     <div className={gone ? 'add-slot gone' : 'add-slot'} inert={gone}>
       <div className={open ? 'add-tile open' : 'add-tile'}>
-        <button type="button" className="add-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+        <button
+          type="button"
+          className="add-head"
+          aria-expanded={open}
+          aria-controls={id}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          onClick={onToggle}
+        >
           <span className="add-ic" style={{ background: tone }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
           </span>
-          <strong>{label}</strong>
+          <span className="add-label">
+            <strong id={`${id}-label`}>{label}</strong>
+            {hint && (
+              <span id={`${id}-hint`} className="add-hint">
+                {hint}
+              </span>
+            )}
+          </span>
         </button>
         <Fold id={id} open={open}>
           <div className="add-body">{mounted && children}</div>

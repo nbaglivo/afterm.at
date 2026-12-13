@@ -296,6 +296,8 @@ td .chip.neg { background: var(--neg-bg); }
   gap: 12px; text-align: left; cursor: pointer; color: var(--ink); font: 600 15px var(--sans); white-space: nowrap;
 }
 .add-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.add-label { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.add-hint { font: 400 13px var(--sans); color: var(--muted); white-space: normal; }
 .add-ic { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; }
 .add-ic svg { transition: transform .3s cubic-bezier(.3, .7, .3, 1); }
 .add-tile.open .add-ic svg { transform: rotate(45deg); }

@@ -67,13 +67,20 @@ describe('group tiles', () => {
     expect(container.querySelectorAll('.add-slot.gone')).toHaveLength(1);
   });
 
+  it('asks whether the group is missing before the tile opens', () => {
+    fakeFetch({});
+    render(<GroupTiles groups={[]} />);
+    const connect = screen.getByRole('button', { name: /Connect a group/ });
+    expect(connect.textContent).toContain('Don’t see your group? Connect it with its handle.');
+  });
+
   it('says which groups show up without connecting', async () => {
     fakeFetch({});
     render(<GroupTiles groups={[]} />);
     openConnect();
     await settle();
     expect(
-      screen.getByText('We show you groups hosted on groups.example.com automatically. Don’t see your group? Connect it with its handle here.')
+      screen.getByText('We show you groups hosted on groups.example.com automatically.')
     ).toBeTruthy();
   });
 

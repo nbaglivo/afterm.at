@@ -110,7 +110,8 @@ export const es: Dict = {
     noGroups: 'Todavía no tenés grupos.'
   },
   tiles: {
-    automatic: (domain: string) => `Los grupos alojados en ${domain} te los mostramos automáticamente. ¿No ves tu grupo? Conectalo con su handle acá.`,
+    connectHint: '¿No ves tu grupo? Conectalo con su handle.',
+    automatic: (domain: string) => `Los grupos alojados en ${domain} te los mostramos automáticamente.`,
     start: 'Creá un grupo nuevo',
     looking: 'Buscando…',
     connect: 'Conectá un grupo',

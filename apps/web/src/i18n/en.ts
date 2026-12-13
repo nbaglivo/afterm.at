@@ -115,7 +115,8 @@ export const en = {
     noGroups: 'No groups yet.'
   },
   tiles: {
-    automatic: (domain: string) => `We show you groups hosted on ${domain} automatically. Don’t see your group? Connect it with its handle here.`,
+    connectHint: 'Don’t see your group? Connect it with its handle.',
+    automatic: (domain: string) => `We show you groups hosted on ${domain} automatically.`,
     start: 'Start a new group',
     looking: 'Looking…',
     connect: 'Connect a group',
