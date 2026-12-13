@@ -138,6 +138,18 @@ describe('privacy: marker never leaves the process', () => {
     await noLeak('rejected expense record')
   })
 
+  it('expense with a padded title whose failing write echoes the stored record', async () => {
+    const padded = { ...expenseBody, title: `  ${MARKER}  `, description: undefined }
+    let calls = 0
+    ledger.write = async (_s, record) => {
+      calls++
+      throw new Error('rejected stored record ' + JSON.stringify(record))
+    }
+    expect((await post('expenses', padded)).status).toBe(500)
+    expect(calls).toBeGreaterThanOrEqual(1)
+    await noLeak('rejected stored record')
+  })
+
   it('expense history write that echoes the record', async () => {
     const stub = { calls: 0 }
     memoryHistory.put = async () => {

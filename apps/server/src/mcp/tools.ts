@@ -251,7 +251,7 @@ function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export async function addExpense(d: ToolDeps, user: string, input: AddExpenseInput): Promise<AddedExpense | ToolError> {
-  markSensitive(input.title, input.amount);
+  markSensitive(input.title, input.title?.trim(), input.amount);
   const opened = await openGroup(d, user, input.group);
   if ('ok' in opened) return opened;
   return oneAtATime(`${user} ${opened.group.id}`, () => addTo(d, user, input, opened));

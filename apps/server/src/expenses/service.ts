@@ -43,7 +43,7 @@ export const validSplit = (split: any) =>
 export function markDraftSensitive(draft: ExpenseDraft): void {
   const split = draft.split as { shares?: { amount?: unknown }[] } | undefined;
   const shares = Array.isArray(split?.shares) ? split.shares.map((x) => x?.amount) : [];
-  markSensitive(draft.title, draft.description, draft.amount as string | number, ...(shares as (string | number)[]));
+  markSensitive(draft.title, draft.title?.trim(), draft.description, draft.amount as string | number, ...(shares as (string | number)[]));
 }
 
 /** The same for a payment: its amount and note never reach logs or traces. */
