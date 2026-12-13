@@ -1,4 +1,14 @@
 group.example.com {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+			}
+		}
+	}
 	@notfirehose not path /xrpc/com.atproto.sync.subscribeRepos*
 	request_body @notfirehose {
 		max_size 60MB
@@ -15,6 +25,16 @@ group.example.com {
 }
 
 *.groups.example.com {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+			}
+		}
+	}
 	tls {
 		on_demand
 	}

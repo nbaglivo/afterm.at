@@ -1,0 +1,21 @@
+services:
+  server:
+    networks:
+      otel: {}
+    logging:
+      driver: journald
+      options:
+        labels: com.docker.compose.project,com.docker.compose.service
+        tag: "{{.Name}}"
+
+  web:
+    logging:
+      driver: journald
+      options:
+        labels: com.docker.compose.project,com.docker.compose.service
+        tag: "{{.Name}}"
+
+networks:
+  otel:
+    name: ${OTEL_NETWORK:-otel}
+    external: true

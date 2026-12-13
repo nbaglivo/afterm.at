@@ -171,6 +171,25 @@ Check it: `https://afterm.example.com/oauth-client-metadata.json` should show
 the client, and `https://group.example.com/xrpc/com.atproto.server.describeServer`
 the host.
 
+## Telemetry (optional)
+
+Off by default: the server exports traces, metrics and logs only when
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set. To turn it on, in `.env`:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-agent:4318
+COMPOSE_FILE=compose.yml:compose.telemetry.yml
+```
+
+Instead of `COMPOSE_FILE` you can pass both with `-f compose.yml -f compose.telemetry.yml`.
+`compose.telemetry.yml` joins the server to the external docker network `otel`
+(`OTEL_NETWORK` to rename it) and sends the server's and web's container logs to
+journald, so it needs a systemd host. The `otel` network and the agent that
+listens on it come from the shared infrastructure setup, not from this folder.
+
+The example site files in `proxy/` write JSON access logs to stdout with the
+`Cookie` and `Authorization` request headers removed.
+
 ## Operating it
 
 - **Keep one backend running.** OAuth sessions are JSON files in `AFTERM_DATA`,
