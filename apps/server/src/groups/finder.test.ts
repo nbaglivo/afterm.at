@@ -18,6 +18,11 @@ describe('parseGroupInput', () => {
   it('takes a did from a link path, then its hostname', () => {
     expect(parseGroupInput('https://group.example/profile/did:plc:abc')).toEqual(['did:plc:abc', 'group.example']);
   });
+  it('drops IP addresses, bare or in a link', () => {
+    expect(parseGroupInput('127.0.0.1')).toEqual([]);
+    expect(parseGroupInput('http://127.0.0.1/g')).toEqual([]);
+    expect(parseGroupInput('https://10.0.0.5:8080/profile/did:plc:abc')).toEqual(['did:plc:abc']);
+  });
   it('returns nothing for text that is no group', () => {
     expect(parseGroupInput('')).toEqual([]);
     expect(parseGroupInput('not a handle')).toEqual([]);
@@ -121,5 +126,10 @@ describe('GroupFinder', () => {
       fetch: fakeFetch({ [describeUrl]: reply(200, { did: 'did:web:groups.example.com' }) })
     });
     expect(await finder.hostServiceDid(did)).toBe('did:web:groups.example.com');
+  });
+
+  it('throws UpstreamFailure when the group does not resolve for its host', async () => {
+    const finder = new GroupFinder({ resolve: resolveWith({}), fetch: fakeFetch({}) });
+    await expect(finder.hostServiceDid(did)).rejects.toMatchObject({ status: 502, error: 'UpstreamFailure' });
   });
 });

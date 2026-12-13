@@ -63,8 +63,8 @@ export class CachedDirectory implements GroupStorage, LegacyLedgerReader {
   acceptInvite(p: PersonalSession, group: string, invite?: string): Promise<void> {
     return this.inner.acceptInvite(p, group, invite);
   }
-  leaveGroup(p: PersonalSession, group: string): Promise<void> {
-    return this.inner.leaveGroup(p, group);
+  leaveGroup(p: PersonalSession, group: string, hostDid?: string): Promise<void> {
+    return this.inner.leaveGroup(p, group, hostDid);
   }
   listLedger(s: GroupSession): Promise<LedgerEntry[]> {
     return this.inner.listLedger(s);

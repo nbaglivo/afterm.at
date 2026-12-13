@@ -57,7 +57,8 @@ export interface GroupStorage {
   pendingInvites(p: PersonalSession): Promise<PendingInvite[]>;
   /** requestJoin with the invite. */
   acceptInvite(p: PersonalSession, group: string, invite?: string): Promise<void>;
-  leaveGroup(p: PersonalSession, group: string): Promise<void>;
+  /** Through the group's own host, `hostDid`, or the configured host when left out. */
+  leaveGroup(p: PersonalSession, group: string, hostDid?: string): Promise<void>;
 }
 
 /** The person's own preferences, in their repo. */

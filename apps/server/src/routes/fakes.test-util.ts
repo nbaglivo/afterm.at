@@ -1,6 +1,7 @@
 import type { LedgerEntry } from '@aftermath/shared';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import type { HistoryEntry } from '@aftermath/shared';
+import type { GroupLookup, Identity } from '../groups/finder.ts';
 import { ConsentRequired, StorageError } from '../storage/errors.ts';
 import type {
   GroupInfo,
@@ -84,7 +85,9 @@ export class MemoryStorage implements GroupStorage {
     this.invites.set(p.user, list.filter((i) => i.group !== group));
     this.addMember(group, p.user, ['member']);
   }
-  async leaveGroup(p: PersonalSession, group: string) {
+  leftThrough: (string | undefined)[] = [];
+  async leaveGroup(p: PersonalSession, group: string, hostDid?: string) {
+    this.leftThrough.push(hostDid);
     this.memberships.get(group)?.delete(p.user);
   }
 }
@@ -190,5 +193,24 @@ export class FakeAuth implements AuthService {
   }
   async handleOf(did: string) {
     return this.handles.get(did);
+  }
+  async resolveIdentity(id: string): Promise<Identity> {
+    const did = id.startsWith('did:') ? id : await this.resolveHandle(id);
+    const handle = this.handles.get(did);
+    return { did, ...(handle ? { handle } : {}), pds: 'https://pds.test' };
+  }
+}
+
+/** A GroupFinder stand-in: answers from `groups` by DID or handle. */
+export class FakeFinder {
+  groups = new Map<string, GroupLookup>();
+  hostDid = 'did:web:host.test';
+  hostError: Error | null = null;
+  async lookup(q: string) {
+    return this.groups.get(q) ?? null;
+  }
+  async hostServiceDid(_group: string) {
+    if (this.hostError) throw this.hostError;
+    return this.hostDid;
   }
 }

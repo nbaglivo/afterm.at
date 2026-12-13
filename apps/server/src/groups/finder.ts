@@ -21,6 +21,8 @@ function candidate(text: string): string | null {
   const t = text.trim().replace(/^@/, '');
   if (DID.test(t)) return t;
   const lower = t.toLowerCase();
+  // An IP address looks like a handle but is never one: a final all-digit label.
+  if (/\.\d+$/.test(lower)) return null;
   return HANDLE.test(lower) ? lower : null;
 }
 
@@ -56,7 +58,10 @@ export function parseGroupInput(q: string): string[] {
 const upstream = (message: string) => new StorageError(502, 'UpstreamFailure', message);
 
 export class GroupFinder {
-  constructor(private readonly deps: Deps) {}
+  private readonly deps: Deps;
+  constructor(deps: Deps) {
+    this.deps = deps;
+  }
 
   async lookup(q: string): Promise<GroupLookup | null> {
     for (const id of parseGroupInput(q)) {
@@ -73,7 +78,12 @@ export class GroupFinder {
 
   /** The service DID of the host a group lives on. */
   async hostServiceDid(group: string): Promise<string> {
-    const { pds } = await this.deps.resolve(group);
+    let pds: string;
+    try {
+      ({ pds } = await this.deps.resolve(group));
+    } catch {
+      throw upstream('The group could not be resolved');
+    }
     const res = await this.get(new URL('/xrpc/com.atproto.server.describeServer', pds));
     const body = (await res.json().catch(() => null)) as { did?: unknown } | null;
     if (!res.ok || typeof body?.did !== 'string') throw upstream('The group host did not describe itself');

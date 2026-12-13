@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { HistoryService } from '../history/service.ts';
 import { createApp } from '../routes/app.ts';
-import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from '../routes/fakes.test-util.ts';
+import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage, FakeFinder } from '../routes/fakes.test-util.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
@@ -33,6 +33,7 @@ beforeEach(() => {
   fetchMock = vi.fn(async () => new Response('not found', { status: 404 }));
   app = createApp({
     auth: new FakeAuth(),
+    finder: new FakeFinder(),
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
     history: new HistoryService(new SqliteConfirmations(db), new MemoryHistory()),

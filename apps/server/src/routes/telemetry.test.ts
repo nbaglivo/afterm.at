@@ -11,7 +11,7 @@ import { MigratingLedger } from '../storage/ledger.ts';
 import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { captureLogs, setupTestTelemetry } from '../telemetry/testing.test-util.ts';
-import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
+import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage, FakeFinder } from './fakes.test-util.ts';
 
 const secret = 'x'.repeat(32);
 const group = 'did:plc:group0000000000000000000';
@@ -28,6 +28,7 @@ beforeEach(async () => {
   const db = openDatabase(':memory:');
   app = createApp({
     auth,
+    finder: new FakeFinder(),
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
     history: new HistoryService(new SqliteConfirmations(db), (memoryHistory = new MemoryHistory())),
@@ -143,6 +144,7 @@ describe('errors and failures', () => {
     const auth = new FakeAuth();
     const echoApp = createApp({
       auth,
+      finder: new FakeFinder(),
       storage,
       ledger: failing,
       history: new HistoryService(new SqliteConfirmations(db), new MemoryHistory()),

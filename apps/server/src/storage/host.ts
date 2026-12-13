@@ -163,8 +163,9 @@ export class HostStorage implements GroupStorage, LegacyLedgerReader {
     if (res.status !== 'admitted') throw new StorageError(409, 'NotAdmitted', 'The group has not admitted you yet');
   }
 
-  async leaveGroup({ agent }: PersonalSession, group: string) {
-    await xrpc(agent, this.n.leaveGroup, { body: { group }, proxy: await this.proxy() });
+  async leaveGroup({ agent }: PersonalSession, group: string, hostDid?: string) {
+    const proxy = hostDid ? `${hostDid}#atgrp` : await this.proxy();
+    await xrpc(agent, this.n.leaveGroup, { body: { group }, proxy });
   }
 }
 

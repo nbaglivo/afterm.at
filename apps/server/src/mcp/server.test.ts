@@ -5,7 +5,7 @@ import { createExpenses } from '../expenses/service.ts';
 import { HistoryService } from '../history/service.ts';
 import { OAuthStore } from '../oauth/store.ts';
 import { createApp } from '../routes/app.ts';
-import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from '../routes/fakes.test-util.ts';
+import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage, FakeFinder } from '../routes/fakes.test-util.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
@@ -41,6 +41,7 @@ beforeEach(() => {
   const expenses = createExpenses({ auth, storage, ledger, history, historyTimeoutMs: 3000 });
   app = createApp({
     auth,
+    finder: new FakeFinder(),
     storage,
     ledger,
     history,

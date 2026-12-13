@@ -6,7 +6,7 @@ import { CachedDirectory } from '../storage/cached.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
-import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
+import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage, FakeFinder } from './fakes.test-util.ts';
 import { StorageError } from '../storage/errors.ts';
 import { captureLogs } from '../telemetry/testing.test-util.ts';
 
@@ -19,6 +19,7 @@ const mallory = 'did:plc:mmmmmmmmmmmmmmmmmmmmmmmm';
 
 let auth: FakeAuth;
 let storage: MemoryStorage;
+let finder: FakeFinder;
 let preferences: MemoryPreferences;
 let history: MemoryHistory;
 let confirmations: SqliteConfirmations;
@@ -46,12 +47,14 @@ const as = (user: string | null) => {
 beforeEach(() => {
   auth = new FakeAuth();
   storage = new MemoryStorage();
+  finder = new FakeFinder();
   preferences = new MemoryPreferences();
   history = new MemoryHistory();
   const db = openDatabase(':memory:');
   confirmations = new SqliteConfirmations(db);
   app = createApp({
     auth,
+    finder,
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
     history: new HistoryService(confirmations, history),
@@ -190,6 +193,7 @@ describe('preferences', () => {
     const db = openDatabase(':memory:');
     app = createApp({
       auth,
+      finder: new FakeFinder(),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -267,6 +271,7 @@ describe('groups', () => {
     expect((await (await as(alice).get(`/api/groups/${group}`)).json()).manageUrl).toBeUndefined();
     app = createApp({
       auth,
+      finder: new FakeFinder(),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
       history: new HistoryService(confirmations, history),
@@ -339,6 +344,7 @@ describe('invites', () => {
     const db = openDatabase(':memory:');
     app = createApp({
       auth,
+      finder: new FakeFinder(),
       storage: cached,
       ledger: new MigratingLedger(new SqliteLedger(db), cached),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -350,6 +356,51 @@ describe('invites', () => {
     await as(alice).post(`/api/groups/${group}/invites`, { handle: 'mallory.test' });
     expect((await as(mallory).post(`/api/invites/${group}/accept`)).status).toBe(200);
     expect((await as(mallory).get(`/api/groups/${group}`)).status).toBe(200);
+  });
+});
+
+describe('group lookup', () => {
+  const found = { did: group, handle: 'flat.groups.test', host: 'groups.test', isGroup: true };
+  const lookup = (q: string) => as(bob).get(`/api/group-lookup?q=${encodeURIComponent(q)}`);
+
+  it('looks a group up and says whether it is connected', async () => {
+    finder.groups.set('flat.groups.test', found);
+    expect(await (await lookup('flat.groups.test')).json()).toEqual({ ...found, connected: true });
+    auth.groupSessions.get(bob)!.delete(group);
+    expect((await (await lookup('flat.groups.test')).json()).connected).toBe(false);
+  });
+
+  it('answers GroupNotFound when nothing resolves', async () => {
+    const res = await lookup('nobody.example.com');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'GroupNotFound' });
+  });
+
+  it('answers UpstreamFailure when the host fails', async () => {
+    finder.lookup = async () => {
+      throw new StorageError(502, 'UpstreamFailure', 'The group host failed');
+    };
+    const res = await lookup('flat.groups.test');
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe('UpstreamFailure');
+  });
+
+  it('needs a signed-in user', async () => {
+    expect((await as(null).get('/api/group-lookup?q=x')).status).toBe(401);
+  });
+});
+
+describe('leaving', () => {
+  it('leaves through the group host', async () => {
+    finder.hostDid = 'did:web:other.test';
+    await as(carol).post(`/api/leave/${group}`);
+    expect(storage.leftThrough).toEqual(['did:web:other.test']);
+  });
+
+  it('leaves through the configured host when the group host is not found', async () => {
+    finder.hostError = new StorageError(502, 'UpstreamFailure', 'no');
+    expect((await as(carol).post(`/api/leave/${group}`)).status).toBe(200);
+    expect(storage.leftThrough).toEqual([undefined]);
   });
 });
 
@@ -560,6 +611,7 @@ describe('ledger', () => {
     const db = openDatabase(':memory:');
     app = createApp({
       auth,
+      finder: new FakeFinder(),
       storage: cached,
       ledger: new MigratingLedger(new SqliteLedger(db), cached),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -649,6 +701,7 @@ describe('history', () => {
     };
     app = createApp({
       auth,
+      finder: new FakeFinder(),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), stuck),

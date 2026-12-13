@@ -3,6 +3,8 @@ import { serve } from '@hono/node-server';
 import { Auth } from './auth/oauth.ts';
 import { FileStore } from './auth/store.ts';
 import { loadConfig } from './config.ts';
+import { GroupFinder } from './groups/finder.ts';
+import { outboundFetch } from './groups/outbound-fetch.ts';
 import { OAuthStore } from './oauth/store.ts';
 import { createProfiles } from './profiles.ts';
 import { createExpenses } from './expenses/service.ts';
@@ -30,10 +32,16 @@ installCrashHandlers({
   exit: (code) => process.exit(code)
 });
 const config = loadConfig();
-const auth = await Auth.create(config, {
-  state: new FileStore(join(config.dataDir, 'oauth-state.json')),
-  sessions: new FileStore(join(config.dataDir, 'oauth-sessions.json'))
-});
+const outbound = outboundFetch(config.publicUrl);
+const auth = await Auth.create(
+  config,
+  {
+    state: new FileStore(join(config.dataDir, 'oauth-state.json')),
+    sessions: new FileStore(join(config.dataDir, 'oauth-sessions.json'))
+  },
+  outbound.guarded ? outbound.fetch : undefined
+);
+const finder = new GroupFinder({ resolve: (id) => auth.resolveIdentity(id), fetch: outbound.fetch });
 const storage = new CachedDirectory(new HostStorage(auth.names, hostInfoFrom(config.groupHostUrl)));
 const db = openDatabase(join(config.dataDir, 'afterm.db'));
 scheduleBackups(db, join(config.dataDir, 'backups'));
@@ -44,6 +52,7 @@ const oauthStore = new OAuthStore(db);
 const resource = `${config.publicUrl}/mcp`;
 const app = createApp({
   auth,
+  finder,
   storage,
   ledger,
   history,

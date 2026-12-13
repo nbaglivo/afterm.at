@@ -23,6 +23,7 @@ import { type McpDeps, mcpRoutes } from '../mcp/server.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup, DisplayNameLookup } from '../profiles.ts';
 import type { HistoryService } from '../history/service.ts';
+import type { GroupFinder } from '../groups/finder.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
@@ -49,6 +50,8 @@ export type AppConfig = {
 };
 type Deps = {
   auth: AuthService;
+  /** Finds a group on any host, and the host it lives on. */
+  finder: Pick<GroupFinder, 'lookup' | 'hostServiceDid'>;
   storage: GroupStorage & { forget?(group: string, user: string): void };
   ledger: LedgerStore;
   history: HistoryService;
@@ -102,6 +105,7 @@ function paymentDraft(body: any): PaymentDraft {
 
 export function createApp({
   auth,
+  finder,
   storage,
   ledger,
   history,
@@ -347,12 +351,22 @@ export function createApp({
     return c.json({ url: await auth.connectGroupUrl(user, group) });
   });
 
+  // Outside /api/groups/*: finding a group needs no membership.
+  app.get('/api/group-lookup', async (c) => {
+    const found = await finder.lookup(c.req.query('q') ?? '');
+    if (!found) return c.json({ error: 'GroupNotFound' }, 404);
+    const connected = (await auth.groupsOf(c.get('user'))).includes(found.did);
+    return c.json({ ...found, connected });
+  });
+
   app.post('/api/leave/:group', async (c) => {
     const user = c.get('user');
     const agent = await auth.personalAgent(user);
     if (!agent) return c.json({ error: 'AuthRequired' }, 401);
     const group = c.req.param('group');
-    await storage.leaveGroup({ agent, user }, group);
+    // The group's own host takes the leave; if it can't be found, the configured host tries.
+    const hostDid = await finder.hostServiceDid(group).catch(() => undefined);
+    await storage.leaveGroup({ agent, user }, group, hostDid);
     storage.forget?.(group, user);
     return c.json({ ok: true });
   });

@@ -200,6 +200,12 @@ describe('HostStorage as the person', () => {
     expect(calls.map((c) => c.nsid)).toEqual(['org.atgrp.leaveGroup']);
   });
 
+  it('leaves through the given host', async () => {
+    const { agent, calls } = fakeAgent(bob);
+    await storage().leaveGroup({ agent, user: bob }, group, 'did:web:other.test');
+    expect(calls[0]!.headers.get('atproto-proxy')).toBe('did:web:other.test#atgrp');
+  });
+
   it('creates an invite-only group with a private meta space through the PDS proxy', async () => {
     const newGroup = 'did:plc:newgroup00000000000000000';
     const { agent, calls } = fakeAgent(alice, {

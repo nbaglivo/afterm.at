@@ -8,6 +8,7 @@ import {
   requestLocalLock
 } from '@atproto/oauth-client-node';
 import type { Config } from '../config.ts';
+import type { Identity } from '../groups/finder.ts';
 import { type Names, namesFor } from '../storage/names.ts';
 import type { Agent } from '../storage/types.ts';
 import { groupScope, personalScope } from './scopes.ts';
@@ -61,6 +62,8 @@ export interface AuthService {
   logout(user: string): Promise<void>;
   resolveHandle(handle: string): Promise<string>;
   handleOf(did: string): Promise<string | undefined>;
+  /** The DID, handle and PDS of an account, from a handle or DID; rejects when it does not resolve. */
+  resolveIdentity(id: string): Promise<Identity>;
 }
 
 /**
@@ -98,7 +101,8 @@ export class Auth implements AuthService {
     });
   }
 
-  static async create(config: Config, stores: Stores): Promise<Auth> {
+  /** `fetch` guards the personal client's handle and DID lookups; left out, the library's own is used. */
+  static async create(config: Config, stores: Stores, fetch?: typeof globalThis.fetch): Promise<Auth> {
     const names = namesFor(config.groupNamespace);
     const scope = [...new Set(`${personalScope(names)} ${groupScope(names)}`.split(' '))].join(' ');
     const redirects = [CALLBACK_PATH, GROUP_CALLBACK_PATH].map((p) => `${config.publicUrl}${p}`) as [
@@ -110,6 +114,7 @@ export class Auth implements AuthService {
       requestLock: requestLocalLock,
       plcDirectoryUrl: config.plcDirectoryUrl,
       allowHttp,
+      ...(fetch ? { fetch } : {}),
       ...(config.handleResolver ? { handleResolver: config.handleResolver } : {})
     };
     if (config.publicUrl.startsWith('https:')) {
@@ -279,6 +284,13 @@ export class Auth implements AuthService {
   async resolveHandle(handle: string) {
     const { did } = await this.personal.identityResolver.resolve(handle.replace(/^@/, ''));
     return did;
+  }
+
+  async resolveIdentity(id: string): Promise<Identity> {
+    const { did, handle, didDoc } = await this.personal.identityResolver.resolve(id.replace(/^@/, ''));
+    const endpoint = didDoc.service?.find((s) => s.id === '#atproto_pds' || s.id === `${did}#atproto_pds`)?.serviceEndpoint;
+    if (typeof endpoint !== 'string') throw new Error('The account names no PDS');
+    return { did, ...(handle && handle !== 'handle.invalid' ? { handle } : {}), pds: endpoint };
   }
 
   async handleOf(did: string) {
