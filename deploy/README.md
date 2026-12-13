@@ -188,7 +188,12 @@ journald, so it needs a systemd host. The `otel` network and the agent that
 listens on it come from the shared infrastructure setup, not from this folder.
 
 The example site files in `proxy/` write JSON access logs to stdout with the
-`Cookie` and `Authorization` request headers removed.
+`Cookie` and `Authorization` request headers removed. The logged URI keeps the
+path but not the query string, which carries the OAuth `code` and `state`.
+
+The `otel` network must exist before you use the override
+(`docker network create otel`, or the shared infrastructure setup); compose
+fails to start otherwise.
 
 ## Operating it
 

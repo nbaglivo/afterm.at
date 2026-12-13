@@ -6,6 +6,7 @@ afterm.example.com {
 			fields {
 				request>headers>Cookie delete
 				request>headers>Authorization delete
+				request>uri regexp \?.*$ ""
 			}
 		}
 	}
