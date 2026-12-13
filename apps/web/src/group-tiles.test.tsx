@@ -73,7 +73,7 @@ describe('group tiles', () => {
     openConnect();
     await settle();
     expect(
-      screen.getByText('We show you groups hosted on groups.example.com automatically. Connect groups from anywhere else here.')
+      screen.getByText('We show you groups hosted on groups.example.com automatically. Don’t see your group? Connect it with its handle here.')
     ).toBeTruthy();
   });
 
