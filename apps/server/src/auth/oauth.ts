@@ -9,6 +9,7 @@ import {
 } from '@atproto/oauth-client-node';
 import type { Config } from '../config.ts';
 import type { Identity } from '../groups/finder.ts';
+import { identityResolverFor } from './identity.ts';
 import { type Names, namesFor } from '../storage/names.ts';
 import type { Agent } from '../storage/types.ts';
 import { groupScope, personalScope } from './scopes.ts';
@@ -86,7 +87,8 @@ export class Auth implements AuthService {
     stores: Stores,
     options: Omit<NodeOAuthClientOptions, 'stateStore' | 'sessionStore'>,
     clientMetadata: object,
-    jwks: object
+    jwks: object,
+    identityFetch?: typeof globalThis.fetch
   ) {
     this.config = config;
     this.stores = stores;
@@ -96,13 +98,26 @@ export class Auth implements AuthService {
     this.names = namesFor(config.groupNamespace);
     this.personal = new NodeOAuthClient({
       ...options,
+      ...(identityFetch
+        ? {
+            identityResolver: identityResolverFor(identityFetch, {
+              plcDirectoryUrl: config.plcDirectoryUrl,
+              allowHttp: options.allowHttp ?? false,
+              handleResolver: config.handleResolver
+            })
+          }
+        : {}),
       stateStore: stores.state,
       sessionStore: prefixed(stores.sessions, 'personal:')
     });
   }
 
-  /** `fetch` guards the personal client's handle and DID lookups; left out, the library's own is used. */
-  static async create(config: Config, stores: Stores, fetch?: typeof globalThis.fetch): Promise<Auth> {
+  /**
+   * `identityFetch` carries only the personal client's handle and DID-document
+   * lookups; sessions, token and PDS traffic keep the default fetch. Left out,
+   * the library's own resolvers are used.
+   */
+  static async create(config: Config, stores: Stores, identityFetch?: typeof globalThis.fetch): Promise<Auth> {
     const names = namesFor(config.groupNamespace);
     const scope = [...new Set(`${personalScope(names)} ${groupScope(names)}`.split(' '))].join(' ');
     const redirects = [CALLBACK_PATH, GROUP_CALLBACK_PATH].map((p) => `${config.publicUrl}${p}`) as [
@@ -114,7 +129,6 @@ export class Auth implements AuthService {
       requestLock: requestLocalLock,
       plcDirectoryUrl: config.plcDirectoryUrl,
       allowHttp,
-      ...(fetch ? { fetch } : {}),
       ...(config.handleResolver ? { handleResolver: config.handleResolver } : {})
     };
     if (config.publicUrl.startsWith('https:')) {
@@ -139,13 +153,14 @@ export class Auth implements AuthService {
         stores,
         { ...base, clientMetadata, keyset },
         clientMetadata,
-        { keys: [key.publicJwk] }
+        { keys: [key.publicJwk] },
+        identityFetch
       );
     }
     // Local development: atproto takes only https client ids, except the
     // loopback client `http://localhost`, a public client.
     const clientMetadata = buildAtprotoLoopbackClientMetadata({ scope, redirect_uris: redirects });
-    return new Auth(config, stores, { ...base, clientMetadata }, clientMetadata, { keys: [] });
+    return new Auth(config, stores, { ...base, clientMetadata }, clientMetadata, { keys: [] }, identityFetch);
   }
 
   // One OAuth client per user for group sessions: the library keys sessions

@@ -16,6 +16,21 @@ const config: Config = {
   host: '127.0.0.1'
 };
 
+describe('Auth identity fetch', () => {
+  it('carries identity lookups only, never the session fetch', async () => {
+    const urls: string[] = [];
+    const identityFetch = (async (input: RequestInfo | URL) => {
+      urls.push(String(input instanceof Request ? input.url : input));
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() }, identityFetch);
+    await auth.resolveIdentity('did:plc:abcdefghijklmnopqrstuvwx').catch(() => {});
+    expect(urls).toEqual(['http://localhost:2582/did%3Aplc%3Aabcdefghijklmnopqrstuvwx']);
+    const personal = (auth as any).personal as NodeOAuthClient;
+    expect(personal.fetch).toBe(globalThis.fetch);
+  });
+});
+
 describe('Auth', () => {
   it('builds a loopback client in local development with both callbacks and all scopes', async () => {
     const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() });
