@@ -78,6 +78,34 @@ industry-standard open-source stack over the leanest possible one.
 
 ## Design
 
+### Two products, one platform
+
+Afterm.at and the group host are two products. Nico runs both for now. The
+observability stack is **shared infrastructure** both products use, not part
+of either one. Decided: labels and folders on one stack (no tenants, no
+second stack).
+
+- **Repo:** the shared parts (obs box, app-box agent, live Caddy config,
+  SLOs, dashboards, deploy script, Collector CI test) live in a new private
+  repo `~/devel/infra` (GitHub `nbaglivo/infra` once Nico creates it). The
+  aftermath repo keeps only Afterm.at's own instrumentation, its compose
+  changes, and its privacy policy.
+- **Product label:** every signal carries `service.namespace` = `afterm` or
+  `group-host` (set by the server's SDK for Afterm.at, and by the agent
+  Collector for container logs). Caddy edge metrics are told apart by `host`.
+- **Per product:** one Grafana folder (`Afterm.at`, `Group host`), its own
+  dashboard and its own SLOs.
+- **Dependency view:** Afterm.at's dashboard shows its calls to the group host
+  (error rate and latency of outgoing requests to `group.nbaglivo.dev`, from
+  the undici client metrics), the way one product watches another's API.
+- **Cross-product questions** stay one query, since both live in one stack.
+- **Group host privacy:** the group host serves users of other apps, so
+  Afterm.at's privacy policy doesn't cover its logs. A short static page at
+  `https://group.nbaglivo.dev/privacy` says what its logs record (DIDs, IP
+  addresses, requests), that they are kept 14 days, who runs it, and a
+  contact. Caddy serves it from the infra repo. group-host's
+  `PRIVACY_POLICY_URL` setting points the console at it.
+
 ### Topology
 
 ```
@@ -177,7 +205,7 @@ app box (nbg1, existing)                       obs box (nbg1, new, 4 GB)
 ### SLOs
 
 - Defined as code with **Pyrra or Sloth**, producing Prometheus recording and
-  burn-rate alert rules. Initial SLOs:
+  burn-rate alert rules, filed per product. Initial SLOs:
   - afterm.at availability: share of requests not 5xx, 30-day window, from
     the edge Caddy's metrics (covers what users see);
   - group host availability: share of requests not 5xx, 30-day window, from
@@ -202,17 +230,18 @@ app box (nbg1, existing)                       obs box (nbg1, new, 4 GB)
 
 ### Repo layout and operations
 
-- Observability config lives in the repo under `deploy/observability/`
-  (compose file for the obs box, Collector configs for agent and gateway,
-  Prometheus/Loki/Tempo/Grafana config, SLO definitions, Grafana datasource
-  provisioning), with a README in the style of `deploy/README.md`.
+- Observability config lives in the infra repo (see Two products, one
+  platform): compose file for the obs box, Collector configs for agent and
+  gateway, Prometheus/Loki/Tempo/Grafana config, SLO definitions, Grafana
+  provisioning, the live edge Caddy config, and a README runbook.
+  `deploy/proxy/` in the aftermath repo stays a generic example.
 - **One-time outside steps are Nico's, by hand, from a runbook** in
-  `deploy/observability/README.md`: create the obs server (nbg1, 4 GB) and the
+  the infra repo's `README.md`: create the obs server (nbg1, 4 GB) and the
   Hetzner Cloud Network, attach both boxes to it, add the
   `grafana.nbaglivo.dev` A record in Cloudflare (DNS only), and create the
   Grafana admin login and the Viewer service-account token. No hcloud or
   Cloudflare API automation. Everything else the builder does over ssh.
-- **Deploying config:** `deploy/observability/deploy.sh`, run locally,
+- **Deploying config:** the infra repo's `deploy.sh`, run locally,
   rsyncs the config to `/opt/...` on each box over ssh and restarts only the
   services whose config changed (in the spirit of warmhole's `deploy.sh`:
   never the apps, never the app box's proxy except a Caddy config reload). No
@@ -220,8 +249,8 @@ app box (nbg1, existing)                       obs box (nbg1, new, 4 GB)
   (e.g. Grafana admin password) live in a `.env` on the box, not in the repo.
 - The agent Collector joins the app box as its own compose project
   (`/opt/otel-agent`), so it can be restarted without touching the apps.
-- Grafana datasources and a starter dashboard (requests, errors, latency per
-  site, recent errors) are provisioned from files, not clicked together.
+- Grafana datasources and one dashboard per product folder (requests, errors, latency,
+  recent errors; Afterm.at's adds the group host dependency) are provisioned from files.
 - Infra notes (`~/.claude/rules/infrastructure.md`) updated with the new box,
   the private network and the new compose projects.
 
