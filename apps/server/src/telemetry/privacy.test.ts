@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { signSession } from '../auth/cookie.ts'
 import { createExpenses } from '../expenses/service.ts'
 import { HistoryService } from '../history/service.ts'
@@ -81,55 +81,94 @@ const mcp = (token: string, body: unknown) =>
     body: JSON.stringify(body)
   })
 
-describe('privacy', () => {
-  it('marker never leaves the process', async () => {
-    const logs = captureLogs()
-    const expenseBody = {
-      title: MARKER,
-      description: MARKER,
-      amount: AMOUNT,
-      currency: 'EUR',
-      paidBy: alice,
-      split: { $type: 'at.afterm.expense#equal', participants: [alice] }
+const expenseBody = {
+  title: MARKER,
+  description: MARKER,
+  amount: AMOUNT,
+  currency: 'EUR',
+  paidBy: alice,
+  split: { $type: 'at.afterm.expense#equal', participants: [alice] }
+}
+const paymentBody = { to: bob, amount: AMOUNT, currency: 'EUR', note: MARKER }
+
+const post = (path: string, body: unknown) =>
+  app.request(`/api/groups/${trip}/${path}`, { method: 'POST', headers: session(), body: JSON.stringify(body) })
+
+const failWrites = (prefix: string, body: unknown) => {
+  const stub = { calls: 0 }
+  ledger.write = async () => {
+    stub.calls++
+    throw new Error(`${prefix} ` + JSON.stringify(body))
+  }
+  return stub
+}
+
+let logs: ReturnType<typeof captureLogs>
+
+beforeEach(() => {
+  logs = captureLogs()
+})
+
+afterEach(() => {
+  logs.restore()
+})
+
+const noLeak = async (prefix?: string) => {
+  const spans = JSON.stringify(
+    telemetry.spans().map((s) => ({ name: s.name, attributes: s.attributes, events: s.events, status: s.status }))
+  )
+  const points = JSON.stringify(await telemetry.metrics())
+  const lines = JSON.stringify(logs.entries())
+  const everything = [spans, points, lines, logs.text()].join('\n')
+  if (prefix) {
+    expect(spans).toContain(prefix)
+    expect(lines).toContain(prefix)
+    expect(everything).toContain('[redacted]')
+  }
+  expect(everything).not.toContain(MARKER)
+  for (const amount of [String(AMOUNT), String(AMOUNT * 100), (AMOUNT / 100).toFixed(2)])
+    expect(everything).not.toContain(amount)
+}
+
+describe('privacy: marker never leaves the process', () => {
+  it('expense write that echoes the record', async () => {
+    const stub = failWrites('rejected expense record', expenseBody)
+    expect((await post('expenses', expenseBody)).status).toBe(500)
+    expect(stub.calls).toBeGreaterThanOrEqual(1)
+    await noLeak('rejected expense record')
+  })
+
+  it('expense history write that echoes the record', async () => {
+    const stub = { calls: 0 }
+    memoryHistory.put = async () => {
+      stub.calls++
+      throw new Error('rejected history ' + JSON.stringify(expenseBody))
     }
-    const paymentBody = { to: bob, amount: AMOUNT, currency: 'EUR', note: MARKER }
-    const post = (path: string, body: unknown) =>
-      app.request(`/api/groups/${trip}/${path}`, { method: 'POST', headers: session(), body: JSON.stringify(body) })
-    const echo = (body: unknown) => new Error('rejected record ' + JSON.stringify(body))
+    expect((await post('expenses', expenseBody)).status).toBe(201)
+    expect(stub.calls).toBeGreaterThanOrEqual(1)
+    await noLeak('rejected history')
+  })
 
-    const realWrite = ledger.write.bind(ledger)
+  it('payment add that echoes the record', async () => {
+    const stub = failWrites('rejected payment record', paymentBody)
+    expect((await post('payments', paymentBody)).status).toBe(500)
+    expect(stub.calls).toBeGreaterThanOrEqual(1)
+    await noLeak('rejected payment record')
+  })
 
-    ledger.write = async () => {
-      throw echo(expenseBody)
-    }
-    await post('expenses', expenseBody)
-
-    ledger.write = async () => {
-      throw echo(paymentBody)
-    }
-    await post('payments', paymentBody)
-
-    ledger.write = realWrite
+  it('payment edit that echoes the record', async () => {
     const made = await post('payments', { to: bob, amount: 100, currency: 'EUR' })
     expect(made.status).toBe(201)
-    const { uri, cid } = (await made.json()) as { uri: string; cid: string }
+    const { uri } = (await made.json()) as { uri: string }
     const editBody = { uri, ...paymentBody }
-    ledger.write = async () => {
-      throw echo(editBody)
-    }
+    const stub = failWrites('rejected payment edit', editBody)
     const edited = await app.request(`/api/groups/${trip}/items`, { method: 'PUT', headers: session(), body: JSON.stringify(editBody) })
     expect(edited.status).toBe(500)
-    expect(cid).toBeTruthy()
+    expect(stub.calls).toBeGreaterThanOrEqual(1)
+    await noLeak('rejected payment edit')
+  })
 
-    ledger.write = realWrite
-    memoryHistory.put = async () => {
-      throw echo(expenseBody)
-    }
-    await post('expenses', expenseBody)
-
-    memoryHistory.put = async () => {
-      throw echo(expenseBody)
-    }
+  it('mcp add_expense that echoes the input', async () => {
     const token = tokenFor()
     const init = await mcp(token, {
       jsonrpc: '2.0',
@@ -138,32 +177,33 @@ describe('privacy', () => {
       params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0.0' } }
     })
     expect(init.status).toBe(200)
-    ledger.write = async () => {
-      throw echo({ title: MARKER, amount: String(AMOUNT), group: trip })
-    }
-    await mcp(token, {
+    const stub = failWrites('rejected mcp record', { title: MARKER, amount: String(AMOUNT), group: trip })
+    const res = await mcp(token, {
       jsonrpc: '2.0',
       id: 2,
       method: 'tools/call',
       params: { name: 'add_expense', arguments: { group: trip, title: MARKER, amount: String(AMOUNT), currency: 'EUR' } }
     })
+    expect(res.status).toBe(200)
+    const answer = await res.text()
+    expect(answer).toContain('Something went wrong')
+    expect(stub.calls).toBeGreaterThanOrEqual(1)
+    await noLeak('rejected mcp record')
+  })
 
-    await app.request(`/oauth/callback?code=${MARKER}&state=${MARKER}`)
-    await app.request(`/api/groups/${trip}`, {
+  it('oauth callback with marker code and state', async () => {
+    const res = await app.request(`/oauth/callback?code=${MARKER}&state=${MARKER}`)
+    expect(res.status).toBe(302)
+    expect(telemetry.spans().some((s) => s.attributes['http.route'] === '/oauth/callback')).toBe(true)
+    await noLeak()
+  })
+
+  it('marker cookie and bearer header', async () => {
+    const res = await app.request(`/api/groups/${trip}`, {
       headers: { cookie: `afterm_session=${MARKER}`, authorization: `Bearer ${MARKER}` }
     })
-
-    const spans = JSON.stringify(
-      telemetry.spans().map((s) => ({ name: s.name, attributes: s.attributes, events: s.events, status: s.status }))
-    )
-    const points = JSON.stringify(await telemetry.metrics())
-    const lines = JSON.stringify(logs.entries())
-    const raw = logs.text()
-    expect(spans).toContain('rejected record')
-    expect(raw.length).toBeGreaterThan(0)
-    const everything = [spans, points, lines, raw].join('\n')
-    expect(everything).not.toContain(MARKER)
-    for (const amount of [String(AMOUNT), String(AMOUNT * 100), (AMOUNT / 100).toFixed(2)])
-      expect(everything).not.toContain(amount)
+    expect(res.status).toBe(401)
+    expect(telemetry.spans().some((s) => s.attributes['http.response.status_code'] === 401)).toBe(true)
+    await noLeak()
   })
 })
