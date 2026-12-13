@@ -108,6 +108,17 @@ second stack).
 
 ### Topology
 
+> **Changed 2026-12-13: one box.** Nico chose to resize the app box in
+> place to a Hetzner CPX22 (2 vCPU, ~4 GB) and run the obs stack beside
+> the apps, instead of a separate obs box and private network. The
+> agent/gateway split stays. The agent reaches the gateway by name on the
+> docker `otel` network, and nothing in the obs stack publishes a host
+> port. Grafana is served by the existing edge Caddy (`grafana.nbaglivo.dev`
+> → 91.98.0.37). Each obs container has a memory cap (about 2.4 GB in
+> total), so a heavy query can only hurt the obs stack itself.
+> Trade-off accepted: monitoring goes down with the box. The two-box
+> layout below is the path if the box is outgrown.
+
 ```
 app box (nbg1, existing)                       obs box (nbg1, new, 4 GB)
 ┌──────────────────────────────┐   Hetzner     ┌───────────────────────────────┐
