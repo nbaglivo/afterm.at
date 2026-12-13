@@ -392,6 +392,23 @@ describe('overview', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
   });
 
+  it('shows placeholders, not an empty overview, while the summary loads', async () => {
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }] } },
+      'GET /api/invites': { json: { invites: [] } }
+    });
+    const answer = globalThis.fetch as (input: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      input.startsWith('/api/summary') ? new Promise<Response>(() => {}) : answer(input, init)
+    );
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector('.group-card')).toBeTruthy());
+    expect(screen.queryByText('Nothing to split yet')).toBeNull();
+    expect(screen.queryByText('EUR 0,00')).toBeNull();
+    expect(container.querySelector('.hero[aria-busy="true"]')).toBeTruthy();
+  });
+
   it('floats made-up expenses through the hero, unless animations are off', async () => {
     const summary = { groups: [{ did: group, displayName: 'Trip', members: 2, balance: {}, spent: {} }] };
     mockApi({

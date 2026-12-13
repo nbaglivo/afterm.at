@@ -91,7 +91,9 @@ export function Home({ me }: { me: string }) {
       : undefined;
   const inTile = initial !== undefined;
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
-  const [summary, setSummary] = useState<GroupSummary[]>([]);
+  const [loaded, setSummary] = useState<GroupSummary[] | null>(null);
+  const summary = loaded ?? [];
+  const loading = loaded === null;
   const [invites, setInvites] = useState<Invite[]>([]);
   const [error, setError] = useState<unknown>(null);
 
@@ -126,12 +128,19 @@ export function Home({ me }: { me: string }) {
           {dict.errors[failed]}
         </p>
       )}
-      <section className="hero">
+      <section className="hero" aria-busy={loading || undefined}>
         <HeroBubbles />
-        <div className="hero-text">
-          {summary.length > 0 && <p className="hero-kicker">{dict.home.across(summary.length)}</p>}
-          <h1 className="display xl">{headline(dict, net, main, summary.length > 0)}</h1>
-        </div>
+        {loading ? (
+          <div className="hero-text" style={{ flex: '1 1 280px' }}>
+            <Bone w={170} h={15} />
+            <Bone w="65%" h={52} r={12} />
+          </div>
+        ) : (
+          <div className="hero-text">
+            {summary.length > 0 && <p className="hero-kicker">{dict.home.across(summary.length)}</p>}
+            <h1 className="display xl">{headline(dict, net, main, summary.length > 0)}</h1>
+          </div>
+        )}
         {settleable && (
           <Link to={paths.settle(settleIn.did)} className="btn btn-dark btn-lg">
             {dict.common.settleUp}
@@ -143,17 +152,17 @@ export function Home({ me }: { me: string }) {
       <div className="tiles">
         <div className="tile" style={{ background: '#DDF4EB' }}>
           <span className="tile-label">{dict.home.owedToYou}</span>
-          <span className="tile-value pos">{money(t.owed[main] ?? 0, main)}</span>
+          {loading ? <Bone w={130} h={28} /> : <span className="tile-value pos">{money(t.owed[main] ?? 0, main)}</span>}
           <Others book={t.owed} main={main} />
         </div>
         <div className="tile" style={{ background: '#FFE8D9' }}>
           <span className="tile-label">{dict.home.youOwe}</span>
-          <span className="tile-value neg">{money(t.owe[main] ?? 0, main)}</span>
+          {loading ? <Bone w={130} h={28} /> : <span className="tile-value neg">{money(t.owe[main] ?? 0, main)}</span>}
           <Others book={t.owe} main={main} />
         </div>
         <div className="tile" style={{ background: '#ECE6FF' }}>
           <span className="tile-label">{dict.home.spentIn(monthName(locale))}</span>
-          <span className="tile-value">{money(t.spent[main] ?? 0, main)}</span>
+          {loading ? <Bone w={130} h={28} /> : <span className="tile-value">{money(t.spent[main] ?? 0, main)}</span>}
           <Others book={t.spent} main={main} />
         </div>
       </div>
