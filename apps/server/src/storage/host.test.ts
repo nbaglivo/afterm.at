@@ -144,7 +144,7 @@ describe('HostStorage as the group', () => {
 });
 
 describe('HostStorage as the person', () => {
-  it('accepts an invite with requestJoin through the PDS proxy, then confirms', async () => {
+  it('accepts an invite with requestJoin only', async () => {
     const { agent, calls } = fakeAgent(bob, {
       'org.atgrp.requestJoin': { json: { status: 'admitted' } }
     });
@@ -152,26 +152,7 @@ describe('HostStorage as the person', () => {
     expect(calls[0]!.nsid).toBe('org.atgrp.requestJoin');
     expect(calls[0]!.headers.get('atproto-proxy')).toBe(`${hostDid}#atgrp`);
     expect(calls[0]!.body).toEqual({ group, invite: 'at:space/invite' });
-    expect(calls[1]!.nsid).toBe('com.atproto.space.putRecord');
-    expect(calls[1]!.body).toEqual({
-      space: members,
-      repo: bob,
-      collection: 'org.atgrp.confirmation',
-      rkey: 'self',
-      record: { $type: 'org.atgrp.confirmation', createdAt: '2026-12-05T10:00:00.000Z' }
-    });
-  });
-
-  it('still joins when the PDS cannot write the confirmation', async () => {
-    const { agent, calls } = fakeAgent(bob, {
-      'org.atgrp.requestJoin': { json: { status: 'admitted' } },
-      'com.atproto.space.putRecord': {
-        status: 403,
-        json: { error: 'ScopeMissingError', message: 'Missing required scope "rpc:com.atproto.space.putRecord"' }
-      }
-    });
-    await expect(storage().acceptInvite({ agent, user: bob }, group)).resolves.toBeUndefined();
-    expect(calls.map((c) => c.nsid)).toEqual(['org.atgrp.requestJoin', 'com.atproto.space.putRecord']);
+    expect(calls.map((c) => c.nsid)).toEqual(['org.atgrp.requestJoin']);
   });
 
   it('does not confirm when the host leaves the request pending', async () => {
@@ -213,10 +194,10 @@ describe('HostStorage as the person', () => {
     expect(calls[0]!.headers.get('atproto-proxy')).toBe(`${hostDid}#atgrp`);
   });
 
-  it('leaves with leaveGroup, then removes the confirmation', async () => {
+  it('leaves with leaveGroup only', async () => {
     const { agent, calls } = fakeAgent(bob);
     await storage().leaveGroup({ agent, user: bob }, group);
-    expect(calls.map((c) => c.nsid)).toEqual(['org.atgrp.leaveGroup', 'com.atproto.space.deleteRecord']);
+    expect(calls.map((c) => c.nsid)).toEqual(['org.atgrp.leaveGroup']);
   });
 
   it('creates an invite-only group with a private meta space through the PDS proxy', async () => {

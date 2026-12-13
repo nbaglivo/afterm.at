@@ -1,12 +1,11 @@
 import { LEDGER_SPACE_TYPE } from '@aftermath/shared';
 import type { Names } from '../storage/names.ts';
 
-/** A person's own session at their PDS: inbox, confirmation, join and leave, and their preferences record. */
+/** A person's own session at their PDS: inbox, join and leave, and their preferences record. */
 export function personalScope(n: Names): string {
   return [
     'atproto',
     `space:${n.inbox}?action=read&manage=create`,
-    `space:${n.members}?authority=*&collection=${n.confirmation}&action=create&action=delete`,
     `rpc:${n.requestJoin}?aud=*`,
     `rpc:${n.leaveGroup}?aud=*`,
     `rpc:${n.getActorInvites}?aud=*`,

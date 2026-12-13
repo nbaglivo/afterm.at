@@ -9,7 +9,6 @@ export type Names = {
   config: string;
   about: string;
   membership: string;
-  confirmation: string;
   invite: string;
   policy: string;
   requestJoin: string;
@@ -27,7 +26,6 @@ export function namesFor(ns: Namespace): Names {
     config: `${ns}.config`,
     about: `${ns}.about`,
     membership: `${ns}.membership`,
-    confirmation: ns === 'fyi.opensocial' ? 'fyi.opensocial.acceptance' : 'org.atgrp.confirmation',
     invite: `${ns}.invite`,
     policy: ns === 'fyi.opensocial' ? 'fyi.opensocial.access' : 'org.atgrp.policy',
     requestJoin: `${ns}.requestJoin`,

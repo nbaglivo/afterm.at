@@ -136,6 +136,12 @@ describe('personal scope', () => {
     );
   });
 
+  it('asks for no confirmation scope', async () => {
+    const { personalScope } = await import('./scopes.ts');
+    const { namesFor } = await import('../storage/names.ts');
+    expect(personalScope(namesFor('org.atgrp'))).not.toContain('confirmation');
+  });
+
   it('lets the person keep their history in a personal space on their PDS', async () => {
     const { personalScope } = await import('./scopes.ts');
     const { namesFor } = await import('../storage/names.ts');

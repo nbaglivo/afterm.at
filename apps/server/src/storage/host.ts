@@ -14,7 +14,6 @@ import type {
   PendingInvite,
   PersonalSession
 } from './types.ts';
-import { reportError } from '../telemetry/errors.ts';
 
 /**
  * The only module that calls Spaces/Groups, against a group host serving
@@ -156,30 +155,16 @@ export class HostStorage implements GroupStorage, LegacyLedgerReader {
     });
   }
 
-  async acceptInvite({ agent, user }: PersonalSession, group: string, invite?: string) {
+  async acceptInvite({ agent }: PersonalSession, group: string, invite?: string) {
     const res = await xrpc(agent, this.n.requestJoin, {
       body: { group, ...(invite ? { invite } : {}) },
       proxy: await this.proxy()
     });
     if (res.status !== 'admitted') throw new StorageError(409, 'NotAdmitted', 'The group has not admitted you yet');
-    // The membership is the host's; the confirmation is the member's own side
-    // and grants nothing, so a PDS without spaces can't stop the join.
-    await xrpc(agent, 'com.atproto.space.putRecord', {
-      body: {
-        space: spaceRef(group, this.n.members),
-        repo: user,
-        collection: this.n.confirmation,
-        rkey: 'self',
-        record: { $type: this.n.confirmation, createdAt: this.now() }
-      }
-    }).catch((e) => reportError('storage.confirm-membership', e, { group }, 'warn'));
   }
 
-  async leaveGroup({ agent, user }: PersonalSession, group: string) {
+  async leaveGroup({ agent }: PersonalSession, group: string) {
     await xrpc(agent, this.n.leaveGroup, { body: { group }, proxy: await this.proxy() });
-    await xrpc(agent, 'com.atproto.space.deleteRecord', {
-      body: { space: spaceRef(group, this.n.members), repo: user, collection: this.n.confirmation, rkey: 'self' }
-    }).catch(() => {});
   }
 }
 
