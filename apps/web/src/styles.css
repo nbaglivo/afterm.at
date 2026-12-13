@@ -268,8 +268,8 @@ button.link:hover { color: var(--rose); }
 .notice { padding: 24px 28px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 
-.group-grid { display: flex; flex-wrap: wrap; gap: 14px; }
-.group-card { flex: 1 1 220px; border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 22px; }
+.group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.group-card { min-width: 0; border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 22px; }
 .group-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .group-card-name { font-family: var(--display); font-weight: 600; font-size: 22px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
