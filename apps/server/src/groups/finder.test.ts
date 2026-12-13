@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GroupFinder, parseGroupInput, type Identity } from './finder.ts';
 import { StorageError } from '../storage/errors.ts';
 
@@ -58,6 +58,27 @@ const resolveWith = (known: Record<string, Identity>) => async (id: string) => {
 };
 
 describe('GroupFinder', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('gives up on the whole lookup after 8 s', async () => {
+    vi.useFakeTimers();
+    const finder = new GroupFinder({
+      resolve: resolveWith({ [identity.handle!]: identity }),
+      fetch: (() => new Promise<Response>(() => {})) as typeof fetch
+    });
+    const lookup = finder.lookup(identity.handle!);
+    const outcome = lookup.then(
+      () => 'answered',
+      (e: unknown) => e
+    );
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(await Promise.race([outcome, Promise.resolve('pending')])).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    const error = await outcome;
+    expect(error).toBeInstanceOf(StorageError);
+    expect(error).toMatchObject({ status: 502, error: 'UpstreamFailure' });
+  });
+
   it('finds a group with a public about record', async () => {
     const finder = new GroupFinder({
       resolve: resolveWith({ [identity.handle!]: identity }),

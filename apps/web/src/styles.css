@@ -302,6 +302,7 @@ td .chip.neg { background: var(--neg-bg); }
 .add-body { padding: 0 20px 20px; display: flex; flex-direction: column; gap: 14px; }
 .add-form { display: flex; flex-direction: column; gap: 14px; }
 .add-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.add-live { display: flex; flex-direction: column; gap: 14px; }
 .fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s cubic-bezier(.3, .7, .3, 1); }
 .fold.in { grid-template-rows: 1fr; }
 .fold > div { min-height: 0; overflow: hidden; }

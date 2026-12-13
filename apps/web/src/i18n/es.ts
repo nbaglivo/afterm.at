@@ -111,6 +111,7 @@ export const es: Dict = {
   },
   tiles: {
     start: 'Creá un grupo nuevo',
+    looking: 'Buscando…',
     connect: 'Conectá un grupo',
     input: 'Su handle o un enlace al grupo',
     on: (host: string) => `en ${host}`,

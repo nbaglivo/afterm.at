@@ -78,6 +78,22 @@ describe('group tiles', () => {
     expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
   });
 
+  it('says it is looking while the lookup is out, in a live region', async () => {
+    let answer!: (a: Answer) => void;
+    fakeFetch({ [lookupKey('flatmates.groups.example.com')]: new Promise<Answer>((r) => (answer = r)) });
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'flatmates.groups.example.com');
+    await advance(399);
+    expect(screen.queryByText('Looking…')).toBeNull();
+    await advance(1);
+    const pending = screen.getByText('Looking…');
+    expect(pending.closest('[aria-live="polite"]')).toBeTruthy();
+    answer(found(flatmates, 'Flatmates'));
+    await settle();
+    expect(screen.queryByText('Looking…')).toBeNull();
+    expect(screen.getByText('Flatmates').closest('[aria-live="polite"]')).toBeTruthy();
+  });
+
   it('waits for 3 characters', async () => {
     fakeFetch({});
     render(<GroupTiles groups={[]} />);

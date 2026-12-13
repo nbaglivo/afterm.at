@@ -57,6 +57,9 @@ export function parseGroupInput(q: string): string[] {
 
 const upstream = (message: string) => new StorageError(502, 'UpstreamFailure', message);
 
+/** The most a whole lookup may take: it chains a resolution and up to two host fetches. */
+const LOOKUP_DEADLINE_MS = 8000;
+
 export class GroupFinder {
   private readonly deps: Deps;
   constructor(deps: Deps) {
@@ -64,6 +67,18 @@ export class GroupFinder {
   }
 
   async lookup(q: string): Promise<GroupLookup | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(upstream('The group lookup took too long')), LOOKUP_DEADLINE_MS);
+    });
+    try {
+      return await Promise.race([this.find(q), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async find(q: string): Promise<GroupLookup | null> {
     for (const id of parseGroupInput(q)) {
       let identity: Identity;
       try {

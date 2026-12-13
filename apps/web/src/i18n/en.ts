@@ -116,6 +116,7 @@ export const en = {
   },
   tiles: {
     start: 'Start a new group',
+    looking: 'Looking…',
     connect: 'Connect a group',
     input: 'Its handle or a link to it',
     on: (host: string) => `on ${host}`,

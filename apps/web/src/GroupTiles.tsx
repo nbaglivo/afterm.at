@@ -118,6 +118,7 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
   // The last preview, kept while it folds away.
   const [shown, setShown] = useState<GroupLookup | null>(null);
   const [problem, setProblem] = useState<{ error: unknown; input: string } | null>(null);
+  const [looking, setLooking] = useState(false);
   const [redirect, setRedirect] = useState<Redirect | null>(() =>
     (initial?.error === 'NotAMember' || initial?.error === 'GroupSignIn') && initial.group
       ? { error: initial.error, group: initial.group, ready: false }
@@ -160,18 +161,24 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
     setRedirect(null);
     setConnectError(null);
     setProblem(null);
+    setLooking(false);
     show(null);
     clearTimeout(timer.current);
     const n = ++seq.current;
     const q = value.trim();
     if (q.length < MIN_LENGTH) return;
     timer.current = setTimeout(() => {
+      setLooking(true);
       api.lookupGroup(q).then(
         (g) => {
-          if (n === seq.current) show(g);
+          if (n !== seq.current) return;
+          setLooking(false);
+          show(g);
         },
         (error) => {
-          if (n === seq.current) setProblem({ error, input: q });
+          if (n !== seq.current) return;
+          setLooking(false);
+          setProblem({ error, input: q });
         }
       );
     }, WAIT_MS);
@@ -209,28 +216,32 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
           spellCheck={false}
         />
       </label>
-      <Fold open={found !== null}>
-        {shown && <Preview group={shown} busy={busy} offerConnect={!redirect} onConnect={() => connect(shown.did)} />}
-      </Fold>
-      {problem && (
-        <p className="error">
-          {problem.error instanceof ApiError && problem.error.error === 'GroupNotFound'
-            ? t.tiles.noGroup(problem.input)
-            : errorText(t, problem.error)}
-        </p>
-      )}
-      {redirect?.ready && redirect.error === 'NotAMember' && <p className="error">{t.tiles.notMember(nameOf(redirect.group))}</p>}
-      {redirect?.ready && redirect.error === 'GroupSignIn' && (
-        <div className="add-retry">
+      {/* Read out as it changes: the lookup, the preview and what went wrong. */}
+      <div className="add-live" aria-live="polite">
+        {looking && <p className="small-note">{t.tiles.looking}</p>}
+        <Fold open={found !== null}>
+          {shown && <Preview group={shown} busy={busy} offerConnect={!redirect} onConnect={() => connect(shown.did)} />}
+        </Fold>
+        {problem && (
           <p className="error">
-            {found?.did === redirect.group ? t.tiles.unfinished(found.host, groupName(found)) : t.errors.GroupSignIn}
+            {problem.error instanceof ApiError && problem.error.error === 'GroupNotFound'
+              ? t.tiles.noGroup(problem.input)
+              : errorText(t, problem.error)}
           </p>
-          <Button type="button" className="btn btn-dark btn-sm" busy={busy} onClick={() => connect(redirect.group)}>
-            {t.tiles.tryAgain}
-          </Button>
-        </div>
-      )}
-      {connectError !== null && <p className="error">{errorText(t, connectError)}</p>}
+        )}
+        {redirect?.ready && redirect.error === 'NotAMember' && <p className="error">{t.tiles.notMember(nameOf(redirect.group))}</p>}
+        {redirect?.ready && redirect.error === 'GroupSignIn' && (
+          <div className="add-retry">
+            <p className="error">
+              {found?.did === redirect.group ? t.tiles.unfinished(found.host, groupName(found)) : t.errors.GroupSignIn}
+            </p>
+            <Button type="button" className="btn btn-dark btn-sm" busy={busy} onClick={() => connect(redirect.group)}>
+              {t.tiles.tryAgain}
+            </Button>
+          </div>
+        )}
+        {connectError !== null && <p className="error">{errorText(t, connectError)}</p>}
+      </div>
       <p className="small-note">{t.tiles.footnote}</p>
     </>
   );
