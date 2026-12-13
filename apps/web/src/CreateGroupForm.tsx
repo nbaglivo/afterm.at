@@ -14,7 +14,8 @@ export const labelFrom = (name: string) =>
     .slice(0, 63)
     .replace(/-+$/, '');
 
-export function CreateGroupForm() {
+/** The new-group form; `className` replaces its pink card look, as inside the Home tile. */
+export function CreateGroupForm({ className = 'card card-pink form-card' }: { className?: string } = {}) {
   const t = useT();
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
@@ -40,7 +41,7 @@ export function CreateGroupForm() {
   }
 
   return (
-    <form onSubmit={submit} className="card card-pink form-card" aria-label={t.common.newGroup}>
+    <form onSubmit={submit} className={className} aria-label={t.common.newGroup}>
       <label className="field">
         <span className="field-label">{t.newGroup.name}</span>
         <input

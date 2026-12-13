@@ -860,6 +860,71 @@ describe('home assistants card', () => {
   });
 });
 
+describe('home tiles', () => {
+  const trip = 'did:plc:trip00000000000000000000';
+  const home = (groups: { did: string; displayName?: string }[], extra: Record<string, { status?: number; json: unknown }> = {}) =>
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups } },
+      [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: { json: { groups: [] } },
+      'GET /api/invites': { json: { invites: [] } },
+      'GET /api/connections': { json: { connections: [] } },
+      ...extra
+    });
+  const back = (search: string) => {
+    window.history.replaceState(null, '', `/${search}`);
+    vi.stubGlobal('location', { ...location, assign, pathname: '/', search, href: document.URL });
+  };
+  const lookup = { [`GET /api/group-lookup?q=${encodeURIComponent(trip)}`]: {
+    json: { did: trip, handle: 'trip.groups.example.com', host: 'pds.test', displayName: 'Trip', isGroup: true, connected: false }
+  } };
+
+  it('shows both tiles with no groups', async () => {
+    home([]);
+    render(<App />);
+    expect(await screen.findByText('No groups yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start a new group' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Connect a group' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('link', { name: 'Start one' })).toBeNull();
+  });
+
+  it('opens the connect tile with the not-a-member message after the redirect', async () => {
+    back(`?error=notMember&group=${encodeURIComponent(trip)}`);
+    home([], lookup);
+    render(<App />);
+    expect(await screen.findByText('You’re not in Trip.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect a group' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(new URL(document.URL).search).toBe('');
+  });
+
+  it('shows try again after an unfinished sign-in', async () => {
+    back(`?error=groupSignIn&group=${encodeURIComponent(trip)}`);
+    const calls = home([], {
+      ...lookup,
+      [`POST /api/groups/${encodeURIComponent(trip)}/connect`]: { json: { url: 'https://pds.test/authorize' } }
+    });
+    render(<App />);
+    expect(await screen.findByText('You didn’t finish signing in to pds.test, so Trip isn’t connected.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
+    expect(calls.find((c) => c.key.startsWith('POST'))!.body).toEqual({ from: 'home' });
+    expect(new URL(document.URL).search).toBe('');
+  });
+
+  it('marks the newly connected card', async () => {
+    back(`?connected=${encodeURIComponent(trip)}`);
+    home([{ did: group, displayName: 'Flat' }, { did: trip, displayName: 'Trip' }]);
+    render(<App />);
+    const card = (name: string) =>
+      screen.getAllByText(name).map((e) => e.closest('.group-card')).find(Boolean)!;
+    await waitFor(() => expect(card('Trip')).toBeTruthy());
+    expect(card('Trip').classList.contains('card-new')).toBe(true);
+    expect(card('Flat').classList.contains('card-new')).toBe(false);
+    expect(new URL(document.URL).search).toBe('');
+  });
+});
+
 describe('assistants page', () => {
   const signedOut = () => mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
   const url = `${window.location.origin}/mcp`;

@@ -109,6 +109,22 @@ export const es: Dict = {
     yourGroups: 'Tus grupos',
     noGroups: 'Todavía no tenés grupos.'
   },
+  tiles: {
+    start: 'Creá un grupo nuevo',
+    connect: 'Conectá un grupo',
+    input: 'Su handle o un enlace al grupo',
+    on: (host: string) => `en ${host}`,
+    connectButton: 'Conectar',
+    open: 'Abrir',
+    alreadyIn: 'Ya está en tus grupos',
+    notAGroup: 'Esto no parece un grupo',
+    noGroup: (input: string) =>
+      `Ningún grupo responde a ${input}. Revisá cómo está escrito, o pedile su handle a alguien del grupo.`,
+    unfinished: (host: string, name: string) => `No terminaste de ingresar en ${host}, así que ${name} no quedó conectado.`,
+    tryAgain: 'Probá de nuevo',
+    notMember: (name: string) => `No estás en ${name}.`,
+    footnote: 'Conectar te lleva al servidor del grupo para ingresar, y después te trae de vuelta. No se agrega nada al grupo.'
+  },
   newGroup: {
     title: 'Creá un grupo',
     intro: 'El grupo tiene su propio handle y lleva su propio registro privado. Cuando exista, podés invitar gente.',
@@ -522,6 +538,7 @@ export const es: Dict = {
     Error: 'Algo salió mal. Probá de nuevo.',
     LoginFailed: 'No se pudo ingresar. Probá de nuevo.',
     GroupFailed: 'No se pudo preparar el grupo. Probá de nuevo.',
+    GroupSignIn: 'No terminaste de ingresar en el servidor del grupo, así que no quedó conectado.',
     InternalError: 'Algo salió mal. Probá de nuevo.',
     AuthRequired: 'Tu sesión terminó. Volvé a ingresar.',
     InvalidName: 'Ponele al grupo un nombre de hasta 64 caracteres',

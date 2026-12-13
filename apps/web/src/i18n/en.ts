@@ -114,6 +114,22 @@ export const en = {
     yourGroups: 'Your groups',
     noGroups: 'No groups yet.'
   },
+  tiles: {
+    start: 'Start a new group',
+    connect: 'Connect a group',
+    input: 'Its handle or a link to it',
+    on: (host: string) => `on ${host}`,
+    connectButton: 'Connect',
+    open: 'Open',
+    alreadyIn: 'Already in your groups',
+    notAGroup: 'This doesn’t look like a group',
+    noGroup: (input: string) =>
+      `No group answers to ${input}. Check the spelling, or ask someone in the group for its handle.`,
+    unfinished: (host: string, name: string) => `You didn’t finish signing in to ${host}, so ${name} isn’t connected.`,
+    tryAgain: 'Try again',
+    notMember: (name: string) => `You’re not in ${name}.`,
+    footnote: 'Connect takes you to the group’s host to sign in, then back here. Nothing is added to the group.'
+  },
   newGroup: {
     title: 'Start a group',
     intro: 'The group gets its own handle and keeps its own private ledger. You can invite people once it exists.',
@@ -521,6 +537,7 @@ export const en = {
     Error: 'Something went wrong. Try again.',
     LoginFailed: 'Signing in did not work. Try again.',
     GroupFailed: 'Setting up the group did not work. Try again.',
+    GroupSignIn: 'You didn’t finish signing in to the group’s host, so it isn’t connected.',
     InternalError: 'Something went wrong. Try again.',
     AuthRequired: 'Your session ended. Sign in again.',
     InvalidName: 'Give the group a name of up to 64 characters',

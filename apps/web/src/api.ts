@@ -30,6 +30,16 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export type Connection = { id: string; name: string; domain: string | null; createdAt: string; lastUsedAt: string | null };
 
 export type GroupInfo = { did: string; handle?: string; displayName?: string; connected?: boolean };
+/** A group found by its handle, DID or link: `host` is its host's bare hostname. */
+export type GroupLookup = {
+  did: string;
+  handle?: string;
+  host: string;
+  displayName?: string;
+  avatar?: string;
+  isGroup: boolean;
+  connected: boolean;
+};
 export type Member = { did: string; roles: string[] };
 export type Invite = { group: GroupInfo; message?: string; createdAt: string; uri?: string };
 export type GroupView = {
@@ -81,7 +91,9 @@ export const api = {
   host: () => request<{ handleDomain: string }>('GET', '/api/host'),
   createGroup: (name: string, handle: string) =>
     request<{ group: string; url: string }>('POST', '/api/groups', { name, handle }),
-  connect: (group: string) => request<{ url: string }>('POST', `${g(group)}/connect`),
+  lookupGroup: (q: string) => request<GroupLookup>('GET', `/api/group-lookup?q=${encodeURIComponent(q)}`),
+  connect: (group: string, from?: 'home') =>
+    request<{ url: string }>('POST', `${g(group)}/connect`, from ? { from } : {}),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/invites'),
   accept: (group: string, invite?: string) =>
     request<{ url: string }>('POST', `/api/invites/${encodeURIComponent(group)}/accept`, invite ? { invite } : {}),

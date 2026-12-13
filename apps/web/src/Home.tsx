@@ -3,6 +3,7 @@ import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.t
 import { AssistantsCard } from './AssistantsCard.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
 import { HeroBubbles } from './Flourish.tsx';
+import { GroupTiles, type TilesInitial } from './GroupTiles.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
@@ -40,11 +41,15 @@ function headline(t: Dict, net: number, currency: string, anyActivity: boolean) 
   return anyActivity ? t.home.square : t.home.nothing;
 }
 
-function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupSummary; index: number }) {
+function GroupCard({ info, summary, index, fresh }: { info: GroupInfo; summary?: GroupSummary; index: number; fresh?: boolean }) {
   const { t } = useI18n();
   const chips = summary ? byMagnitude(summary.balance) : [];
   return (
-    <Link to={paths.group(info.did)} className="group-card" style={{ background: pick(CARD, index) }}>
+    <Link
+      to={paths.group(info.did)}
+      className={fresh ? 'group-card card-new card-rise' : 'group-card'}
+      style={{ background: pick(CARD, index) }}
+    >
       <div className="group-card-top">
         <span className="group-card-name">{groupName(info)}</span>
         {summary && <span className="small-note">{t.home.people(summary.members)}</span>}
@@ -67,9 +72,22 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
   );
 }
 
+/** Where a group sign-in from Home left the browser: `?connected=` or `?group=`. */
+const BACK = ['connected', 'group'] as const;
+
 export function Home({ me }: { me: string }) {
   const { t: dict, locale } = useI18n();
-  const failed = useRedirectError();
+  const failed = useRedirectError(BACK);
+  const [back] = useState(() => {
+    const query = new URLSearchParams(location.search ?? '');
+    return { connected: query.get('connected'), group: query.get('group') };
+  });
+  // A group sign-in that went wrong is told in the connect tile, not in a banner.
+  const initial: TilesInitial | undefined =
+    (failed === 'NotAMember' || failed === 'GroupSignIn') && back.group
+      ? { open: 'connect', error: failed, group: back.group }
+      : undefined;
+  const inTile = initial !== undefined;
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [summary, setSummary] = useState<GroupSummary[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -101,7 +119,7 @@ export function Home({ me }: { me: string }) {
 
   return (
     <div className="stack">
-      {failed && (
+      {failed && !inTile && (
         <p className="card banner error" role="alert">
           {dict.errors[failed]}
         </p>
@@ -169,16 +187,21 @@ export function Home({ me }: { me: string }) {
         {groups === null ? (
           <GroupCardsSkeleton />
         ) : groups.length === 0 ? (
-          <p className="muted">
-            {dict.home.noGroups} <Link to={paths.newGroup}>{dict.common.startOne}</Link>.
-          </p>
+          <p className="muted">{dict.home.noGroups}</p>
         ) : (
           <div className="group-grid">
             {groups.map((g, i) => (
-              <GroupCard key={g.did} info={g} summary={summary.find((s) => s.did === g.did)} index={i} />
+              <GroupCard
+                key={g.did}
+                info={g}
+                summary={summary.find((s) => s.did === g.did)}
+                index={i}
+                fresh={g.did === back.connected}
+              />
             ))}
           </div>
         )}
+        <GroupTiles groups={groups ?? []} initial={initial} />
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}
     </div>

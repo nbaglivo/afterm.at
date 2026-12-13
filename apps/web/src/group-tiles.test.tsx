@@ -1,0 +1,167 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GroupTiles } from './GroupTiles.tsx';
+
+const flatmates = 'did:plc:flatmates00000000000000';
+const hikers = 'did:plc:hikers0000000000000000000';
+const lookupKey = (q: string) => `GET /api/group-lookup?q=${encodeURIComponent(q)}`;
+const found = (did: string, displayName: string, extra: object = {}) => ({
+  json: { did, handle: `${displayName.toLowerCase()}.groups.example.com`, host: 'pds.test', displayName, isGroup: true, connected: false, ...extra }
+});
+
+type Answer = { status?: number; json: unknown };
+const assign = vi.fn();
+let calls: { key: string; body: unknown }[] = [];
+
+/** Answers fetch by "METHOD /path"; an answer can be a promise, to answer late. */
+function fakeFetch(routes: Record<string, Answer | Promise<Answer>>) {
+  calls = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${input}`;
+      calls.push({ key, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const r = (await routes[key]) ?? { status: 500, json: { error: 'NotMocked' } };
+      const status = r.status ?? 200;
+      return { ok: status < 400, status, json: async () => r.json };
+    })
+  );
+}
+
+const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+
+function openConnect() {
+  fireEvent.click(screen.getByRole('button', { name: 'Connect a group' }));
+  return screen.getByLabelText('Its handle or a link to it') as HTMLInputElement;
+}
+const type = (field: HTMLInputElement, value: string) => fireEvent.change(field, { target: { value } });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.stubGlobal('location', { ...window.location, assign });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  assign.mockReset();
+});
+
+describe('group tiles', () => {
+  it('opens one tile and hides the other', () => {
+    fakeFetch({});
+    const { container } = render(<GroupTiles groups={[]} />);
+    const connect = screen.getByRole('button', { name: 'Connect a group' });
+    expect(connect.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(connect);
+    expect(connect.getAttribute('aria-expanded')).toBe('true');
+    const start = screen.getByRole('button', { name: 'Start a new group' });
+    expect(start.closest('.add-slot')!.classList.contains('gone')).toBe(true);
+    expect(connect.closest('.add-slot')!.classList.contains('gone')).toBe(false);
+    expect(container.querySelectorAll('.add-slot.gone')).toHaveLength(1);
+  });
+
+  it('looks the group up after 400 ms and shows the preview', async () => {
+    fakeFetch({ [lookupKey('flatmates.groups.example.com')]: found(flatmates, 'Flatmates') });
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'flatmates.groups.example.com');
+    await advance(399);
+    expect(calls).toHaveLength(0);
+    await advance(1);
+    await settle();
+    expect(calls.map((c) => c.key)).toEqual([lookupKey('flatmates.groups.example.com')]);
+    expect(screen.getByText('Flatmates')).toBeTruthy();
+    expect(screen.getByText('on pds.test')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+  });
+
+  it('waits for 3 characters', async () => {
+    fakeFetch({});
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'fl');
+    await advance(1000);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('ignores an older lookup that answers last', async () => {
+    let answerFirst!: (a: Answer) => void;
+    fakeFetch({
+      [lookupKey('flatmates.groups.example.com')]: new Promise<Answer>((r) => (answerFirst = r)),
+      [lookupKey('hikers.groups.example.com')]: found(hikers, 'Hikers')
+    });
+    render(<GroupTiles groups={[]} />);
+    const field = openConnect();
+    type(field, 'flatmates.groups.example.com');
+    await advance(400);
+    type(field, 'hikers.groups.example.com');
+    await advance(400);
+    await settle();
+    expect(screen.getByText('Hikers')).toBeTruthy();
+    answerFirst(found(flatmates, 'Flatmates'));
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(screen.getByText('Hikers')).toBeTruthy();
+    expect(screen.queryByText('Flatmates')).toBeNull();
+  });
+
+  it('shows Open for a group already connected', async () => {
+    fakeFetch({ [lookupKey('flatmates.groups.example.com')]: found(flatmates, 'Flatmates', { connected: true }) });
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'flatmates.groups.example.com');
+    await advance(400);
+    await settle();
+    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(`/groups/${encodeURIComponent(flatmates)}`);
+    expect(screen.getByText('Already in your groups')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+  });
+
+  it('notes an account that is not a group but keeps Connect', async () => {
+    fakeFetch({ [lookupKey('alice.example.com')]: found('did:plc:alice', 'Alice', { isGroup: false }) });
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'alice.example.com');
+    await advance(400);
+    await settle();
+    expect(screen.getByText('This doesn’t look like a group')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+  });
+
+  it('says no group answers', async () => {
+    fakeFetch({ [lookupKey('nobody.example.com')]: { status: 404, json: { error: 'GroupNotFound' } } });
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'nobody.example.com');
+    await advance(400);
+    await settle();
+    expect(
+      screen.getByText(
+        'No group answers to nobody.example.com. Check the spelling, or ask someone in the group for its handle.'
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+  });
+
+  it('says the host did not answer', async () => {
+    fakeFetch({ [lookupKey('flatmates.groups.example.com')]: { status: 502, json: { error: 'UpstreamFailure' } } });
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'flatmates.groups.example.com');
+    await advance(400);
+    await settle();
+    expect(screen.getByText('The group host did not answer. Try again.')).toBeTruthy();
+  });
+
+  it('connects from home', async () => {
+    fakeFetch({
+      [lookupKey('flatmates.groups.example.com')]: found(flatmates, 'Flatmates'),
+      [`POST /api/groups/${encodeURIComponent(flatmates)}/connect`]: { json: { url: 'https://pds.test/authorize' } }
+    });
+    render(<GroupTiles groups={[]} />);
+    type(openConnect(), 'flatmates.groups.example.com');
+    await advance(400);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await settle();
+    const post = calls.find((c) => c.key.startsWith('POST'))!;
+    expect(post).toEqual({ key: `POST /api/groups/${encodeURIComponent(flatmates)}/connect`, body: { from: 'home' } });
+    expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
+  });
+});
