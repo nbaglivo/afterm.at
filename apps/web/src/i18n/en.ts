@@ -160,7 +160,11 @@ export const en = {
     copied: 'Copied',
     manageTitle: 'Manage on the group host',
     manageHint: 'Members, roles, rules and moderation live on the group host. Its console opens in a new tab.',
-    manage: 'Open console'
+    manage: 'Open console',
+    leave: 'Leave group',
+    leaveTitle: (name: string) => `Leave ${name}?`,
+    leaveBody: 'You’ll leave the group on its host and it will disappear from Afterm.',
+    leaveConfirm: 'Leave'
   },
   ledger: {
     empty: 'Nothing here yet. Add the first expense.',

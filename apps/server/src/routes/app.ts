@@ -389,6 +389,8 @@ export function createApp({
     const hostDid = await finder.hostServiceDid(group).catch(() => undefined);
     await storage.leaveGroup({ agent, user }, group, hostDid);
     storage.forget?.(group, user);
+    // Leaving is the only way a group goes from Afterm.
+    await auth.dropGroup(user, group);
     return c.json({ ok: true });
   });
 

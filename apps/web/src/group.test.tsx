@@ -59,6 +59,7 @@ const at = (path: string) => {
 };
 const P = `/groups/${encodeURIComponent(group)}`;
 beforeEach(() => {
+  assign.mockClear();
   at(P);
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
@@ -388,6 +389,30 @@ describe('group settings', () => {
     expect(writeText).toHaveBeenCalledWith(group);
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Open console' })).toBeNull();
+  });
+
+  it('leaves the group after confirming, then goes home', async () => {
+    vi.stubGlobal('location', { assign, pathname: `${P}/settings`, search: '', hash: '' });
+    const calls = mockApi(routes({ [`POST /api/leave/${encodeURIComponent(group)}`]: { json: { ok: true } } }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave group' }));
+    const dialog = screen.getByRole('dialog', { name: 'Leave Trip?' });
+    expect(within(dialog).getByText('You’ll leave the group on its host and it will disappear from Afterm.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
+    expect(calls.map((c) => c.key)).toContain(`POST /api/leave/${encodeURIComponent(group)}`);
+  });
+
+  it('leaves nothing when the leave is cancelled', async () => {
+    at(`${P}/settings`);
+    const calls = mockApi(routes());
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave group' }));
+    const dialog = screen.getByRole('dialog', { name: 'Leave Trip?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.some((c) => c.key.startsWith('POST /api/leave'))).toBe(false);
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('links to the group host console when the group has one', async () => {

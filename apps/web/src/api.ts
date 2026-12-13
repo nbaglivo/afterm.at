@@ -95,6 +95,7 @@ export const api = {
   connect: (group: string, from?: 'home') =>
     request<{ url: string }>('POST', `${g(group)}/connect`, from ? { from } : {}),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/invites'),
+  leave: (group: string) => request<{ ok: true }>('POST', `/api/leave/${encodeURIComponent(group)}`),
   accept: (group: string, invite?: string) =>
     request<{ url: string }>('POST', `/api/invites/${encodeURIComponent(group)}/accept`, invite ? { invite } : {}),
   group: (group: string) => request<GroupView>('GET', g(group)),

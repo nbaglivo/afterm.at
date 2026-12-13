@@ -464,6 +464,13 @@ describe('leaving', () => {
     expect(storage.leftThrough).toEqual(['did:web:other.test']);
   });
 
+  it('drops the group from Afterm', async () => {
+    await as(carol).post(`/api/leave/${group}`);
+    expect(await auth.groupsOf(carol)).not.toContain(group);
+    const listed = (await (await as(carol).get('/api/groups')).json()).groups;
+    expect(listed.map((g: { did: string }) => g.did)).not.toContain(group);
+  });
+
   it('leaves through the configured host when the group host is not found', async () => {
     finder.hostError = new StorageError(502, 'UpstreamFailure', 'no');
     expect((await as(carol).post(`/api/leave/${group}`)).status).toBe(200);
@@ -687,6 +694,8 @@ describe('ledger', () => {
     });
     expect((await as(carol).get(`/api/groups/${group}`)).status).toBe(200);
     await as(carol).post(`/api/leave/${group}`);
+    // A group session that outlived the leave, say from another tab connecting again.
+    auth.connect(carol, group);
     const res = await as(carol).get(`/api/groups/${group}`);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'NotAMember' });

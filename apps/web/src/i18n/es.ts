@@ -155,7 +155,11 @@ export const es: Dict = {
     copied: 'Copiado',
     manageTitle: 'Administrar en el servidor del grupo',
     manageHint: 'Los miembros, roles, reglas y la moderación viven en el servidor del grupo. Su consola se abre en otra pestaña.',
-    manage: 'Abrir consola'
+    manage: 'Abrir consola',
+    leave: 'Salir del grupo',
+    leaveTitle: (name: string) => `¿Salir de ${name}?`,
+    leaveBody: 'Vas a salir del grupo en su servidor y va a desaparecer de Afterm.',
+    leaveConfirm: 'Salir'
   },
   ledger: {
     empty: 'Todavía no hay nada. Agregá el primer gasto.',
