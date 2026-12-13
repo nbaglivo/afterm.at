@@ -18,7 +18,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import { createExpenses, stripStamp, validSplit } from '../expenses/service.ts';
+import { createExpenses, markDraftSensitive, stripStamp, validSplit } from '../expenses/service.ts';
 import { type McpDeps, mcpRoutes } from '../mcp/server.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup, DisplayNameLookup } from '../profiles.ts';
@@ -37,6 +37,8 @@ import type {
   PersonalSession,
   PreferenceStorage
 } from '../storage/types.ts';
+import { reportError } from '../telemetry/errors.ts';
+import { log } from '../telemetry/log.ts';
 
 export type AppConfig = {
   cookieSecret: string;
@@ -121,11 +123,11 @@ export function createApp({
 
   app.onError((err, c) => {
     if (err instanceof StorageError) {
-      console.warn(`${c.req.method} ${c.req.path}: ${err.status} ${err.error}: ${err.message}`);
+      reportError('http.storage-error', err, { method: c.req.method, route: c.req.routePath, status: err.status }, 'warn');
       const status = (err.status >= 400 && err.status < 600 ? err.status : 502) as ContentfulStatusCode;
       return c.json({ error: err.error, message: err.message }, status);
     }
-    console.error(err);
+    reportError('http.unhandled', err, { method: c.req.method, route: c.req.routePath });
     return c.json({ error: 'InternalError', message: 'Something went wrong' }, 500);
   });
 
@@ -229,7 +231,7 @@ export function createApp({
       }
       return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
     } catch (e) {
-      console.error(e);
+      reportError('group.setup', e, { user });
       return c.redirect(`${config.webUrl}/?error=group`);
     }
   });
@@ -445,7 +447,7 @@ export function createApp({
           }
           return { ...info, members: members.length, balance, spent, pending: history.pendingCount(group, items, user as Did) };
         } catch (err) {
-          console.warn(`summary of ${group}: ${(err as Error).message}`);
+          reportError('group.summary', err, { group }, 'warn');
           return null;
         }
       })
@@ -501,6 +503,7 @@ export function createApp({
     // is not the payer by default.
     if (item.kind === 'expense') {
       const draft = expenseDraft(input);
+      markDraftSensitive(draft);
       draft.paidBy ||= (item.current as { paidBy: string }).paidBy;
       if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] }, 400);
       const built = buildExpense(draft, await author(c, already));
@@ -576,10 +579,10 @@ export function createApp({
     });
     const remaining = history.countNotInHistory(user);
     if (error) {
-      console.warn(`past history for ${user} stopped: wrote ${written}, ${remaining} left: ${(error as Error).message}`);
+      reportError('history.backfill-stopped', error, { user, written, remaining }, 'warn');
       return c.json({ error: 'UpstreamFailure', written, processed, failed, remaining }, 502);
     }
-    console.log(`past history for ${user}: wrote ${written}, ${failed} refused, ${remaining} left`);
+    log.info('history.backfill', { user, written, failed, remaining });
     return c.json({ written, processed, failed, remaining });
   });
 

@@ -1,3 +1,5 @@
+import { reportError } from './telemetry/errors.ts';
+
 const GET_PROFILES = 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles';
 const CHUNK = 25;
 
@@ -49,7 +51,7 @@ export function createProfiles({ fetch = globalThis.fetch, timeoutMs = 1500, ttl
     const chunks = Array.from({ length: Math.ceil(missing.length / CHUNK) }, (_, i) => missing.slice(i * CHUNK, (i + 1) * CHUNK));
     const results = await Promise.allSettled(chunks.map((c) => chunk(c, signal)));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-    if (failed) console.warn(`profile lookup: ${(failed.reason as Error)?.message ?? failed.reason}`);
+    if (failed) reportError('profile.lookup', failed.reason, undefined, 'warn');
   }
 
   const field =

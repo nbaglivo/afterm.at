@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { SpanKind } from '@opentelemetry/api';
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
 import { undiciRequestHook } from '../telemetry/sdk.ts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
@@ -19,6 +19,7 @@ const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 
 const telemetry = setupTestTelemetry();
 let app: ReturnType<typeof createApp>;
+let memoryHistory: MemoryHistory;
 
 beforeEach(async () => {
   await telemetry.reset();
@@ -29,7 +30,7 @@ beforeEach(async () => {
     auth,
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
-    history: new HistoryService(new SqliteConfirmations(db), new MemoryHistory()),
+    history: new HistoryService(new SqliteConfirmations(db), (memoryHistory = new MemoryHistory())),
     preferences: new MemoryPreferences(),
     config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
   });
@@ -93,5 +94,48 @@ describe('outgoing requests', () => {
       instrumentation.disable();
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+});
+
+describe('errors and failures', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('history failure shows on the span while the response is 200', async () => {
+    memoryHistory.refuse = 'down';
+    const res = await app.request(`/api/groups/${group}/expenses`, {
+      method: 'POST',
+      headers: { cookie: `afterm_session=${signSession(alice, secret)}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Taxi',
+        amount: 900,
+        currency: 'EUR',
+        paidBy: alice,
+        split: { $type: 'at.afterm.expense#equal', participants: [alice] }
+      })
+    });
+    expect(res.status).toBe(201);
+    expect(serverSpan()?.events.filter((e) => e.name === 'exception')).toHaveLength(1);
+    const points = (await telemetry.metrics())
+      .flatMap((r) => r.scopeMetrics)
+      .flatMap((s) => s.metrics)
+      .filter((m) => m.descriptor.name === 'afterm.history.write.failures')
+      .flatMap((m) => m.dataPoints as { value: number }[]);
+    expect(points.reduce((sum, p) => sum + p.value, 0)).toBe(1);
+  });
+
+  it('unhandled error logs http.unhandled at error level', async () => {
+    app.get('/boom', () => {
+      throw new Error('kaboom');
+    });
+    const lines: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write);
+    const res = await app.request('/boom');
+    vi.restoreAllMocks();
+    expect(res.status).toBe(500);
+    const entry = lines.flatMap((l) => l.split('\n')).filter(Boolean).map((l) => JSON.parse(l)).find((l) => l.event === 'http.unhandled');
+    expect(entry?.level).toBe('error');
   });
 });

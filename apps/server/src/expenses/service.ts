@@ -15,6 +15,10 @@ import type { AuthService } from '../auth/oauth.ts';
 import type { HistoryService } from '../history/service.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
 import type { GroupSession, GroupStorage, LedgerWrite, Member } from '../storage/types.ts';
+import { reportError } from '../telemetry/errors.ts';
+import { log } from '../telemetry/log.ts';
+import { historyWriteFailures } from '../telemetry/metrics.ts';
+import { markSensitive } from '../telemetry/redact.ts';
 
 export type Opened = { ok: true; session: GroupSession; member: Member } | { ok: false; error: 'NotConnected' | 'NotAMember' };
 export type LedgerView = { items: LedgerItem[]; balances: Balances; transfers: Transfer[] };
@@ -33,6 +37,13 @@ export const validSplit = (split: any) =>
   ((split?.$type === 'at.afterm.expense#percent' || split?.$type === 'at.afterm.expense#absolute') &&
     Array.isArray(split.shares) &&
     split.shares.every((s: any) => s && typeof s === 'object'));
+
+/** Keeps what a member typed out of logs and traces: errors that echo the draft get it redacted. */
+export function markDraftSensitive(draft: ExpenseDraft): void {
+  const split = draft.split as { shares?: { amount?: unknown }[] } | undefined;
+  const shares = Array.isArray(split?.shares) ? split.shares.map((x) => x?.amount) : [];
+  markSensitive(draft.title, draft.description, draft.amount as string | number, ...(shares as (string | number)[]));
+}
 
 /** An expense as it was just written, for when the ledger can't be read back. */
 const writtenItem = (uri: string, cid: string, record: Expense): LedgerItem => ({
@@ -99,7 +110,8 @@ export function createExpenses({ auth, storage, ledger, history, historyTimeoutM
       await history.record({ agent, user: s.user }, await storage.groupInfo(s), item);
       return 'written';
     } catch (e) {
-      console.warn(`history write for ${s.user} failed: ${(e as Error).message}`);
+      historyWriteFailures.add(1);
+      reportError('history.write', e, { user: s.user }, 'warn');
       return 'pending';
     }
   }
@@ -114,7 +126,7 @@ export function createExpenses({ auth, storage, ledger, history, historyTimeoutM
       })
     ]);
     clearTimeout(timer);
-    if (outcome === null) console.warn(`history write for ${s.user} still running after ${historyTimeoutMs}ms`);
+    if (outcome === null) log.warn('history.timeout', { user: s.user, timeoutMs: historyTimeoutMs });
     return outcome ?? 'pending';
   }
 
@@ -129,6 +141,7 @@ export function createExpenses({ auth, storage, ledger, history, historyTimeoutM
   // Once the ledger holds the expense, nothing may turn it into an error: a client
   // retrying on one would add it twice. A failed read-back gives the item as written.
   async function addExpense(s: GroupSession, draft: ExpenseDraft): Promise<Added> {
+    markDraftSensitive(draft);
     if (!validSplit(draft.split)) return { ok: false, errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] };
     const built = buildExpense(draft, await author(s));
     if (!built.ok) return { ok: false, errors: built.errors };
@@ -136,9 +149,9 @@ export function createExpenses({ auth, storage, ledger, history, historyTimeoutM
     try {
       const item = await findItem(s, uri);
       if (item) return { ok: true, uri, cid, item, history: await boundedHistory(s, recordHistory(s, item)) };
-      console.warn(`expense ${uri} missing from ${s.group} right after its write`);
+      log.warn('expense.readback-missing', { uri, group: s.group });
     } catch (e) {
-      console.warn(`reading back expense ${uri} in ${s.group} failed: ${(e as Error).message}`);
+      reportError('expense.readback', e, { uri, group: s.group }, 'warn');
     }
     return { ok: true, uri, cid, item: writtenItem(uri, cid, built.record), history: 'pending' };
   }

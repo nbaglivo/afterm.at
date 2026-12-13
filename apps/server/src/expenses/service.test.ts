@@ -7,6 +7,7 @@ import { MigratingLedger } from '../storage/ledger.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import type { GroupSession } from '../storage/types.ts';
 import { type ExpenseDeps, createExpenses } from './service.ts';
+import { captureLogs } from '../telemetry/testing.test-util.ts';
 
 const group = 'did:plc:group0000000000000000000';
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -117,14 +118,14 @@ describe('addExpense', () => {
   });
 
   it("is 'pending' when the history write runs past the timeout", async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const stuck = new MemoryHistory();
     stuck.put = () => new Promise(() => {});
     expenses = build(stuck, 20);
     const added = await expenses.addExpense(await sessionOf(alice), taxi());
     expect(added.ok && added.history).toBe('pending');
-    expect(warn).toHaveBeenCalledWith(`history write for ${alice} still running after 20ms`);
-    warn.mockRestore();
+    expect(logs.entries()).toContainEqual(expect.objectContaining({ event: 'history.timeout', user: alice, timeoutMs: 20 }));
+    logs.restore();
   });
 
   it('returns InvalidSplit and writes nothing for a malformed split', async () => {

@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { context, metrics, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import {
@@ -51,4 +52,21 @@ export function setupTestTelemetry(): TestTelemetry {
     },
   }
   return instance
+}
+
+export function captureLogs() {
+  const raw: string[] = []
+  const spy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+    raw.push(String(chunk))
+    return true
+  }) as typeof process.stdout.write)
+  return {
+    entries: (): Record<string, unknown>[] =>
+      raw
+        .flatMap((chunk) => chunk.split('\n'))
+        .filter(Boolean)
+        .map((line) => JSON.parse(line)),
+    text: () => raw.join(''),
+    restore: () => spy.mockRestore(),
+  }
 }

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { reportError } from '../telemetry/errors.ts';
 
 const BACKUP_NAME = /^afterm-\d{4}-\d{2}-\d{2}\.db$/;
 const HOUR_MS = 60 * 60 * 1000;
@@ -34,7 +35,7 @@ export function scheduleBackups(db: DatabaseSync, dir: string): NodeJS.Timeout {
     try {
       backupDatabase(db, dir, new Date());
     } catch (e) {
-      console.error('Database backup failed', e);
+      reportError('backup.failed', e);
     }
   };
   run();

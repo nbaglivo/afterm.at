@@ -3,6 +3,7 @@ import type { Env } from '../routes/app.ts';
 import { registerDcr, resolveClient } from './clients.ts';
 import type { OAuthStore } from './store.ts';
 import { sameResource, tokenRoutes } from './token.ts';
+import { log } from '../telemetry/log.ts';
 
 export type OAuthDeps = {
   store: OAuthStore;
@@ -76,7 +77,7 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
       return c.json({ error: 'temporarily_unavailable', error_description: 'too many pending registrations, try again later' }, 503);
     }
     store.saveClient(reg.client);
-    console.log(`oauth register client=${reg.client.clientId} name=${JSON.stringify(reg.client.name)}`);
+    log.info('oauth.register', { client: reg.client.clientId, name: reg.client.name });
     return c.json(
       {
         client_id: reg.client.clientId,
@@ -151,7 +152,7 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
     const code = store.issueCode(p.req.id, user);
     if (!code) return notFound(c);
     store.connect(user, p.client, p.req.redirectUri);
-    console.log(`oauth approve user=${user} client=${p.client.clientId}`);
+    log.info('oauth.approve', { user, client: p.client.clientId });
     return c.json({ redirect: withParams(p.req.redirectUri, { code, state: p.req.state, iss: issuer }) });
   });
 
@@ -180,7 +181,7 @@ export function oauthRoutes(deps: OAuthDeps): Hono<Env> {
     const id = c.req.param('id');
     const conn = store.connections(user).find((x) => x.id === id);
     if (!conn || !store.disconnect(user, id)) return notFound(c);
-    console.log(`oauth disconnect user=${user} client=${conn.clientId}`);
+    log.info('oauth.disconnect', { user, client: conn.clientId });
     return c.json({ ok: true });
   });
 

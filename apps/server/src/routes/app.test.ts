@@ -8,6 +8,7 @@ import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
 import { StorageError } from '../storage/errors.ts';
+import { captureLogs } from '../telemetry/testing.test-util.ts';
 
 const secret = 'x'.repeat(32);
 const group = 'did:plc:group0000000000000000000';
@@ -629,10 +630,10 @@ describe('history', () => {
 
   it("adding still answers 201 when the adder's history write fails, and shows it unconfirmed for them", async () => {
     history.refuse = 'consent';
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const res = await as(alice).post(`/api/groups/${group}/expenses`, taxi);
-    expect(warn).toHaveBeenCalledWith(`history write for ${alice} failed: ConsentRequired`);
-    warn.mockRestore();
+    expect(logs.entries()).toContainEqual(expect.objectContaining({ event: 'history.write', level: 'warn', user: alice }));
+    logs.restore();
     expect(res.status).toBe(201);
     const { uri } = await res.json();
     expect((await view(alice)).confirmations[uri].mine).toBe('unconfirmed');
@@ -655,15 +656,15 @@ describe('history', () => {
       config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
       historyTimeoutMs: 20
     });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const t0 = Date.now();
     const res = await as(alice).post(`/api/groups/${group}/expenses`, taxi);
     expect(res.status).toBe(201);
     expect(Date.now() - t0).toBeLessThan(1000);
     expect(started).toBe(1);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(`history write for ${alice} still running after 20ms`);
-    warn.mockRestore();
+    const timeouts = logs.entries().filter((e) => e.event === 'history.timeout');
+    logs.restore();
+    expect(timeouts).toEqual([expect.objectContaining({ user: alice, timeoutMs: 20 })]);
   });
 
   it('adding skips history silently when the adder has no personal session', async () => {
@@ -717,10 +718,10 @@ describe('history', () => {
   it('confirm without the scope answers 403 ConsentRequired', async () => {
     const item = await add();
     history.refuse = 'consent';
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const res = await confirm(bob, item);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    expect(logs.entries().some((e) => e.level === 'warn')).toBe(true);
+    logs.restore();
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: 'ConsentRequired' });
   });

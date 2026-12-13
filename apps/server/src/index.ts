@@ -17,6 +17,7 @@ import { SqliteConfirmations } from './storage/confirmations.ts';
 import { PdsHistory } from './storage/history.ts';
 import { getLanguage, setLanguage } from './storage/preferences.ts';
 import { startTelemetry } from './telemetry/sdk.ts';
+import { log } from './telemetry/log.ts';
 
 const telemetry = startTelemetry(process.env);
 const config = loadConfig();
@@ -57,7 +58,7 @@ const app = createApp({
 });
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port }) => {
-  console.log(`Afterm.at backend on http://${config.host}:${port} (group host ${config.groupHostUrl})`);
+  log.info('server.start', { host: config.host, port, groupHost: config.groupHostUrl });
 });
 
 process.on('SIGTERM', async () => {

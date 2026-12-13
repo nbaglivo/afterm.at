@@ -8,9 +8,14 @@ import {
   createMcpHandler,
   verifyBearerToken
 } from '@modelcontextprotocol/server';
+import { trace } from '@opentelemetry/api';
 import { Hono } from 'hono';
 import * as z from 'zod';
 import type { OAuthStore } from '../oauth/store.ts';
+import { reportError } from '../telemetry/errors.ts';
+import { log } from '../telemetry/log.ts';
+import { mcpToolCalls } from '../telemetry/metrics.ts';
+import { withSensitiveScope } from '../telemetry/redact.ts';
 import {
   type AddedExpense,
   type Balance,
@@ -83,7 +88,7 @@ const userOf = (authInfo: AuthInfo | undefined): string => {
   return user;
 };
 
-/** Runs one tool for the request's user and logs one line, without titles or amounts. */
+/** Runs one tool for the request's user in its own span and logs one line, without titles or amounts. */
 async function run<T extends Outcome>(
   tool: string,
   authInfo: AuthInfo | undefined,
@@ -91,17 +96,31 @@ async function run<T extends Outcome>(
   text: (ok: Exclude<T, ToolError>) => string
 ): Promise<CallToolResult> {
   const user = userOf(authInfo);
-  let out: T;
-  try {
-    out = await fn(user);
-  } catch (e) {
-    console.log(`mcp tool=${tool} user=${user} group=- outcome=InternalError`);
-    console.error(e);
-    return { isError: true, content: [{ type: 'text', text: 'Something went wrong in Afterm.at; try again in a moment.' }] };
-  }
-  console.log(`mcp tool=${tool} user=${user} group=${groupOf(out)} outcome=${outcomeOf(out)}`);
-  return result(out, text);
+  return tracer.startActiveSpan(`mcp.tool ${tool}`, { attributes: { 'mcp.tool': tool, 'user.id': user } }, (span) =>
+    withSensitiveScope(async () => {
+      let out: T;
+      try {
+        out = await fn(user);
+      } catch (e) {
+        reportError('mcp.tool', e, { tool, user });
+        span.setAttribute('mcp.outcome', 'InternalError');
+        mcpToolCalls.add(1, { tool, outcome: 'InternalError' });
+        span.end();
+        return { isError: true, content: [{ type: 'text', text: 'Something went wrong in Afterm.at; try again in a moment.' }] } satisfies CallToolResult;
+      }
+      const outcome = outcomeOf(out);
+      const group = groupOf(out);
+      if (group !== '-') span.setAttribute('group', group);
+      span.setAttribute('mcp.outcome', outcome);
+      mcpToolCalls.add(1, { tool, outcome });
+      log.info('mcp.tool', { tool, user, group, outcome });
+      span.end();
+      return result(out, text);
+    })
+  );
 }
+
+const tracer = trace.getTracer('afterm-server');
 
 const UNSURE = 'Call list_groups first when you are unsure which group the person means.';
 const group = z.string().describe('The group: its name, handle or DID, as list_groups gives them');
