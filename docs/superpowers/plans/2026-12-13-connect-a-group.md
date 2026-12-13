@@ -128,7 +128,7 @@
 **Files:**
 - Modify: `apps/server/src/auth/oauth.ts`. Add to `AuthService` and `Auth`: `resolveIdentity(id: string): Promise<Identity>`, using `personal.identityResolver.resolve(id)` and the DID document's `#atproto_pds` service endpoint.
 - Modify: `apps/server/src/storage/host.ts`. `leaveGroup(s: PersonalSession, group: string, hostDid?: string)` proxies to `${hostDid ?? own host did}#atgrp`.
-- Modify: `apps/server/src/storage/types.ts`, the `GroupStorage.leaveGroup` signature, to match.
+- Modify: `apps/server/src/storage/types.ts`, the `GroupStorage.leaveGroup` signature, to match. Pass `hostDid` through `apps/server/src/storage/cached.ts:66` and `MemoryStorage.leaveGroup` in `apps/server/src/routes/fakes.test-util.ts:87`.
 - Modify: `apps/server/src/routes/app.ts`: a new `finder: GroupFinder` dependency, `GET /api/group-lookup`, and the leave route.
 - Modify: `apps/server/src/index.ts`. Build `GroupFinder` with `resolve: (id) => auth.resolveIdentity(id)`. For `fetch`:
   - when `config.publicUrl` starts with `https:`: `safeFetchWrap({ fetch: globalThis.fetch, timeout: 5000, allowImplicitRedirect: true })`;
