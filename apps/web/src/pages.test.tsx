@@ -953,6 +953,18 @@ describe('privacy policy', () => {
     render(<App />);
     expect((await screen.findByRole('link', { name: 'Privacy' })).getAttribute('href')).toBe('/privacy');
   });
+
+  it('privacy policy mentions servers and traces', async () => {
+    browserLanguages(['es-AR']);
+    at('/privacy');
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Política de privacidad' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Nuestros servidores están en Núremberg');
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(document.body.textContent).toContain('Our servers are in Nuremberg');
+    expect(document.body.textContent).toContain('traces of how each request was handled');
+  });
 });
 
 describe('support page', () => {

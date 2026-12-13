@@ -378,7 +378,7 @@ export const en = {
   privacy: {
     link: 'Privacy',
     title: 'Privacy policy',
-    updated: 'Last updated 11 December 2026',
+    updated: 'Last updated 13 December 2026',
     intro: [
       'Afterm.at is a small app for sharing expenses with friends, housemates and travel groups. This page explains what Afterm.at keeps about you, where it keeps it, who else is involved and how to get it removed.',
       "The short version: Afterm.at keeps only what it needs to keep your groups' expenses, it shows no ads, it doesn't track you, and it doesn't sell or share your data."
@@ -455,7 +455,7 @@ export const en = {
           },
           {
             lead: 'Server logs.',
-            text: ' To keep the service running and safe, our server records technical events, for example that an account connected an assistant or that an assistant added an expense and whether it worked. These records never include what an expense was for, amounts or access tokens. Our web server may also record IP addresses and the pages requested. Logs are kept for 14 days.'
+            text: ' To keep the service running and safe, our server records technical events, for example that an account connected an assistant or that an assistant added an expense and whether it worked. These records never include what an expense was for, amounts or access tokens. Our web server may also record IP addresses and the pages requested. These technical records, including traces of how each request was handled, are kept on our own servers for 14 days.'
           }
         ]
       },
@@ -464,7 +464,7 @@ export const en = {
         blocks: [
           {
             items: [
-              { lead: 'Hetzner Online', text: ', our hosting provider. Our server is in Nuremberg, Germany.' },
+              { lead: 'Hetzner Online', text: ', our hosting provider. Our servers are in Nuremberg, Germany.' },
               {
                 lead: 'Your account provider',
                 text: ' (for example Bluesky), which holds your account, your preferences and your private history under its own privacy policy.'
