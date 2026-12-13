@@ -1,3 +1,4 @@
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { type Resource, resourceFromAttributes } from '@opentelemetry/resources';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
@@ -52,6 +53,7 @@ export function startTelemetry(env: NodeJS.ProcessEnv): { shutdown(timeoutMs?: n
   const sdk = new NodeSDK({
     resource: telemetryResource(env),
     resourceDetectors: [],
+    textMapPropagator: new W3CTraceContextPropagator(),
     spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({ url: `${base}/v1/traces` }))],
     metricReaders: [
       new PeriodicExportingMetricReader({

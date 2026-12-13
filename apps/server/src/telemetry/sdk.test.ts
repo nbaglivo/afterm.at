@@ -1,5 +1,6 @@
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { httpInstrumentationMiddleware } from '@hono/otel';
+import { propagation } from '@opentelemetry/api';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { startTelemetry, stripQuery, telemetryResource } from './sdk.ts';
@@ -43,6 +44,15 @@ describe('startTelemetry', () => {
     const started = Date.now();
     await telemetry!.shutdown(500);
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('propagates only W3C trace context, never baggage', async () => {
+    const telemetry = startTelemetry({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:9' });
+    try {
+      expect(propagation.fields().sort()).toEqual(['traceparent', 'tracestate']);
+    } finally {
+      await telemetry!.shutdown(500);
+    }
   });
 
   it('tags the product', () => {
