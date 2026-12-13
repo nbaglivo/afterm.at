@@ -311,6 +311,17 @@ td .chip.neg { background: var(--neg-bg); }
 .fold-fade { opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .3s cubic-bezier(.3, .7, .3, 1); }
 .fold.in > div > .fold-fade { opacity: 1; transform: none; transition-delay: .1s; }
 .group-preview { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; background: #F8F5FF; }
+.group-preview-skeleton { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; border: 1px dashed #D7CCFF; }
+.sk {
+  display: block; background: linear-gradient(90deg, var(--line-2) 0%, #F8F5FF 40%, var(--lav) 50%, #F8F5FF 60%, var(--line-2) 100%);
+  background-size: 300% 100%; animation: shimmer 1.4s linear infinite;
+}
+.sk-avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+.sk-lines { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.sk-line { height: 11px; width: 45%; border-radius: 6px; }
+.sk-line.short { width: 30%; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .group-preview-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card-new { box-shadow: 0 0 0 3px #D7CCFF; }
 .card-rise { animation: card-rise .45s cubic-bezier(.3, .7, .3, 1) both; }
@@ -318,10 +329,10 @@ td .chip.neg { background: var(--neg-bg); }
 @media (max-width: 520px) { .add-head { white-space: normal; } }
 [data-motion='off'] .add-slot, [data-motion='off'] .add-tile, [data-motion='off'] .add-ic svg,
 [data-motion='off'] .fold, [data-motion='off'] .fold-fade, [data-motion='off'] .fold.in > div > .fold-fade { transition: none; }
-[data-motion='off'] .card-rise { animation: none; }
+[data-motion='off'] .card-rise, [data-motion='off'] .sk { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .add-slot, .add-tile, .add-ic svg, .fold, .fold-fade, .fold.in > div > .fold-fade { transition: none; }
-  .card-rise { animation: none; }
+  .card-rise, .sk { animation: none; }
 }
 
 .invite-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }

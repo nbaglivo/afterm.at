@@ -108,6 +108,7 @@ describe('group tiles', () => {
     await advance(1);
     const pending = screen.getByText('Looking…');
     expect(pending.closest('[aria-live="polite"]')).toBeTruthy();
+    expect(pending.closest('.group-preview-skeleton')).toBeTruthy();
     answer(found(flatmates, 'Flatmates'));
     await settle();
     expect(screen.queryByText('Looking…')).toBeNull();

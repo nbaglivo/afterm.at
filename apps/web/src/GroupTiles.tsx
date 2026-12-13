@@ -240,7 +240,16 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
       </label>
       {/* Read out as it changes: the lookup, the preview and what went wrong. */}
       <div className="add-live" aria-live="polite">
-        {looking && <p className="small-note">{t.tiles.looking}</p>}
+        {looking && (
+          <div className="group-preview-skeleton">
+            <span className="visually-hidden">{t.tiles.looking}</span>
+            <span className="sk sk-avatar" aria-hidden="true" />
+            <span className="sk-lines" aria-hidden="true">
+              <span className="sk sk-line" />
+              <span className="sk sk-line short" />
+            </span>
+          </div>
+        )}
         <Fold open={found !== null}>
           {shown && <Preview group={shown} busy={busy} offerConnect={!redirect} onConnect={() => connect(shown.did)} />}
         </Fold>
