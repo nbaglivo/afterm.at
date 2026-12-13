@@ -907,9 +907,7 @@ describe('past expenses', () => {
     it('is skipped and counted as failed; the rest of the batch is written; later batches leave it out', async () => {
       const [bad, ...good] = await three();
       refuse(bad!, new StorageError(400, 'InvalidRecord'));
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       expect(await (await past()).json()).toEqual({ written: 2, processed: 2, failed: 1, remaining: 1 });
-      warn.mockRestore();
       for (const uri of good) expect(confirmations.get(uri, bob)!.historyUri).not.toBeNull();
       expect(confirmations.get(bad!, bob)).toMatchObject({ historyUri: null });
       const puts = history.puts;
@@ -922,9 +920,7 @@ describe('past expenses', () => {
         const [bad] = await three();
         const put = history.put.bind(history);
         refuse(bad!, new StorageError(status, 'Nope'));
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const res = await past();
-        warn.mockRestore();
         expect(res.status).toBe(502);
         expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 0, processed: 0, failed: 0, remaining: 3 });
         history.put = put;
@@ -935,9 +931,7 @@ describe('past expenses', () => {
     it('a 5xx still stops the batch with 502', async () => {
       const [bad] = await three();
       refuse(bad!, new StorageError(503, 'Unavailable'));
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const res = await past();
-      warn.mockRestore();
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 0, processed: 0, failed: 0, remaining: 3 });
     });
@@ -954,7 +948,6 @@ describe('past expenses', () => {
     const b = (await add({ ...taxi, title: 'B' })).uri;
     await seed(a);
     await seed(b);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const put = history.put.bind(history);
     let n = 0;
     history.put = async (...args) => {
@@ -962,7 +955,6 @@ describe('past expenses', () => {
       return put(...args);
     };
     const res = await past();
-    warn.mockRestore();
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 1, processed: 1, failed: 0, remaining: 1 });
     history.put = put;

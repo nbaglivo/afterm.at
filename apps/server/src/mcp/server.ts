@@ -8,7 +8,7 @@ import {
   createMcpHandler,
   verifyBearerToken
 } from '@modelcontextprotocol/server';
-import { trace } from '@opentelemetry/api';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { Hono } from 'hono';
 import * as z from 'zod';
 import type { OAuthStore } from '../oauth/store.ts';
@@ -98,24 +98,27 @@ async function run<T extends Outcome>(
   const user = userOf(authInfo);
   return tracer.startActiveSpan(`mcp.tool ${tool}`, { attributes: { 'mcp.tool': tool, 'user.id': user } }, (span) =>
     withSensitiveScope(async () => {
-      let out: T;
       try {
-        out = await fn(user);
-      } catch (e) {
-        reportError('mcp.tool', e, { tool, user });
-        span.setAttribute('mcp.outcome', 'InternalError');
-        mcpToolCalls.add(1, { tool, outcome: 'InternalError' });
+        let out: T;
+        try {
+          out = await fn(user);
+        } catch (e) {
+          reportError('mcp.tool', e, { tool, user });
+          span.setStatus({ code: SpanStatusCode.ERROR });
+          span.setAttribute('mcp.outcome', 'InternalError');
+          mcpToolCalls.add(1, { tool, outcome: 'InternalError' });
+          return { isError: true, content: [{ type: 'text', text: 'Something went wrong in Afterm.at; try again in a moment.' }] } satisfies CallToolResult;
+        }
+        const outcome = outcomeOf(out);
+        const group = groupOf(out);
+        if (group !== '-') span.setAttribute('group', group);
+        span.setAttribute('mcp.outcome', outcome);
+        mcpToolCalls.add(1, { tool, outcome });
+        log.info('mcp.tool', { tool, user, group, outcome });
+        return result(out, text);
+      } finally {
         span.end();
-        return { isError: true, content: [{ type: 'text', text: 'Something went wrong in Afterm.at; try again in a moment.' }] } satisfies CallToolResult;
       }
-      const outcome = outcomeOf(out);
-      const group = groupOf(out);
-      if (group !== '-') span.setAttribute('group', group);
-      span.setAttribute('mcp.outcome', outcome);
-      mcpToolCalls.add(1, { tool, outcome });
-      log.info('mcp.tool', { tool, user, group, outcome });
-      span.end();
-      return result(out, text);
     })
   );
 }

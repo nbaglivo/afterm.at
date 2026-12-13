@@ -76,7 +76,6 @@ describe('avatar lookup', () => {
   });
 
   it('keeps the chunks that answered when another fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const dids = Array.from({ length: 26 }, (_, i) => `did:plc:${i}`);
     const f = fakeFetch((actors) =>
       actors.length === 1 ? Promise.reject(new Error('down')) : Response.json({ profiles: actors.map((did) => ({ did, avatar: `u-${did}` })) })
@@ -98,7 +97,6 @@ describe('avatar lookup', () => {
   });
 
   it('gives up after timeoutMs', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const hanging = vi.fn(
       (_: unknown, init?: RequestInit) =>
         new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))
@@ -126,7 +124,6 @@ describe('display names', () => {
   });
 
   it('are empty when the lookup fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const f = fakeFetch(() => Promise.reject(new Error('down')));
     expect(await createProfiles({ fetch: f.fetch }).displayNames([a])).toEqual({});
   });

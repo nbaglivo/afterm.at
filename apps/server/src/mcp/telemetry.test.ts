@@ -1,7 +1,5 @@
-import { createHash } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { setupTestTelemetry } from '../telemetry/testing.test-util.ts';
-import { signSession } from '../auth/cookie.ts';
 import { createExpenses } from '../expenses/service.ts';
 import { HistoryService } from '../history/service.ts';
 import { OAuthStore } from '../oauth/store.ts';
@@ -19,7 +17,6 @@ const cookieSecret = 'x'.repeat(32);
 const trip = 'did:plc:trip0000000000000000000000';
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
-const CHALLENGE = `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp", scope="expenses"`;
 
 let clock: number;
 let store: OAuthStore;
@@ -58,7 +55,6 @@ beforeEach(async () => {
     }
   });
 });
-afterEach(() => vi.restoreAllMocks());
 
 /** An access token for `user`, bound to `boundTo`. */
 const tokenFor = (user = alice, boundTo = resource) => {
@@ -120,5 +116,19 @@ describe('mcp telemetry', () => {
       .filter((m) => m.descriptor.name === 'afterm.mcp.tool.calls')
       .flatMap((m) => m.dataPoints as { attributes: Record<string, unknown>; value: number }[]);
     expect(points.some((p) => p.attributes.tool === 'list_groups' && p.attributes.outcome === 'ok' && p.value === 1)).toBe(true);
+  });
+
+  it('records a tool-level NotFound as an outcome, not as a span error', async () => {
+    const result = await call(tokenFor(), 'get_balance', { group: 'nowhere' });
+    expect(result.isError).toBe(true);
+    const span = telemetry.spans().find((s) => s.name === 'mcp.tool get_balance');
+    expect(span?.attributes['mcp.outcome']).toBe('NotFound');
+    expect(span?.status.code).not.toBe(2);
+    const points = (await telemetry.metrics())
+      .flatMap((r) => r.scopeMetrics)
+      .flatMap((s) => s.metrics)
+      .filter((m) => m.descriptor.name === 'afterm.mcp.tool.calls')
+      .flatMap((m) => m.dataPoints as { attributes: Record<string, unknown> }[]);
+    expect(points.some((p) => p.attributes.tool === 'get_balance' && p.attributes.outcome === 'NotFound')).toBe(true);
   });
 });

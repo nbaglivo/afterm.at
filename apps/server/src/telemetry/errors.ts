@@ -14,3 +14,12 @@ export function reportError(
   span.recordException({ name: kind, message, stack })
   span.setStatus({ code: SpanStatusCode.ERROR, message })
 }
+
+/** A copy of `err` whose message and stack are redacted, for code that records the error without our redaction. */
+export function redactedError(err: unknown): Error {
+  const { kind, message, stack } = serializeError(err)
+  const copy = new Error(message)
+  copy.name = kind
+  copy.stack = stack
+  return copy
+}

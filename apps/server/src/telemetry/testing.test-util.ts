@@ -56,7 +56,8 @@ export function setupTestTelemetry(): TestTelemetry {
 
 export function captureLogs() {
   const raw: string[] = []
-  const spy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+  const spy = vi.spyOn(process.stdout, 'write')
+  spy.mockImplementation(((chunk: string | Uint8Array) => {
     raw.push(String(chunk))
     return true
   }) as typeof process.stdout.write)
@@ -67,6 +68,6 @@ export function captureLogs() {
         .filter(Boolean)
         .map((line) => JSON.parse(line)),
     text: () => raw.join(''),
-    restore: () => spy.mockRestore(),
+    restore: () => spy.mockImplementation(() => true),
   }
 }

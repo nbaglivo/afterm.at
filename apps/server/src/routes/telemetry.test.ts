@@ -3,14 +3,14 @@ import type { AddressInfo } from 'node:net';
 import { SpanKind } from '@opentelemetry/api';
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
 import { undiciRequestHook } from '../telemetry/sdk.ts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
-import { setupTestTelemetry } from '../telemetry/testing.test-util.ts';
+import { captureLogs, setupTestTelemetry } from '../telemetry/testing.test-util.ts';
 import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
 
 const secret = 'x'.repeat(32);
@@ -98,8 +98,6 @@ describe('outgoing requests', () => {
 });
 
 describe('errors and failures', () => {
-  afterEach(() => vi.restoreAllMocks());
-
   it('history failure shows on the span while the response is 200', async () => {
     memoryHistory.refuse = 'down';
     const res = await app.request(`/api/groups/${group}/expenses`, {
@@ -127,15 +125,46 @@ describe('errors and failures', () => {
     app.get('/boom', () => {
       throw new Error('kaboom');
     });
-    const lines: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
-      lines.push(String(chunk));
-      return true;
-    }) as typeof process.stdout.write);
+    const logs = captureLogs();
     const res = await app.request('/boom');
-    vi.restoreAllMocks();
     expect(res.status).toBe(500);
-    const entry = lines.flatMap((l) => l.split('\n')).filter(Boolean).map((l) => JSON.parse(l)).find((l) => l.event === 'http.unhandled');
+    const entry = logs.entries().find((l) => l.event === 'http.unhandled');
     expect(entry?.level).toBe('error');
+  });
+
+  it('keeps a payment amount and note out of logs and span events when the write echoes them', async () => {
+    const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+    const storage = new MemoryStorage();
+    const db = openDatabase(':memory:');
+    const failing = new MigratingLedger(new SqliteLedger(db), storage);
+    failing.write = async () => {
+      throw new Error('rejected: amount 987654 note "Secret rent"');
+    };
+    const auth = new FakeAuth();
+    const echoApp = createApp({
+      auth,
+      storage,
+      ledger: failing,
+      history: new HistoryService(new SqliteConfirmations(db), new MemoryHistory()),
+      preferences: new MemoryPreferences(),
+      config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
+    });
+    storage.addMember(group, alice, ['admin', 'member']);
+    storage.addMember(group, bob, ['member']);
+    auth.connect(alice, group);
+    const logs = captureLogs();
+    const res = await echoApp.request(`/api/groups/${group}/payments`, {
+      method: 'POST',
+      headers: { cookie: `afterm_session=${signSession(alice, secret)}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ to: bob, amount: 987654, currency: 'EUR', note: 'Secret rent' })
+    });
+    expect(res.status).toBe(500);
+    const events = JSON.stringify(telemetry.spans().flatMap((s) => s.events));
+    const text = logs.text();
+    expect(text).toContain('http.unhandled');
+    for (const secretValue of ['987654', 'Secret rent']) {
+      expect(text).not.toContain(secretValue);
+      expect(events).not.toContain(secretValue);
+    }
   });
 });

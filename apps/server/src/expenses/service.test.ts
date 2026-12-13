@@ -110,11 +110,9 @@ describe('addExpense', () => {
   });
 
   it("is 'pending' when the history write fails", async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     entries.refuse = 'consent';
     const added = await expenses.addExpense(await sessionOf(alice), taxi());
     expect(added.ok && added.history).toBe('pending');
-    warn.mockRestore();
   });
 
   it("is 'pending' when the history write runs past the timeout", async () => {
@@ -138,7 +136,6 @@ describe('addExpense', () => {
   });
 
   it("never fails once written: a failed read-back is 'pending' with the written item", async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = await sessionOf(alice);
     vi.spyOn(deps.ledger, 'list').mockRejectedValueOnce(new Error('read failed'));
     const added = await expenses.addExpense(s, taxi());
@@ -147,7 +144,6 @@ describe('addExpense', () => {
     expect(added.item).toMatchObject({ kind: 'expense', uri: added.uri, cid: added.cid, deleted: false, createdBy: alice });
     expect(added.item.current).toMatchObject({ title: 'Taxi', amount: 3000, paidBy: alice });
     expect((await expenses.view(s)).items).toHaveLength(1);
-    warn.mockRestore();
   });
 
   it("is 'notInvolved' when the adder neither paid nor is in the split", async () => {

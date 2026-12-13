@@ -18,7 +18,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import { createExpenses, markDraftSensitive, stripStamp, validSplit } from '../expenses/service.ts';
+import { createExpenses, markDraftSensitive, markPaymentSensitive, stripStamp, validSplit } from '../expenses/service.ts';
 import { type McpDeps, mcpRoutes } from '../mcp/server.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup, DisplayNameLookup } from '../profiles.ts';
@@ -37,7 +37,7 @@ import type {
   PersonalSession,
   PreferenceStorage
 } from '../storage/types.ts';
-import { reportError } from '../telemetry/errors.ts';
+import { redactedError, reportError } from '../telemetry/errors.ts';
 import { log } from '../telemetry/log.ts';
 
 export type AppConfig = {
@@ -122,6 +122,7 @@ export function createApp({
   app.use((_c, next) => withSensitiveScope(next));
 
   app.onError((err, c) => {
+    c.error = redactedError(err);
     if (err instanceof StorageError) {
       reportError('http.storage-error', err, { method: c.req.method, route: c.req.routePath, status: err.status }, 'warn');
       const status = (err.status >= 400 && err.status < 600 ? err.status : 502) as ContentfulStatusCode;
@@ -485,7 +486,9 @@ export function createApp({
   });
 
   app.post('/api/groups/:group/payments', async (c) => {
-    const built = buildPayment(paymentDraft(await body(c)), await author(c));
+    const draft = paymentDraft(await body(c));
+    markPaymentSensitive(draft);
+    const built = buildPayment(draft, await author(c));
     if (!built.ok) return c.json({ errors: built.errors }, 400);
     return write(c, stripStamp(built.record), null);
   });
@@ -511,6 +514,7 @@ export function createApp({
       content = stripStamp(built.record);
     } else {
       const draft = paymentDraft(input);
+      markPaymentSensitive(draft);
       draft.from ||= (item.current as { from: string }).from;
       const built = buildPayment(draft, await author(c, already));
       if (!built.ok) return c.json({ errors: built.errors }, 400);
