@@ -72,6 +72,24 @@ describe('logger', () => {
     expect(entry.b).toEqual({ title: '[redacted]' })
   })
 
+  it('redacts class instances and survives self-returning toJSON', () => {
+    const { lines, logger } = capture()
+    class Booking {
+      title = 'Dinner at Luigi'
+    }
+    const selfish = {
+      toJSON() {
+        return this
+      },
+    }
+    withSensitiveScope(() => {
+      markSensitive('Dinner at Luigi')
+      logger.info('x', { booking: new Booking(), selfish })
+    })
+    expect(lines[0]).not.toContain('Luigi')
+    expect(JSON.parse(lines[0]!).booking).toEqual({ title: '[redacted]' })
+  })
+
   it('never throws on unserializable fields', () => {
     const { lines, logger } = capture()
     const loop: Record<string, unknown> = {}

@@ -15,24 +15,16 @@ export function serializeError(err: unknown) {
   }
 }
 
-function isPlainObject(value: object): boolean {
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
-
 function redactDeep(value: unknown, ancestors: Set<object>): unknown {
   if (typeof value === 'string') return redact(value)
   if (typeof value !== 'object' || value === null) return value
   if (value instanceof Error) return serializeError(value)
   if (ancestors.has(value)) return '[circular]'
-  if (!Array.isArray(value) && !isPlainObject(value)) {
-    const toJSON = (value as { toJSON?: unknown }).toJSON
-    if (typeof toJSON !== 'function') return value
-    return redactDeep(toJSON.call(value), ancestors)
-  }
   ancestors.add(value)
   try {
     if (Array.isArray(value)) return value.map((item) => redactDeep(item, ancestors))
+    const toJSON = (value as { toJSON?: unknown }).toJSON
+    if (typeof toJSON === 'function') return redactDeep(toJSON.call(value), ancestors)
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, ancestors)]))
   } finally {
     ancestors.delete(value)
