@@ -1,6 +1,7 @@
 import { resolveLedger, type LedgerEntry } from '@aftermath/shared';
 import { describe, expect, it } from 'vitest';
 import { openDatabase, SqliteLedger } from './ledger-db.ts';
+import { StorageError } from './errors.ts';
 import { MigratingLedger, type LegacyLedgerReader } from './ledger.ts';
 import type { GroupSession } from './types.ts';
 
@@ -79,6 +80,34 @@ describe('MigratingLedger', () => {
     expect((await Promise.all([a, b])).map((x) => x.length)).toEqual([2, 2]);
     expect(calls).toBe(1);
     expect(db.list(group)).toHaveLength(2);
+  });
+
+  it('treats a missing old space as an empty ledger and marks the group migrated', async () => {
+    const db = new SqliteLedger(openDatabase(':memory:'), () => at);
+    let calls = 0;
+    const legacy: LegacyLedgerReader = {
+      listLedger: async () => {
+        calls++;
+        throw new StorageError(404, 'SpaceNotFound', 'x');
+      }
+    };
+    const ledger = new MigratingLedger(db, legacy);
+    expect(await ledger.list(s)).toEqual([]);
+    expect(db.isMigrated(group)).toBe(true);
+    await ledger.list(s);
+    expect(calls).toBe(1);
+  });
+
+  it('still fails and retries on other errors', async () => {
+    const db = new SqliteLedger(openDatabase(':memory:'), () => at);
+    const legacy: LegacyLedgerReader = {
+      listLedger: async () => {
+        throw new StorageError(502, 'UpstreamFailure', 'bad gateway');
+      }
+    };
+    const ledger = new MigratingLedger(db, legacy);
+    await expect(ledger.list(s)).rejects.toThrow('bad gateway');
+    expect(db.isMigrated(group)).toBe(false);
   });
 
   it('retries after the legacy reader fails', async () => {

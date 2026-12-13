@@ -1,4 +1,5 @@
 import type { LedgerEntry } from '@aftermath/shared';
+import { StorageError } from './errors.ts';
 import type { SqliteLedger } from './ledger-db.ts';
 import type { GroupSession, LedgerWrite } from './types.ts';
 
@@ -13,6 +14,14 @@ export interface LedgerStore {
 /** Reads a group's ledger from its old atproto space. */
 export interface LegacyLedgerReader {
   listLedger(s: GroupSession): Promise<LedgerEntry[]>;
+}
+
+/** True when the old ledger space was never there, as for a group from another host. */
+export function isMissingSpace(e: unknown): boolean {
+  return (
+    e instanceof StorageError &&
+    (e.status === 404 || e.error === 'SpaceNotFound' || e.error === 'RecordNotFound')
+  );
 }
 
 /** The SQLite ledger, which copies a group's old space in once, on its first list or write. */
@@ -47,7 +56,13 @@ export class MigratingLedger implements LedgerStore {
     if (!pending) {
       pending = this.legacy
         .listLedger(s)
-        .then((entries) => this.db.importEntries(s.group, entries))
+        .then(
+          (entries) => this.db.importEntries(s.group, entries),
+          (e: unknown) => {
+            if (!isMissingSpace(e)) throw e;
+            this.db.markMigrated(s.group);
+          }
+        )
         .finally(() => this.importing.delete(s.group));
       this.importing.set(s.group, pending);
     }
