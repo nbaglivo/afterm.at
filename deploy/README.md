@@ -152,10 +152,24 @@ Copy `proxy/afterm.caddy` and `proxy/group-host.caddy` into the proxy's
 each group's certificate the first time someone asks for it, after asking the
 host whether that group exists, so the proxy needs no DNS credentials. That
 check is a global option, so add it at the top of the proxy's main Caddyfile,
-before the import:
+before the import. The same block sets the default logger, which Caddy uses for
+its error logs: the site files only filter their own access logs, and an error
+line would otherwise keep the full request URI, query string included.
 
 ```
 {
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.*$ ""
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>Referer delete
+			}
+		}
+	}
 	on_demand_tls {
 		ask http://group-host:2600/tls/ask
 	}
@@ -188,7 +202,7 @@ journald, so it needs a systemd host. The `otel` network and the agent that
 listens on it come from the shared infrastructure setup, not from this folder.
 
 The example site files in `proxy/` write JSON access logs to stdout with the
-`Cookie` and `Authorization` request headers removed. The logged URI keeps the
+`Cookie`, `Authorization` and `Referer` request headers and the `Location` response header removed. The logged URI keeps the
 path but not the query string, which carries the OAuth `code` and `state`.
 
 The `otel` network must exist before you use the override

@@ -6,6 +6,8 @@ group.example.com {
 			fields {
 				request>headers>Cookie delete
 				request>headers>Authorization delete
+				request>headers>Referer delete
+				resp_headers>Location delete
 				request>uri regexp \?.*$ ""
 			}
 		}
@@ -33,6 +35,8 @@ group.example.com {
 			fields {
 				request>headers>Cookie delete
 				request>headers>Authorization delete
+				request>headers>Referer delete
+				resp_headers>Location delete
 				request>uri regexp \?.*$ ""
 			}
 		}
