@@ -18,8 +18,17 @@ import { PdsHistory } from './storage/history.ts';
 import { getLanguage, setLanguage } from './storage/preferences.ts';
 import { startTelemetry } from './telemetry/sdk.ts';
 import { log } from './telemetry/log.ts';
+import { installCrashHandlers } from './telemetry/crash.ts';
 
 const telemetry = startTelemetry(process.env);
+installCrashHandlers({
+  on: (event, fn) => {
+    process.on(event, fn);
+  },
+  log,
+  flush: () => telemetry?.shutdown(2000) ?? Promise.resolve(),
+  exit: (code) => process.exit(code)
+});
 const config = loadConfig();
 const auth = await Auth.create(config, {
   state: new FileStore(join(config.dataDir, 'oauth-state.json')),
