@@ -323,6 +323,26 @@ describe('groups', () => {
       expect(storage.setUp).toEqual([]);
     });
 
+    it('drops the group session when the membership check fails', async () => {
+      auth.nextGroup = { group, created: false, from: 'home' };
+      storage.membership = async () => {
+        throw new StorageError(502, 'UpstreamFailure', 'down');
+      };
+      expect(await callback(bob)).toBe('http://web.test/?error=group');
+      expect(await auth.groupsOf(bob)).not.toContain(group);
+    });
+
+    it('still answers when dropping the group session after a failed check fails too', async () => {
+      auth.nextGroup = { group, created: false, from: 'home' };
+      storage.membership = async () => {
+        throw new StorageError(502, 'UpstreamFailure', 'down');
+      };
+      auth.dropGroup = async () => {
+        throw new Error('store down');
+      };
+      expect(await callback(bob)).toBe('http://web.test/?error=group');
+    });
+
     it('drops the group session of someone who is not a member', async () => {
       auth.nextGroup = { group, created: false, from: 'home' };
       expect(await callback(dave)).toBe(`http://web.test/?error=notMember&group=${encodeURIComponent(group)}`);

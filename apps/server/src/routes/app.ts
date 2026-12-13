@@ -222,8 +222,11 @@ export function createApp({
   app.get('/oauth/group-callback', async (c) => {
     const user = await signedInUser(c);
     if (!user) return c.redirect(`${config.webUrl}/?error=login`);
+    // Set once the group session exists for a connect from home, so a failure after it drops the session again.
+    let connecting: string | undefined;
     try {
       const { group, created, from } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
+      if (from === 'home') connecting = group;
       if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
       // Connecting from home only checks membership: nothing is written to the group.
@@ -246,6 +249,10 @@ export function createApp({
       return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
     } catch (e) {
       reportError('group.setup', e, { user });
+      if (connecting) {
+        await auth.dropGroup(user, connecting).catch((err) => reportError('group.drop', err, { user }, 'warn'));
+        return c.redirect(`${config.webUrl}/?error=group`);
+      }
       const failed = auth.failedGroupState(e);
       if (failed?.kind === 'connect' && failed.from === 'home' && failed.group) {
         return c.redirect(`${config.webUrl}/?error=groupSignIn&group=${encodeURIComponent(failed.group)}`);
