@@ -126,6 +126,7 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
   );
   const [busy, setBusy] = useState(false);
   const [connectError, setConnectError] = useState<unknown>(null);
+  const [homeDomain, setHomeDomain] = useState('');
   // Only the latest lookup's answer counts.
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -136,6 +137,9 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
   };
 
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    api.host().then((r) => setHomeDomain(r.handleDomain.replace(/^\./, '')), () => setHomeDomain(''));
+  }, []);
 
   // After a redirect, the group is looked up by its DID to name it and fill the preview.
   const redirectGroup = redirect?.group;
@@ -204,6 +208,7 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
 
   return (
     <>
+      {homeDomain && <p className="small-note">{t.tiles.automatic(homeDomain)}</p>}
       <label className="field">
         <span className="field-label">{t.tiles.input}</span>
         <input

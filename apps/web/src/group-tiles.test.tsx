@@ -21,6 +21,9 @@ function fakeFetch(routes: Record<string, Answer | Promise<Answer>>) {
     'fetch',
     vi.fn(async (input: string, init?: RequestInit) => {
       const key = `${init?.method ?? 'GET'} ${input}`;
+      if (key === 'GET /api/host' && !(key in routes)) {
+        return { ok: true, status: 200, json: async () => ({ handleDomain: '.groups.example.com' }) };
+      }
       calls.push({ key, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const r = (await routes[key]) ?? { status: 500, json: { error: 'NotMocked' } };
       const status = r.status ?? 200;
@@ -62,6 +65,16 @@ describe('group tiles', () => {
     expect(start.closest('.add-slot')!.classList.contains('gone')).toBe(true);
     expect(connect.closest('.add-slot')!.classList.contains('gone')).toBe(false);
     expect(container.querySelectorAll('.add-slot.gone')).toHaveLength(1);
+  });
+
+  it('says which groups show up without connecting', async () => {
+    fakeFetch({});
+    render(<GroupTiles groups={[]} />);
+    openConnect();
+    await settle();
+    expect(
+      screen.getByText('We show you groups hosted on groups.example.com automatically. Connect groups from anywhere else here.')
+    ).toBeTruthy();
   });
 
   it('looks the group up after 400 ms and shows the preview', async () => {
