@@ -1,3 +1,8 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { SpanKind } from '@opentelemetry/api';
+import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
+import { undiciRequestHook } from '../telemetry/sdk.ts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
@@ -69,5 +74,24 @@ describe('request tracing', () => {
       .filter((m) => m.descriptor.name === 'http.server.request.duration')
       .flatMap((m) => m.dataPoints as { attributes: Record<string, unknown> }[]);
     expect(points.some((p) => p.attributes['http.route'] === '/api/groups/:group')).toBe(true);
+  });
+});
+
+describe('outgoing requests', () => {
+  it('keeps query strings off client spans', async () => {
+    const instrumentation = new UndiciInstrumentation({ requestHook: undiciRequestHook });
+    const server = createServer((_req, res) => res.end('ok'));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      await (await fetch(`http://127.0.0.1:${port}/token?code=SECRET`)).text();
+      const spans = telemetry.spans().filter((s) => s.kind === SpanKind.CLIENT);
+      expect(spans.length).toBeGreaterThan(0);
+      for (const span of spans)
+        for (const value of Object.values(span.attributes)) expect(String(value)).not.toContain('SECRET');
+    } finally {
+      instrumentation.disable();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

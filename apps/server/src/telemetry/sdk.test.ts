@@ -1,3 +1,6 @@
+import { createServer, type AddressInfo, type Socket } from 'node:net';
+import { httpInstrumentationMiddleware } from '@hono/otel';
+import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { startTelemetry, stripQuery, telemetryResource } from './sdk.ts';
 
@@ -6,7 +9,35 @@ describe('startTelemetry', () => {
     expect(startTelemetry({})).toBeNull();
   });
 
-  it('requests succeed when the exporter fails', async () => {
+  it('requests succeed when the exporter never answers', async () => {
+    const sockets = new Set<Socket>();
+    const blackhole = createServer((socket) => {
+      sockets.add(socket);
+      socket.on('error', () => {});
+    });
+    await new Promise<void>((resolve) => blackhole.listen(0, '127.0.0.1', resolve));
+    const { port } = blackhole.address() as AddressInfo;
+    const telemetry = startTelemetry({ OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${port}` });
+    try {
+      expect(telemetry).not.toBeNull();
+      const app = new Hono();
+      app.use(httpInstrumentationMiddleware({ serviceName: 'afterm-server' }));
+      app.get('/ping', (c) => c.text('ok'));
+      for (let i = 0; i < 5; i++) {
+        const started = Date.now();
+        expect((await app.request('/ping')).status).toBe(200);
+        expect(Date.now() - started).toBeLessThan(200);
+      }
+      const started = Date.now();
+      await telemetry!.shutdown(500);
+      expect(Date.now() - started).toBeLessThan(1000);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => blackhole.close(resolve));
+    }
+  });
+
+  it('requests succeed when the exporter refuses connections', async () => {
     const telemetry = startTelemetry({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:9' });
     expect(telemetry).not.toBeNull();
     const started = Date.now();

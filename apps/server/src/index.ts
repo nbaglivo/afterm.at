@@ -61,6 +61,9 @@ serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port })
 });
 
 process.on('SIGTERM', async () => {
-  await telemetry?.shutdown(5000);
-  process.exit(0);
+  try {
+    await telemetry?.shutdown(5000);
+  } finally {
+    process.exit(0);
+  }
 });

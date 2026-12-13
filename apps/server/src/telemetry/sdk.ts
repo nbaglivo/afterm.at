@@ -4,7 +4,7 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
+import { UndiciInstrumentation, type UndiciInstrumentationConfig } from '@opentelemetry/instrumentation-undici';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 
 const METRIC_INTERVAL_MS = 60_000;
@@ -23,10 +23,19 @@ function envAttributes(raw: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const pair of (raw ?? '').split(',')) {
     const i = pair.indexOf('=');
-    if (i > 0) out[pair.slice(0, i).trim()] = decodeURIComponent(pair.slice(i + 1).trim());
+    if (i <= 0) continue;
+    try {
+      out[pair.slice(0, i).trim()] = decodeURIComponent(pair.slice(i + 1).trim());
+    } catch {}
   }
   return out;
 }
+
+/** Outgoing spans keep origin and path; the query string can carry OAuth codes. */
+export const undiciRequestHook: NonNullable<UndiciInstrumentationConfig['requestHook']> = (span, request) => {
+  span.setAttribute('url.full', stripQuery(request.origin + request.path));
+  span.setAttribute('url.query', '');
+};
 
 export function telemetryResource(env: NodeJS.ProcessEnv): Resource {
   return resourceFromAttributes({
@@ -42,6 +51,7 @@ export function startTelemetry(env: NodeJS.ProcessEnv): { shutdown(timeoutMs?: n
   const base = endpoint.replace(/\/+$/, '');
   const sdk = new NodeSDK({
     resource: telemetryResource(env),
+    resourceDetectors: [],
     spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({ url: `${base}/v1/traces` }))],
     metricReaders: [
       new PeriodicExportingMetricReader({
@@ -50,11 +60,7 @@ export function startTelemetry(env: NodeJS.ProcessEnv): { shutdown(timeoutMs?: n
       })
     ],
     instrumentations: [
-      new UndiciInstrumentation({
-        requestHook: (span, request) => {
-          span.setAttribute('url.full', stripQuery(request.origin + request.path));
-        }
-      })
+      new UndiciInstrumentation({ requestHook: undiciRequestHook })
     ]
   });
   sdk.start();
