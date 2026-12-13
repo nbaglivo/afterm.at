@@ -11,6 +11,7 @@ import {
   splitMembers,
   usualCurrency
 } from '@aftermath/shared';
+import { markSensitive } from '../telemetry/redact.ts';
 import type { AuthService } from '../auth/oauth.ts';
 import type { Expenses, LedgerView } from '../expenses/service.ts';
 import type { GroupInfo, GroupSession, GroupStorage } from '../storage/types.ts';
@@ -250,6 +251,7 @@ function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export async function addExpense(d: ToolDeps, user: string, input: AddExpenseInput): Promise<AddedExpense | ToolError> {
+  markSensitive(input.title, input.amount);
   const opened = await openGroup(d, user, input.group);
   if ('ok' in opened) return opened;
   return oneAtATime(`${user} ${opened.group.id}`, () => addTo(d, user, input, opened));
