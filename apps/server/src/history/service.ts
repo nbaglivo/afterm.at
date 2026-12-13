@@ -12,6 +12,7 @@ import {
 import { ConsentRequired, StorageError } from '../storage/errors.ts';
 import type { SqliteConfirmations } from '../storage/confirmations.ts';
 import type { GroupInfo, HistoryStorage, PersonalSession } from '../storage/types.ts';
+import { reportError } from '../telemetry/errors.ts';
 
 const MAX_PREVIOUS = 20;
 type Stamp = HistoryEntry['confirmedAt'];
@@ -145,7 +146,7 @@ export class HistoryService {
           await this.record(p, info, item);
         } catch (error) {
           if (!isRefusal(error)) throw error;
-          console.warn(`past history for ${p.user}: the PDS refused ${row.uri}: ${(error as Error).message}`);
+          reportError('history.refused', error, { user: p.user, uri: row.uri }, 'warn');
           refused.add(row.uri);
           failed++;
           continue;

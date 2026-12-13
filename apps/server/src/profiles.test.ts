@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAvatarLookup, createProfiles } from './profiles.ts';
+import { captureLogs } from './telemetry/testing.test-util.ts';
 
 const a = 'did:plc:aaaa';
 const b = 'did:plc:bbbb';
@@ -64,17 +65,17 @@ describe('avatar lookup', () => {
   });
 
   it('returns what it has on failure and does not cache it', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const f = fakeFetch(() => Promise.reject(new Error('down')));
     const avatars = createAvatarLookup({ fetch: f.fetch });
     expect(await avatars([a, b])).toEqual({});
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(logs.entries().filter((e) => e.event === 'profile.lookup')).toHaveLength(1);
+    logs.restore();
     await avatars([a, b]);
     expect(f.calls()).toBe(2);
   });
 
   it('keeps the chunks that answered when another fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const dids = Array.from({ length: 26 }, (_, i) => `did:plc:${i}`);
     const f = fakeFetch((actors) =>
       actors.length === 1 ? Promise.reject(new Error('down')) : Response.json({ profiles: actors.map((did) => ({ did, avatar: `u-${did}` })) })
@@ -84,18 +85,18 @@ describe('avatar lookup', () => {
   });
 
   it('counts a non-ok or malformed response as a failure', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const bad = [new Response('no', { status: 500 }), Response.json({ nope: 1 })];
     const f = fakeFetch(() => bad.shift()!);
     const avatars = createAvatarLookup({ fetch: f.fetch });
     expect(await avatars([a])).toEqual({});
     expect(await avatars([a])).toEqual({});
     expect(f.calls()).toBe(2);
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(logs.entries().filter((e) => e.event === 'profile.lookup')).toHaveLength(2);
+    logs.restore();
   });
 
   it('gives up after timeoutMs', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const hanging = vi.fn(
       (_: unknown, init?: RequestInit) =>
         new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))
@@ -123,7 +124,6 @@ describe('display names', () => {
   });
 
   it('are empty when the lookup fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const f = fakeFetch(() => Promise.reject(new Error('down')));
     expect(await createProfiles({ fetch: f.fetch }).displayNames([a])).toEqual({});
   });

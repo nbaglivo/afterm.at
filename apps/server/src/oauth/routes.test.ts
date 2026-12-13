@@ -8,6 +8,7 @@ import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 import { OAuthStore } from './store.ts';
+import { captureLogs } from '../telemetry/testing.test-util.ts';
 
 const issuer = 'https://afterm.at';
 const resource = `${issuer}/mcp`;
@@ -159,7 +160,7 @@ describe('metadata', () => {
 
 describe('POST /oauth/register', () => {
   it('registers a public client', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logs = captureLogs();
     const res = await register({ client_name: 'Claude', redirect_uris: [CALLBACK] });
     expect(res.status).toBe(201);
     const body = await res.json();
@@ -169,7 +170,8 @@ describe('POST /oauth/register', () => {
     expect(Number.isInteger(body.client_id_issued_at)).toBe(true);
     expect(Math.abs(body.client_id_issued_at - Date.now() / 1000)).toBeLessThan(5);
     expect(store.client(body.client_id)).toMatchObject({ kind: 'dcr', name: 'Claude' });
-    const line = log.mock.calls.map((c) => c.join(' ')).join('\n');
+    const line = logs.text();
+    logs.restore();
     expect(line).toContain(body.client_id);
     expect(line).toContain('Claude');
     expect(line).not.toContain(CALLBACK);
@@ -589,7 +591,7 @@ describe('connections', () => {
 
 describe('logs', () => {
   it('log approve, reuse and revoke with user and client, and no tokens', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logs = captureLogs();
     const { clientId, code } = await approved();
     const pair = await (await exchange(clientId, code)).json();
     const next = await (await refresh(clientId, pair.refresh_token)).json();
@@ -597,16 +599,17 @@ describe('logs', () => {
     await refresh(clientId, pair.refresh_token);
     const again = await connected();
     await revoke({ token: again.accessToken, client_id: again.clientId });
-    const lines = log.mock.calls.map((c) => c.join(' '));
+    const entries = logs.entries();
+    const all = logs.text();
+    logs.restore();
     const one = (event: string, client: string) => {
-      const found = lines.filter((l) => l.startsWith(`oauth ${event} `) && l.includes(`client=${client}`));
+      const found = entries.filter((l) => l.event === `oauth.${event}` && l.client === client);
       expect(found, event).toHaveLength(1);
-      expect(found[0]).toContain(`user=${alice}`);
+      expect(found[0]!.user).toBe(alice);
     };
     one('approve', clientId);
     one('refresh-reuse', clientId);
     one('revoke', again.clientId);
-    const all = lines.join('\n');
     const secrets = [code, pair.access_token, pair.refresh_token, next.access_token, next.refresh_token, again.accessToken, again.refreshToken];
     for (const s of secrets) expect(all).not.toContain(s);
   });

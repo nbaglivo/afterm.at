@@ -14,6 +14,7 @@ import type {
   PendingInvite,
   PersonalSession
 } from './types.ts';
+import { reportError } from '../telemetry/errors.ts';
 
 /**
  * The only module that calls Spaces/Groups, against a group host serving
@@ -171,7 +172,7 @@ export class HostStorage implements GroupStorage, LegacyLedgerReader {
         rkey: 'self',
         record: { $type: this.n.confirmation, createdAt: this.now() }
       }
-    }).catch((e) => console.warn(`could not confirm membership of ${group}: ${e.message ?? e}`));
+    }).catch((e) => reportError('storage.confirm-membership', e, { group }, 'warn'));
   }
 
   async leaveGroup({ agent, user }: PersonalSession, group: string) {

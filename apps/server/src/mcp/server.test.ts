@@ -9,6 +9,7 @@ import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from '../ro
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
+import { captureLogs } from '../telemetry/testing.test-util.ts';
 
 const issuer = 'https://afterm.at';
 const resource = `${issuer}/mcp`;
@@ -241,15 +242,16 @@ describe('tools', () => {
   it('logs one line per call', async () => {
     const token = tokenFor();
     await initialize(token);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logs = captureLogs();
     await rpc(token, 'tools/call', { name: 'add_expense', arguments: { group: 'trip', title: 'Secret beer', amount: '12.34' } });
     await rpc(token, 'tools/call', { name: 'get_balance', arguments: { group: 'nowhere' } });
-    const lines = log.mock.calls.map((c) => c.join(' ')).filter((l) => l.startsWith('mcp '));
-    expect(lines).toEqual([
-      `mcp tool=add_expense user=${alice} group=${trip} outcome=ok`,
-      `mcp tool=get_balance user=${alice} group=- outcome=NotFound`
+    const all = logs.text();
+    const lines = logs.entries().filter((e) => e.event === 'mcp.tool');
+    logs.restore();
+    expect(lines.map(({ tool, user, group, outcome }) => ({ tool, user, group, outcome }))).toEqual([
+      { tool: 'add_expense', user: alice, group: trip, outcome: 'ok' },
+      { tool: 'get_balance', user: alice, group: '-', outcome: 'NotFound' }
     ]);
-    const all = log.mock.calls.map((c) => c.join(' ')).join('\n');
     expect(all).not.toContain('Secret');
     expect(all).not.toContain('12.34');
   });

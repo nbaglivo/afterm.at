@@ -11,12 +11,14 @@ import {
 } from '@aftermath/shared';
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { httpInstrumentationMiddleware } from '@hono/otel';
+import { trace } from '@opentelemetry/api';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import { createExpenses, stripStamp, validSplit } from '../expenses/service.ts';
+import { createExpenses, markDraftSensitive, markPaymentSensitive, stripStamp, validSplit } from '../expenses/service.ts';
 import { type McpDeps, mcpRoutes } from '../mcp/server.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup, DisplayNameLookup } from '../profiles.ts';
@@ -24,6 +26,8 @@ import type { HistoryService } from '../history/service.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
+import { withSensitiveScope } from '../telemetry/redact.ts';
+import { stripQuery } from '../telemetry/sdk.ts';
 import type {
   GroupInfo,
   GroupSession,
@@ -33,6 +37,8 @@ import type {
   PersonalSession,
   PreferenceStorage
 } from '../storage/types.ts';
+import { redactedError, reportError } from '../telemetry/errors.ts';
+import { log } from '../telemetry/log.ts';
 
 export type AppConfig = {
   cookieSecret: string;
@@ -112,13 +118,17 @@ export function createApp({
   const expenses = createExpenses({ auth, storage, ledger, history, historyTimeoutMs });
   const secure = config.publicUrl.startsWith('https:');
 
+  app.use(httpInstrumentationMiddleware({ serviceName: 'afterm-server', getUrlFull: (c) => stripQuery(c.req.url) }));
+  app.use((_c, next) => withSensitiveScope(next));
+
   app.onError((err, c) => {
+    c.error = redactedError(err);
     if (err instanceof StorageError) {
-      console.warn(`${c.req.method} ${c.req.path}: ${err.status} ${err.error}: ${err.message}`);
+      reportError('http.storage-error', err, { method: c.req.method, route: c.req.routePath, status: err.status }, 'warn');
       const status = (err.status >= 400 && err.status < 600 ? err.status : 502) as ContentfulStatusCode;
       return c.json({ error: err.error, message: err.message }, status);
     }
-    console.error(err);
+    reportError('http.unhandled', err, { method: c.req.method, route: c.req.routePath });
     return c.json({ error: 'InternalError', message: 'Something went wrong' }, 500);
   });
 
@@ -222,7 +232,7 @@ export function createApp({
       }
       return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
     } catch (e) {
-      console.error(e);
+      reportError('group.setup', e, { user });
       return c.redirect(`${config.webUrl}/?error=group`);
     }
   });
@@ -233,6 +243,7 @@ export function createApp({
     const user = await signedInUser(c);
     if (!user) return c.json({ error: 'AuthRequired' }, 401);
     c.set('user', user);
+    trace.getActiveSpan()?.setAttribute('user.id', user);
     await next();
   });
 
@@ -437,7 +448,7 @@ export function createApp({
           }
           return { ...info, members: members.length, balance, spent, pending: history.pendingCount(group, items, user as Did) };
         } catch (err) {
-          console.warn(`summary of ${group}: ${(err as Error).message}`);
+          reportError('group.summary', err, { group }, 'warn');
           return null;
         }
       })
@@ -475,7 +486,9 @@ export function createApp({
   });
 
   app.post('/api/groups/:group/payments', async (c) => {
-    const built = buildPayment(paymentDraft(await body(c)), await author(c));
+    const draft = paymentDraft(await body(c));
+    markPaymentSensitive(draft);
+    const built = buildPayment(draft, await author(c));
     if (!built.ok) return c.json({ errors: built.errors }, 400);
     return write(c, stripStamp(built.record), null);
   });
@@ -493,6 +506,7 @@ export function createApp({
     // is not the payer by default.
     if (item.kind === 'expense') {
       const draft = expenseDraft(input);
+      markDraftSensitive(draft);
       draft.paidBy ||= (item.current as { paidBy: string }).paidBy;
       if (!validSplit(draft.split)) return c.json({ errors: [{ field: 'split', code: 'InvalidSplit', message: 'Invalid split' }] }, 400);
       const built = buildExpense(draft, await author(c, already));
@@ -500,6 +514,7 @@ export function createApp({
       content = stripStamp(built.record);
     } else {
       const draft = paymentDraft(input);
+      markPaymentSensitive(draft);
       draft.from ||= (item.current as { from: string }).from;
       const built = buildPayment(draft, await author(c, already));
       if (!built.ok) return c.json({ errors: built.errors }, 400);
@@ -568,10 +583,10 @@ export function createApp({
     });
     const remaining = history.countNotInHistory(user);
     if (error) {
-      console.warn(`past history for ${user} stopped: wrote ${written}, ${remaining} left: ${(error as Error).message}`);
+      reportError('history.backfill-stopped', error, { user, written, remaining }, 'warn');
       return c.json({ error: 'UpstreamFailure', written, processed, failed, remaining }, 502);
     }
-    console.log(`past history for ${user}: wrote ${written}, ${failed} refused, ${remaining} left`);
+    log.info('history.backfill', { user, written, failed, remaining });
     return c.json({ written, processed, failed, remaining });
   });
 

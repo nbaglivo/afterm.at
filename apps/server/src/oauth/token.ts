@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { type Context, Hono } from 'hono';
 import type { Env } from '../routes/app.ts';
 import { type OAuthClient, type OAuthStore, type TokenPair, hashToken } from './store.ts';
+import { log } from '../telemetry/log.ts';
 
 type TokenError = 'invalid_request' | 'invalid_client' | 'invalid_grant' | 'unsupported_grant_type';
 type Form = Record<string, string>;
@@ -95,7 +96,7 @@ export function tokenRoutes(store: OAuthStore, resource: string): Hono<Env> {
       const pair = store.refresh(refreshToken, client.clientId);
       if (pair === 'reused') {
         const revoked = store.tokenOwner(refreshToken) === null;
-        console.log(`oauth refresh-reuse user=${owner?.user ?? '-'} client=${client.clientId} revoked=${revoked ? 'yes' : 'no'}`);
+        log.info('oauth.refresh-reuse', { user: owner?.user ?? '-', client: client.clientId, revoked: Boolean(revoked) });
         return fail('invalid_grant');
       }
       return pair ? tokens(c, pair) : fail('invalid_grant');
@@ -111,7 +112,7 @@ export function tokenRoutes(store: OAuthStore, resource: string): Hono<Env> {
     const owner = client && form.token ? store.tokenOwner(form.token) : null;
     if (client && owner && owner.clientId === client.clientId) {
       store.revoke(form.token!, client.clientId);
-      console.log(`oauth revoke user=${owner.user} client=${client.clientId}`);
+      log.info('oauth.revoke', { user: owner.user, client: client.clientId });
     }
     return c.body(null, 200);
   });

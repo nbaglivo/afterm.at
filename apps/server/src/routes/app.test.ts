@@ -8,6 +8,7 @@ import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
 import { StorageError } from '../storage/errors.ts';
+import { captureLogs } from '../telemetry/testing.test-util.ts';
 
 const secret = 'x'.repeat(32);
 const group = 'did:plc:group0000000000000000000';
@@ -629,10 +630,10 @@ describe('history', () => {
 
   it("adding still answers 201 when the adder's history write fails, and shows it unconfirmed for them", async () => {
     history.refuse = 'consent';
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const res = await as(alice).post(`/api/groups/${group}/expenses`, taxi);
-    expect(warn).toHaveBeenCalledWith(`history write for ${alice} failed: ConsentRequired`);
-    warn.mockRestore();
+    expect(logs.entries()).toContainEqual(expect.objectContaining({ event: 'history.write', level: 'warn', user: alice }));
+    logs.restore();
     expect(res.status).toBe(201);
     const { uri } = await res.json();
     expect((await view(alice)).confirmations[uri].mine).toBe('unconfirmed');
@@ -655,15 +656,15 @@ describe('history', () => {
       config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
       historyTimeoutMs: 20
     });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const t0 = Date.now();
     const res = await as(alice).post(`/api/groups/${group}/expenses`, taxi);
     expect(res.status).toBe(201);
     expect(Date.now() - t0).toBeLessThan(1000);
     expect(started).toBe(1);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(`history write for ${alice} still running after 20ms`);
-    warn.mockRestore();
+    const timeouts = logs.entries().filter((e) => e.event === 'history.timeout');
+    logs.restore();
+    expect(timeouts).toEqual([expect.objectContaining({ user: alice, timeoutMs: 20 })]);
   });
 
   it('adding skips history silently when the adder has no personal session', async () => {
@@ -717,10 +718,10 @@ describe('history', () => {
   it('confirm without the scope answers 403 ConsentRequired', async () => {
     const item = await add();
     history.refuse = 'consent';
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const res = await confirm(bob, item);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    expect(logs.entries().some((e) => e.level === 'warn')).toBe(true);
+    logs.restore();
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: 'ConsentRequired' });
   });
@@ -906,9 +907,7 @@ describe('past expenses', () => {
     it('is skipped and counted as failed; the rest of the batch is written; later batches leave it out', async () => {
       const [bad, ...good] = await three();
       refuse(bad!, new StorageError(400, 'InvalidRecord'));
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       expect(await (await past()).json()).toEqual({ written: 2, processed: 2, failed: 1, remaining: 1 });
-      warn.mockRestore();
       for (const uri of good) expect(confirmations.get(uri, bob)!.historyUri).not.toBeNull();
       expect(confirmations.get(bad!, bob)).toMatchObject({ historyUri: null });
       const puts = history.puts;
@@ -921,9 +920,7 @@ describe('past expenses', () => {
         const [bad] = await three();
         const put = history.put.bind(history);
         refuse(bad!, new StorageError(status, 'Nope'));
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const res = await past();
-        warn.mockRestore();
         expect(res.status).toBe(502);
         expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 0, processed: 0, failed: 0, remaining: 3 });
         history.put = put;
@@ -934,9 +931,7 @@ describe('past expenses', () => {
     it('a 5xx still stops the batch with 502', async () => {
       const [bad] = await three();
       refuse(bad!, new StorageError(503, 'Unavailable'));
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const res = await past();
-      warn.mockRestore();
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 0, processed: 0, failed: 0, remaining: 3 });
     });
@@ -953,7 +948,6 @@ describe('past expenses', () => {
     const b = (await add({ ...taxi, title: 'B' })).uri;
     await seed(a);
     await seed(b);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const put = history.put.bind(history);
     let n = 0;
     history.put = async (...args) => {
@@ -961,7 +955,6 @@ describe('past expenses', () => {
       return put(...args);
     };
     const res = await past();
-    warn.mockRestore();
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'UpstreamFailure', written: 1, processed: 1, failed: 0, remaining: 1 });
     history.put = put;

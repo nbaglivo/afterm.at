@@ -373,7 +373,7 @@ export const es: Dict = {
   privacy: {
     link: 'Privacidad',
     title: 'Política de privacidad',
-    updated: 'Última actualización: 11 de diciembre de 2026',
+    updated: 'Última actualización: 13 de diciembre de 2026',
     intro: [
       'Afterm.at es una app chica para compartir gastos con amigos, gente con la que vivís o grupos de viaje. Esta página explica qué guarda Afterm.at sobre vos, dónde lo guarda, quién más interviene y cómo pedir que lo borremos.',
       'En resumen: Afterm.at guarda solo lo que necesita para llevar los gastos de tus grupos, no muestra publicidad, no te rastrea y no vende ni comparte tus datos.'
@@ -450,7 +450,7 @@ export const es: Dict = {
           },
           {
             lead: 'Registros del servidor.',
-            text: ' Para que el servicio funcione y sea seguro, nuestro servidor registra eventos técnicos, por ejemplo que una cuenta conectó un asistente o que un asistente agregó un gasto y si salió bien. Esos registros nunca incluyen para qué fue un gasto, montos ni tokens de acceso. Nuestro servidor web también puede registrar direcciones IP y las páginas pedidas. Los registros se guardan 14 días.'
+            text: ' Para que el servicio funcione y sea seguro, nuestro servidor registra eventos técnicos, por ejemplo que una cuenta conectó un asistente o que un asistente agregó un gasto y si salió bien. Esos registros nunca incluyen para qué fue un gasto, montos ni tokens de acceso. Nuestro servidor web también puede registrar direcciones IP y las páginas pedidas. Estos registros técnicos, incluidos los rastros de cómo se atendió cada pedido, se guardan en nuestros propios servidores durante 14 días.'
           }
         ]
       },
@@ -459,7 +459,7 @@ export const es: Dict = {
         blocks: [
           {
             items: [
-              { lead: 'Hetzner Online', text: ', nuestro proveedor de hosting. Nuestro servidor está en Núremberg, Alemania.' },
+              { lead: 'Hetzner Online', text: ', nuestro proveedor de hosting. Nuestros servidores están en Núremberg, Alemania.' },
               {
                 lead: 'Tu proveedor de cuenta',
                 text: ' (por ejemplo Bluesky), que guarda tu cuenta, tus preferencias y tu historial privado según su propia política de privacidad.'

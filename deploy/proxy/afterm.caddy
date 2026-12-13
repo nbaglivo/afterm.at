@@ -1,3 +1,16 @@
 afterm.example.com {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>Referer delete
+				resp_headers>Location delete
+				request>uri regexp \?.*$ ""
+			}
+		}
+	}
 	reverse_proxy afterm-web:80
 }

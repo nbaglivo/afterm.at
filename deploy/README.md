@@ -152,10 +152,24 @@ Copy `proxy/afterm.caddy` and `proxy/group-host.caddy` into the proxy's
 each group's certificate the first time someone asks for it, after asking the
 host whether that group exists, so the proxy needs no DNS credentials. That
 check is a global option, so add it at the top of the proxy's main Caddyfile,
-before the import:
+before the import. The same block sets the default logger, which Caddy uses for
+its error logs: the site files only filter their own access logs, and an error
+line would otherwise keep the full request URI, query string included.
 
 ```
 {
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.*$ ""
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>Referer delete
+			}
+		}
+	}
 	on_demand_tls {
 		ask http://group-host:2600/tls/ask
 	}
@@ -170,6 +184,30 @@ in the proxy's folder.
 Check it: `https://afterm.example.com/oauth-client-metadata.json` should show
 the client, and `https://group.example.com/xrpc/com.atproto.server.describeServer`
 the host.
+
+## Telemetry (optional)
+
+Off by default: the server exports traces, metrics and logs only when
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set. To turn it on, in `.env`:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-agent:4318
+COMPOSE_FILE=compose.yml:compose.telemetry.yml
+```
+
+Instead of `COMPOSE_FILE` you can pass both with `-f compose.yml -f compose.telemetry.yml`.
+`compose.telemetry.yml` joins the server to the external docker network `otel`
+(`OTEL_NETWORK` to rename it) and sends the server's and web's container logs to
+journald, so it needs a systemd host. The `otel` network and the agent that
+listens on it come from the shared infrastructure setup, not from this folder.
+
+The example site files in `proxy/` write JSON access logs to stdout with the
+`Cookie`, `Authorization` and `Referer` request headers and the `Location` response header removed. The logged URI keeps the
+path but not the query string, which carries the OAuth `code` and `state`.
+
+The `otel` network must exist before you use the override
+(`docker network create otel`, or the shared infrastructure setup); compose
+fails to start otherwise.
 
 ## Operating it
 

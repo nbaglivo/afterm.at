@@ -12,6 +12,9 @@ services:
       HOST: 0.0.0.0
       PORT: "3000"
       DATA_DIR: /data
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: afterm-server
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=afterm
     volumes:
       - ${AFTERM_DATA:-/var/lib/afterm}:/data
     networks:
