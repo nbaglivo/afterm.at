@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { signSession } from '../auth/cookie.ts';
+import { createApp } from './app.ts';
+import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
+import { MigratingLedger } from '../storage/ledger.ts';
+import { HistoryService } from '../history/service.ts';
+import { SqliteConfirmations } from '../storage/confirmations.ts';
+import { setupTestTelemetry } from '../telemetry/testing.test-util.ts';
+import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage } from './fakes.test-util.ts';
+
+const secret = 'x'.repeat(32);
+const group = 'did:plc:group0000000000000000000';
+const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+
+const telemetry = setupTestTelemetry();
+let app: ReturnType<typeof createApp>;
+
+beforeEach(async () => {
+  await telemetry.reset();
+  const auth = new FakeAuth();
+  const storage = new MemoryStorage();
+  const db = openDatabase(':memory:');
+  app = createApp({
+    auth,
+    storage,
+    ledger: new MigratingLedger(new SqliteLedger(db), storage),
+    history: new HistoryService(new SqliteConfirmations(db), new MemoryHistory()),
+    preferences: new MemoryPreferences(),
+    config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' }
+  });
+  auth.handles.set(alice, 'alice.test');
+  storage.addMember(group, alice, ['admin', 'member']);
+  auth.connect(alice, group);
+});
+
+const getGroup = () => app.request(`/api/groups/${group}`, { headers: { cookie: `afterm_session=${signSession(alice, secret)}` } });
+const serverSpan = () => telemetry.spans().find((s) => s.attributes['http.route'] !== undefined);
+
+describe('request tracing', () => {
+  it('names server spans by route template', async () => {
+    expect((await getGroup()).status).toBe(200);
+    const span = serverSpan();
+    expect(span?.attributes['http.route']).toBe('/api/groups/:group');
+    expect(span?.name).toContain('/api/groups/:group');
+    expect(span?.name).not.toContain('did:plc');
+  });
+
+  it('sets user.id on api spans', async () => {
+    await getGroup();
+    expect(serverSpan()?.attributes['user.id']).toBe(alice);
+  });
+
+  it('strips query strings from url.full', async () => {
+    await app.request('/oauth/callback?code=SECRETCODE&state=S1');
+    const spans = telemetry.spans();
+    expect(spans.length).toBeGreaterThan(0);
+    for (const span of spans)
+      for (const value of Object.values(span.attributes)) {
+        expect(String(value)).not.toContain('SECRETCODE');
+        expect(String(value)).not.toContain('?');
+      }
+  });
+
+  it('records request duration by route', async () => {
+    await getGroup();
+    const points = (await telemetry.metrics())
+      .flatMap((r) => r.scopeMetrics)
+      .flatMap((s) => s.metrics)
+      .filter((m) => m.descriptor.name === 'http.server.request.duration')
+      .flatMap((m) => m.dataPoints as { attributes: Record<string, unknown> }[]);
+    expect(points.some((p) => p.attributes['http.route'] === '/api/groups/:group')).toBe(true);
+  });
+});

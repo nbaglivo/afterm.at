@@ -11,6 +11,8 @@ import {
 } from '@aftermath/shared';
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { httpInstrumentationMiddleware } from '@hono/otel';
+import { trace } from '@opentelemetry/api';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -24,6 +26,8 @@ import type { HistoryService } from '../history/service.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
+import { withSensitiveScope } from '../telemetry/redact.ts';
+import { stripQuery } from '../telemetry/sdk.ts';
 import type {
   GroupInfo,
   GroupSession,
@@ -111,6 +115,9 @@ export function createApp({
   const app = new Hono<Env>();
   const expenses = createExpenses({ auth, storage, ledger, history, historyTimeoutMs });
   const secure = config.publicUrl.startsWith('https:');
+
+  app.use(httpInstrumentationMiddleware({ serviceName: 'afterm-server', getUrlFull: (c) => stripQuery(c.req.url) }));
+  app.use((_c, next) => withSensitiveScope(next));
 
   app.onError((err, c) => {
     if (err instanceof StorageError) {
@@ -233,6 +240,7 @@ export function createApp({
     const user = await signedInUser(c);
     if (!user) return c.json({ error: 'AuthRequired' }, 401);
     c.set('user', user);
+    trace.getActiveSpan()?.setAttribute('user.id', user);
     await next();
   });
 
