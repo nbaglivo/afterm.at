@@ -1,6 +1,5 @@
 import { SpanStatusCode, trace } from '@opentelemetry/api'
-import { type Fields, log } from './log.ts'
-import { redact } from './redact.ts'
+import { type Fields, log, serializeError } from './log.ts'
 
 export function reportError(
   event: string,
@@ -11,12 +10,7 @@ export function reportError(
   log[level](event, { ...fields, err })
   const span = trace.getActiveSpan()
   if (!span) return
-  const isError = err instanceof Error
-  const message = redact(isError ? err.message : String(err))
-  span.recordException({
-    name: isError ? err.name : typeof err,
-    message,
-    stack: isError && err.stack ? redact(err.stack) : undefined,
-  })
+  const { kind, message, stack } = serializeError(err)
+  span.recordException({ name: kind, message, stack })
   span.setStatus({ code: SpanStatusCode.ERROR, message })
 }

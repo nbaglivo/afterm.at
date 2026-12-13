@@ -9,6 +9,11 @@ describe('redact', () => {
     expect(out).not.toContain('xyz123')
   })
 
+  it('masks bearer and dpop case-insensitively', () => {
+    const out = redact('bearer xyz and dpop xyz and BEARER xyz')
+    expect(out).not.toContain('xyz')
+  })
+
   it('keeps dids and short ids', () => {
     const text = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa at://did:plc:x/at.afterm.expense/3lbqz2abcde22'
     expect(redact(text)).toBe(text)

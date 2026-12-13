@@ -48,6 +48,26 @@ describe('logger', () => {
     expect(entry.error.stack).not.toContain('Luigi')
   })
 
+  it('redacts nested strings at any depth', () => {
+    const { lines, logger } = capture()
+    withSensitiveScope(() => {
+      markSensitive('Dinner at Luigi')
+      logger.info('x', { body: { title: 'Dinner at Luigi' }, list: ['Dinner at Luigi'] })
+    })
+    expect(lines[0]).not.toContain('Luigi')
+    expect(JSON.parse(lines[0]!)).toMatchObject({ body: { title: '[redacted]' }, list: ['[redacted]'] })
+  })
+
+  it('never throws on unserializable fields', () => {
+    const { lines, logger } = capture()
+    const loop: Record<string, unknown> = {}
+    loop.self = loop
+    expect(() => logger.info('x', { loop })).not.toThrow()
+    expect(() => logger.info('y', { n: 1n })).not.toThrow()
+    expect(JSON.parse(lines[0]!)).toMatchObject({ event: 'x', error: { kind: 'LogSerializationError' } })
+    expect(JSON.parse(lines[1]!).error.kind).toBe('LogSerializationError')
+  })
+
   it('serializes non-error err by typeof', () => {
     const { lines, logger } = capture()
     logger.error('failed', { err: 'boom' })

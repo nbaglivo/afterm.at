@@ -6,7 +6,7 @@ type Level = 'info' | 'warn' | 'error' | 'fatal'
 type LogFn = (event: string, fields?: Fields) => void
 export type Logger = Record<Level, LogFn>
 
-function serializeError(err: unknown) {
+export function serializeError(err: unknown) {
   const isError = err instanceof Error
   return {
     kind: isError ? err.name : typeof err,
@@ -15,24 +15,39 @@ function serializeError(err: unknown) {
   }
 }
 
+function redactDeep(value: unknown, seen: WeakSet<object>): unknown {
+  if (typeof value === 'string') return redact(value)
+  if (typeof value !== 'object' || value === null) return value
+  if (seen.has(value)) return value
+  seen.add(value)
+  if (Array.isArray(value)) return value.map((item) => redactDeep(item, seen))
+  if (value instanceof Error) return serializeError(value)
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, seen)]))
+}
+
 export function createLogger(
   write: (line: string) => void = (line) => {
     process.stdout.write(`${line}\n`)
   },
 ): Logger {
   const emit = (level: Level, event: string, fields: Fields = {}) => {
-    const { err, ...rest } = fields
-    const entry: Fields = { time: new Date().toISOString(), level, event }
-    for (const [key, value] of Object.entries(rest)) {
-      entry[key] = typeof value === 'string' ? redact(value) : value
+    const time = new Date().toISOString()
+    try {
+      const { err, ...rest } = fields
+      const entry: Fields = { time, level, event }
+      for (const [key, value] of Object.entries(rest)) {
+        entry[key] = redactDeep(value, new WeakSet())
+      }
+      if ('err' in fields) entry.error = serializeError(err)
+      const context = trace.getActiveSpan()?.spanContext()
+      if (context) {
+        entry.trace_id = context.traceId
+        entry.span_id = context.spanId
+      }
+      write(JSON.stringify(entry))
+    } catch {
+      write(JSON.stringify({ time, level, event, error: { kind: 'LogSerializationError' } }))
     }
-    if ('err' in fields) entry.error = serializeError(err)
-    const context = trace.getActiveSpan()?.spanContext()
-    if (context) {
-      entry.trace_id = context.traceId
-      entry.span_id = context.spanId
-    }
-    write(JSON.stringify(entry))
   }
   return {
     info: (event, fields) => emit('info', event, fields),

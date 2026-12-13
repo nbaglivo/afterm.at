@@ -4,7 +4,7 @@ const scope = new AsyncLocalStorage<Set<string>>()
 
 const TOKEN_PATTERNS = [
   /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*/g,
-  /\b(?:Bearer|DPoP) \S+/g,
+  /\b(?:Bearer|DPoP) \S+/gi,
   /(?<![A-Za-z0-9_-])(?!bafy)[A-Za-z0-9_-]{40,}/g,
 ]
 

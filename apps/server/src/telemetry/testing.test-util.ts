@@ -14,13 +14,18 @@ import {
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base'
 
-export function setupTestTelemetry(): {
+type TestTelemetry = {
   spans(): ReadableSpan[]
   metrics(): Promise<ResourceMetrics[]>
-  reset(): void
-} {
+  reset(): Promise<void>
+}
+
+let instance: TestTelemetry | undefined
+
+export function setupTestTelemetry(): TestTelemetry {
+  if (instance) return instance
   const spanExporter = new InMemorySpanExporter()
-  const metricExporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE)
+  const metricExporter = new InMemoryMetricExporter(AggregationTemporality.DELTA)
   const reader = new PeriodicExportingMetricReader({
     exporter: metricExporter,
     exportIntervalMillis: 3_600_000,
@@ -30,13 +35,20 @@ export function setupTestTelemetry(): {
     new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(spanExporter)] }),
   )
   metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }))
-  return {
+  let pending: Promise<unknown> = Promise.resolve()
+  instance = {
     spans: () => spanExporter.getFinishedSpans(),
     metrics: async () => {
+      await pending
       metricExporter.reset()
       await reader.forceFlush()
       return metricExporter.getMetrics()
     },
-    reset: () => spanExporter.reset(),
+    reset: async () => {
+      spanExporter.reset()
+      pending = reader.forceFlush().then(() => metricExporter.reset())
+      await pending
+    },
   }
+  return instance
 }
