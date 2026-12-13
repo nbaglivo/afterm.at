@@ -15,14 +15,28 @@ export function serializeError(err: unknown) {
   }
 }
 
-function redactDeep(value: unknown, seen: WeakSet<object>): unknown {
+function isPlainObject(value: object): boolean {
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function redactDeep(value: unknown, ancestors: Set<object>): unknown {
   if (typeof value === 'string') return redact(value)
   if (typeof value !== 'object' || value === null) return value
-  if (seen.has(value)) return value
-  seen.add(value)
-  if (Array.isArray(value)) return value.map((item) => redactDeep(item, seen))
   if (value instanceof Error) return serializeError(value)
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, seen)]))
+  if (ancestors.has(value)) return '[circular]'
+  if (!Array.isArray(value) && !isPlainObject(value)) {
+    const toJSON = (value as { toJSON?: unknown }).toJSON
+    if (typeof toJSON !== 'function') return value
+    return redactDeep(toJSON.call(value), ancestors)
+  }
+  ancestors.add(value)
+  try {
+    if (Array.isArray(value)) return value.map((item) => redactDeep(item, ancestors))
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, ancestors)]))
+  } finally {
+    ancestors.delete(value)
+  }
 }
 
 export function createLogger(
@@ -36,7 +50,7 @@ export function createLogger(
       const { err, ...rest } = fields
       const entry: Fields = { time, level, event }
       for (const [key, value] of Object.entries(rest)) {
-        entry[key] = redactDeep(value, new WeakSet())
+        entry[key] = redactDeep(value, new Set())
       }
       if ('err' in fields) entry.error = serializeError(err)
       const context = trace.getActiveSpan()?.spanContext()
@@ -46,7 +60,9 @@ export function createLogger(
       }
       write(JSON.stringify(entry))
     } catch {
-      write(JSON.stringify({ time, level, event, error: { kind: 'LogSerializationError' } }))
+      try {
+        write(JSON.stringify({ time, level, event, error: { kind: 'LogSerializationError' } }))
+      } catch {}
     }
   }
   return {

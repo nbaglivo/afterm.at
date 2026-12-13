@@ -58,13 +58,27 @@ describe('logger', () => {
     expect(JSON.parse(lines[0]!)).toMatchObject({ body: { title: '[redacted]' }, list: ['[redacted]'] })
   })
 
+  it('keeps dates as iso strings and redacts shared references', () => {
+    const { lines, logger } = capture()
+    const at = new Date('2026-12-13T10:00:00.000Z')
+    withSensitiveScope(() => {
+      markSensitive('Dinner at Luigi')
+      const shared = { title: 'Dinner at Luigi' }
+      logger.info('x', { at, a: shared, b: shared, list: [shared, shared] })
+    })
+    const entry = JSON.parse(lines[0]!)
+    expect(entry.at).toBe('2026-12-13T10:00:00.000Z')
+    expect(lines[0]).not.toContain('Luigi')
+    expect(entry.b).toEqual({ title: '[redacted]' })
+  })
+
   it('never throws on unserializable fields', () => {
     const { lines, logger } = capture()
     const loop: Record<string, unknown> = {}
     loop.self = loop
     expect(() => logger.info('x', { loop })).not.toThrow()
     expect(() => logger.info('y', { n: 1n })).not.toThrow()
-    expect(JSON.parse(lines[0]!)).toMatchObject({ event: 'x', error: { kind: 'LogSerializationError' } })
+    expect(JSON.parse(lines[0]!)).toMatchObject({ event: 'x', loop: { self: '[circular]' } })
     expect(JSON.parse(lines[1]!).error.kind).toBe('LogSerializationError')
   })
 
