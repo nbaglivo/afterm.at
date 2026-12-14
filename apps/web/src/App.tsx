@@ -15,6 +15,7 @@ import { paths, route as routeOf, usePath } from './router.ts';
 import { Settings } from './Settings.tsx';
 import { SettleUp } from './SettleUp.tsx';
 import { Shell } from './Shell.tsx';
+import { signedInHint } from './signed-in.ts';
 import { Boot } from './Skeleton.tsx';
 import './styles.css';
 
@@ -44,9 +45,13 @@ function Root() {
           setLanguage(pending);
           api.setLanguage(pending).then(pendingLanguage.clear, () => {});
         }
+        signedInHint.set(true);
         setMe(m);
       },
-      () => setMe(null)
+      () => {
+        signedInHint.set(false);
+        setMe(null);
+      }
     );
   }, [setLanguage]);
   useEffect(load, [load]);
@@ -54,12 +59,14 @@ function Root() {
   const signOut = (keep?: Language) => {
     if (keep) pendingLanguage.set(keep);
     return api.logout().finally(() => {
+      signedInHint.set(false);
       setLanguage(keep ?? detectLanguage());
       setMe(null);
     });
   };
 
-  if (me === undefined) return <Boot />;
+  // Signed out, the landing page should not open on the app's frame.
+  if (me === undefined) return signedInHint.get() ? <Boot /> : null;
   const route = routeOf(path, location.search);
   if (route.page === 'privacy') return <Privacy />;
   if (route.page === 'support') return <Support />;
