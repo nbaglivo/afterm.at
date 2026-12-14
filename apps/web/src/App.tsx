@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Authorize } from './Authorize.tsx';
 import { AddExpense, PickGroup } from './AddExpense.tsx';
 import { Assistants } from './Assistants.tsx';
@@ -15,23 +15,33 @@ import { paths, route as routeOf, usePath } from './router.ts';
 import { Settings } from './Settings.tsx';
 import { SettleUp } from './SettleUp.tsx';
 import { Shell } from './Shell.tsx';
-import { signedInHint } from './signed-in.ts';
 import { Boot } from './Skeleton.tsx';
 import './styles.css';
 
-export function App() {
+/** `landing`: the language of the signed-out page the web server sent, to hydrate. */
+export function App({ landing }: { landing?: Language }) {
   return (
-    <I18nProvider>
-      <Root />
+    <I18nProvider initial={landing}>
+      <Root landing={landing} />
     </I18nProvider>
   );
 }
 
 /** Signed in, the saved language wins over the browser's; signed out, the browser's. */
-function Root() {
+function Root({ landing }: { landing?: Language }) {
   const path = usePath();
   const { setLanguage } = useI18n();
-  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  // The server sends a signed-out page only to requests without a session cookie.
+  const [me, setMe] = useState<Me | null | undefined>(landing ? null : undefined);
+  useLayoutEffect(() => {
+    // Hydrated: the page is the app's now (styles.css hides the wordmark until then).
+    if (landing) delete document.getElementById('root')?.dataset.landing;
+  }, [landing]);
+  useEffect(() => {
+    // The server picks the language from the browser's first choice; this browser may prefer another.
+    const wanted = pendingLanguage.get() ?? detectLanguage();
+    if (landing && wanted !== landing) setLanguage(wanted);
+  }, [landing, setLanguage]);
 
   const load = useCallback(() => {
     api.me().then(
@@ -45,13 +55,9 @@ function Root() {
           setLanguage(pending);
           api.setLanguage(pending).then(pendingLanguage.clear, () => {});
         }
-        signedInHint.set(true);
         setMe(m);
       },
-      () => {
-        signedInHint.set(false);
-        setMe(null);
-      }
+      () => setMe(null)
     );
   }, [setLanguage]);
   useEffect(load, [load]);
@@ -59,14 +65,12 @@ function Root() {
   const signOut = (keep?: Language) => {
     if (keep) pendingLanguage.set(keep);
     return api.logout().finally(() => {
-      signedInHint.set(false);
       setLanguage(keep ?? detectLanguage());
       setMe(null);
     });
   };
 
-  // Signed out, the landing page should not open on the app's frame.
-  if (me === undefined) return signedInHint.get() ? <Boot /> : null;
+  if (me === undefined) return <Boot />;
   const route = routeOf(path, location.search);
   if (route.page === 'privacy') return <Privacy />;
   if (route.page === 'support') return <Support />;

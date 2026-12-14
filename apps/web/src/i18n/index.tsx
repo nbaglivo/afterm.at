@@ -114,13 +114,16 @@ const REDIRECT_ERRORS: Record<string, RedirectError> = {
  * address, so a reload doesn't show it again. The `also` parameters the
  * caller reads itself go with it.
  */
+// The landing page is also rendered at build time, where there is no location.
+const search = () => (typeof location === 'undefined' ? '' : (location.search ?? ''));
+
 export function useRedirectError(also: readonly string[] = []): RedirectError | null {
   const [code] = useState<RedirectError | null>(() => {
-    const value = new URLSearchParams(location.search ?? '').get('error');
+    const value = new URLSearchParams(search()).get('error');
     return value ? (REDIRECT_ERRORS[value] ?? 'Error') : null;
   });
   const [drop] = useState(() => {
-    const query = new URLSearchParams(location.search ?? '');
+    const query = new URLSearchParams(search());
     return also.filter((key) => query.has(key));
   });
   useEffect(() => {

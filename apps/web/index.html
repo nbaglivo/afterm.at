@@ -18,14 +18,6 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Afterm.at: a simple way to share expenses with your group. No ads, no usage limits, your data stays yours." />
     <meta name="twitter:card" content="summary_large_image" />
-    <script>
-      try {
-        if (localStorage.getItem('afterm.signedIn') !== '1') document.documentElement.classList.add('signed-out');
-      } catch (e) {}
-    </script>
-    <style>
-      .signed-out #root > [aria-busy] { display: none; }
-    </style>
   </head>
   <body>
     <div id="root"></div>

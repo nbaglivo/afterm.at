@@ -45,4 +45,5 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export const useAnimations = () => useSyncExternalStore(subscribe, animationsOn);
+// Pages rendered at build time assume animations on; the browser's choice follows on hydration.
+export const useAnimations = () => useSyncExternalStore(subscribe, animationsOn, () => true);
