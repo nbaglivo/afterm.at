@@ -1,4 +1,4 @@
-import { currencyDecimals } from '@aftermath/shared/money';
+import { currencyDecimals } from '@afterm.at/shared/money';
 
 /**
  * Money follows its currency's own convention, not the UI language: USD is

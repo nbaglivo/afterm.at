@@ -14,10 +14,10 @@ RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/web apps/web
-RUN npm run build -w @aftermath/web
+RUN npm run build -w @afterm.at/web
 
 FROM deps AS server
-RUN npm ci --omit=dev -w @aftermath/server -w @aftermath/shared && npm cache clean --force
+RUN npm ci --omit=dev -w @afterm.at/server -w @afterm.at/shared && npm cache clean --force
 COPY packages/shared packages/shared
 COPY apps/server apps/server
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/data

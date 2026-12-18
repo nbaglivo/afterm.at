@@ -1,4 +1,4 @@
-import { resolveLedger, type LedgerEntry } from '@aftermath/shared';
+import { resolveLedger, type LedgerEntry } from '@afterm.at/shared';
 import { describe, expect, it } from 'vitest';
 import { openDatabase, SqliteLedger } from './ledger-db.ts';
 import { StorageError } from './errors.ts';

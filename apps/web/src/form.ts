@@ -1,4 +1,4 @@
-import { AmountError, currencyDecimals, formatAmount, isCurrency, parseAmount } from '@aftermath/shared/money';
+import { AmountError, currencyDecimals, formatAmount, isCurrency, parseAmount } from '@afterm.at/shared/money';
 import {
   type Did,
   type Expense,
@@ -10,7 +10,7 @@ import {
   allocate,
   validateExpense,
   validatePayment
-} from '@aftermath/shared/split';
+} from '@afterm.at/shared/split';
 
 export type SplitType = 'equal' | 'percent' | 'absolute';
 

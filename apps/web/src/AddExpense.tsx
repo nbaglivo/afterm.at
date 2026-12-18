@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { usualCurrency } from '@aftermath/shared/ledger';
+import { usualCurrency } from '@afterm.at/shared/ledger';
 import { type GroupInfo, api } from './api.ts';
 import { Link, PageHead } from './bits.tsx';
 import { ExpenseForm } from './ExpenseForm.tsx';

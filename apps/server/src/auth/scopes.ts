@@ -1,4 +1,4 @@
-import { LEDGER_SPACE_TYPE } from '@aftermath/shared';
+import { LEDGER_SPACE_TYPE } from '@afterm.at/shared';
 import type { Names } from '../storage/names.ts';
 
 /** A person's own session at their PDS: inbox, join and leave, and their preferences record. */

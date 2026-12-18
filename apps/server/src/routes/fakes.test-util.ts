@@ -1,7 +1,7 @@
 import type { AppState } from '../auth/state.ts';
-import type { LedgerEntry } from '@aftermath/shared';
+import type { LedgerEntry } from '@afterm.at/shared';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import type { HistoryEntry } from '@aftermath/shared';
+import type { HistoryEntry } from '@afterm.at/shared';
 import type { GroupLookup, Identity } from '../groups/finder.ts';
 import { ConsentRequired, StorageError } from '../storage/errors.ts';
 import type {

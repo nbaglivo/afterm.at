@@ -1,4 +1,4 @@
-import type { LedgerEntry } from '@aftermath/shared';
+import type { LedgerEntry } from '@afterm.at/shared';
 import { StorageError } from './errors.ts';
 import type { SqliteLedger } from './ledger-db.ts';
 import type { GroupSession, LedgerWrite } from './types.ts';

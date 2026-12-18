@@ -8,7 +8,7 @@ import {
   pendingStatus,
   resolveLedger,
   splitMembers
-} from '@aftermath/shared';
+} from '@afterm.at/shared';
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { httpInstrumentationMiddleware } from '@hono/otel';

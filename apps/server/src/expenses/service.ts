@@ -11,7 +11,7 @@ import {
   resolveLedger,
   settle,
   splitMembers
-} from '@aftermath/shared';
+} from '@afterm.at/shared';
 import type { AuthService } from '../auth/oauth.ts';
 import type { HistoryService } from '../history/service.ts';
 import type { LedgerStore } from '../storage/ledger.ts';

@@ -7,9 +7,9 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lex": "npm run lex -w @aftermath/shared",
-    "dev:server": "npm run dev -w @aftermath/server",
-    "dev:web": "npm run dev -w @aftermath/web"
+    "lex": "npm run lex -w @afterm.at/shared",
+    "dev:server": "npm run dev -w @afterm.at/server",
+    "dev:web": "npm run dev -w @afterm.at/web"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

@@ -1,4 +1,4 @@
-import type { LedgerEntry } from '@aftermath/shared';
+import type { LedgerEntry } from '@afterm.at/shared';
 import type { LegacyLedgerReader } from './ledger.ts';
 import type { GroupInfo, GroupSession, GroupStorage, Member, PendingInvite, PersonalSession } from './types.ts';
 

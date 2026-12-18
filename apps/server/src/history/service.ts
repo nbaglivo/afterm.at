@@ -8,7 +8,7 @@ import {
   participants,
   pendingStatus,
   shareOf
-} from '@aftermath/shared';
+} from '@afterm.at/shared';
 import { ConsentRequired, StorageError } from '../storage/errors.ts';
 import type { SqliteConfirmations } from '../storage/confirmations.ts';
 import type { GroupInfo, HistoryStorage, PersonalSession } from '../storage/types.ts';

@@ -1,4 +1,4 @@
-import { CURRENCIES } from '@aftermath/shared/money';
+import { CURRENCIES } from '@afterm.at/shared/money';
 import { type FormEvent, useMemo, useState } from 'react';
 import { Arrow, Avatar, Button } from './bits.tsx';
 import { type ExpenseForm as Form, type SplitType, emptyExpenseForm, expenseFromForm } from './form.ts';
