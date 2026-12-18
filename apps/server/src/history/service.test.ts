@@ -1,4 +1,4 @@
-import { type LedgerItem, historyKey } from '@aftermath/shared';
+import { type LedgerItem, historyKey } from '@afterm.at/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryHistory } from '../routes/fakes.test-util.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';

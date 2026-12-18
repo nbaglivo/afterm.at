@@ -1,4 +1,4 @@
-import type { HistoryEntry } from '@aftermath/shared';
+import type { HistoryEntry } from '@afterm.at/shared';
 import { ConsentRequired, StorageError } from './errors.ts';
 import { spaceRef } from './names.ts';
 import type { Agent, HistoryStorage, PersonalSession } from './types.ts';

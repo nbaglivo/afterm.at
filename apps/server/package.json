@@ -1,5 +1,5 @@
 {
-  "name": "@aftermath/server",
+  "name": "@afterm.at/server",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -9,7 +9,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@aftermath/shared": "*",
+    "@afterm.at/shared": "*",
     "@atproto-labs/fetch-node": "0.0.0-spaces-alpha-20261124235736",
     "@atproto-labs/handle-resolver-node": "0.0.0-spaces-alpha-20261124235736",
     "@atproto-labs/identity-resolver": "0.0.0-spaces-alpha-20261124235736",

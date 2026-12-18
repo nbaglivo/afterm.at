@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { type ConfirmationRow, type Expense, type LedgerEntry, liveItems, participants, resolveLedger } from '@aftermath/shared';
+import { type ConfirmationRow, type Expense, type LedgerEntry, liveItems, participants, resolveLedger } from '@afterm.at/shared';
 
 type Row = {
   group_did: string;

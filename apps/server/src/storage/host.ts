@@ -1,4 +1,4 @@
-import { LEDGER_SPACE_TYPE, type LedgerEntry } from '@aftermath/shared';
+import { LEDGER_SPACE_TYPE, type LedgerEntry } from '@afterm.at/shared';
 import { StorageError } from './errors.ts';
 import { recordParsers } from './ledger-db.ts';
 import type { LegacyLedgerReader } from './ledger.ts';

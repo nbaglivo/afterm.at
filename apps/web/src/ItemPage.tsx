@@ -1,5 +1,5 @@
-import type { HistoryStep } from '@aftermath/shared/ledger';
-import type { Expense, Payment } from '@aftermath/shared/split';
+import type { HistoryStep } from '@afterm.at/shared/ledger';
+import type { Expense, Payment } from '@afterm.at/shared/split';
 import { useState } from 'react';
 import { api } from './api.ts';
 import { Button, Link, PageHead } from './bits.tsx';

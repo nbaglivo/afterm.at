@@ -1,4 +1,4 @@
-import type { HistoryEntry } from '@aftermath/shared';
+import type { HistoryEntry } from '@afterm.at/shared';
 import { describe, expect, it } from 'vitest';
 import { ConsentRequired } from './errors.ts';
 import { PdsHistory } from './history.ts';

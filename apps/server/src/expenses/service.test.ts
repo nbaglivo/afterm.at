@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ExpenseDraft } from '@aftermath/shared';
+import type { ExpenseDraft } from '@afterm.at/shared';
 import { HistoryService } from '../history/service.ts';
 import { FakeAuth, MemoryHistory, MemoryStorage } from '../routes/fakes.test-util.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';

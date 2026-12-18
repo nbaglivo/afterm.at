@@ -1,4 +1,4 @@
-import type { HistoryStep } from '@aftermath/shared/ledger';
+import type { HistoryStep } from '@afterm.at/shared/ledger';
 import { useEffect, useRef } from 'react';
 import { Button, TrashIcon } from './bits.tsx';
 import { nameOf } from './names.ts';

@@ -1,5 +1,5 @@
-import type { Balances as Book } from '@aftermath/shared/balances';
-import type { Transfer } from '@aftermath/shared/settle';
+import type { Balances as Book } from '@afterm.at/shared/balances';
+import type { Transfer } from '@afterm.at/shared/settle';
 import { money, shortName } from './look.ts';
 import { useT } from './i18n/index.tsx';
 

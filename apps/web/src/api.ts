@@ -1,7 +1,7 @@
-import type { Balances } from '@aftermath/shared/balances';
-import type { LedgerItem } from '@aftermath/shared/ledger';
-import type { Transfer } from '@aftermath/shared/settle';
-import type { FieldError } from '@aftermath/shared/split';
+import type { Balances } from '@afterm.at/shared/balances';
+import type { LedgerItem } from '@afterm.at/shared/ledger';
+import type { Transfer } from '@afterm.at/shared/settle';
+import type { FieldError } from '@afterm.at/shared/split';
 
 export class ApiError extends Error {
   status: number;

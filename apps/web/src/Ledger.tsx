@@ -1,5 +1,5 @@
-import type { LedgerItem } from '@aftermath/shared/ledger';
-import { type Expense, type Payment, allocate } from '@aftermath/shared/split';
+import type { LedgerItem } from '@afterm.at/shared/ledger';
+import { type Expense, type Payment, allocate } from '@afterm.at/shared/split';
 import type { Confirmation } from './api.ts';
 import { Avatar, Link } from './bits.tsx';
 import { ConfirmButton, StatusBadge } from './Confirm.tsx';

@@ -1,4 +1,4 @@
-import type { Expense, HistoryEntry, Payment, Revision } from '@aftermath/shared';
+import type { Expense, HistoryEntry, Payment, Revision } from '@afterm.at/shared';
 import type { Language } from './preferences.ts';
 
 /** A session the storage module calls XRPC through (an OAuthSession is one). */

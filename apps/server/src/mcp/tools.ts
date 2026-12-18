@@ -10,7 +10,7 @@ import {
   settle,
   splitMembers,
   usualCurrency
-} from '@aftermath/shared';
+} from '@afterm.at/shared';
 import { markSensitive } from '../telemetry/redact.ts';
 import type { AuthService } from '../auth/oauth.ts';
 import type { Expenses, LedgerView } from '../expenses/service.ts';
