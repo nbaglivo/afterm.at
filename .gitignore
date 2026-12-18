@@ -9,3 +9,5 @@ coverage/
 .data/
 .playwright-mcp/
 .claude/worktrees/
+.DS_Store
+.data-live/
