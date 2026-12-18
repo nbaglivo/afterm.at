@@ -110,3 +110,13 @@ npm run typecheck
 `apps/server/src/storage/README.md` records what was checked about the group
 host, and what still needs a live host. `docs/e2e.md` is the end-to-end check
 to run against `just dev`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as
+[SECURITY.md](SECURITY.md) explains.
+
+## License
+
+[AGPL-3.0-only](LICENSE). If you run a modified version for other people over a
+network, you must offer them its source.
