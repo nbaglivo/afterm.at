@@ -137,6 +137,7 @@ docker compose pull && docker compose up -d
 | `APP_DOMAIN` | Afterm.at's domain; the backend's `PUBLIC_URL` and `WEB_URL` |
 | `GROUP_HOST_DOMAIN` | the group host's domain; the backend's `GROUP_HOST_URL` |
 | `GROUP_CONSOLE_URL` | optional: the group host's console, e.g. `https://group.example.com`; group settings link there |
+| `DIRECTORY_URL` | optional: a gin directory, e.g. `https://directory.nbaglivo.dev`, used to find people's groups on other hosts; clearing it turns the feature off |
 | `HANDLE_RESOLVER` | resolves handles to DIDs, e.g. `https://bsky.social` |
 | `PLC_URL` | `https://plc.directory` |
 | `AFTERM_DATA` | host folder for OAuth sessions, default `/var/lib/afterm` |
