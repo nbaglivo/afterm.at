@@ -25,9 +25,13 @@ const serviceDid = (origin: string) => `did:web:${new URL(origin).hostname}`;
 
 type Opts = { signal: AbortSignal; max: number; bytes: { page: number; total: number } };
 
+/** A `random` that leaves the hosts in the order listed. */
+const asListed = () => 0.999;
+
 /** Hosts by origin, each answering with its list; identities by group DID. */
 function setup(input: {
-  hosts?: string[] | null | Promise<string[] | null>;
+  hosts?: string[] | null | Promise<string[] | null> | (() => string[] | Promise<string[]>);
+  random?: () => number;
   lists?: Record<string, GroupInfo[] | ((opts: Opts) => Promise<GroupInfo[]>)>;
   identities?: Record<string, Partial<Identity> | (() => Promise<Identity>)>;
   describe?: (origin: string, signal: AbortSignal | null | undefined) => Response | Promise<Response>;
@@ -37,7 +41,13 @@ function setup(input: {
   const listed: { user: string; hostDid: string; opts: Opts }[] = [];
   const resolved: string[] = [];
   const search = new GroupSearch({
-    directory: { hosts: async () => (input.hosts === undefined ? Object.keys(lists) : input.hosts) },
+    directory: {
+      hosts: async () => {
+        if (typeof input.hosts === 'function') return input.hosts();
+        return input.hosts === undefined ? Object.keys(lists) : input.hosts;
+      }
+    },
+    random: input.random ?? asListed,
     list: async (p, hostDid, opts) => {
       listed.push({ user: p.user, hostDid, opts });
       const answer = Object.entries(lists).find(([origin]) => serviceDid(origin) === hostDid)?.[1] ?? [];
@@ -73,12 +83,15 @@ async function recorded() {
   return telemetry.metrics();
 }
 
+const byOutcome = (a: Record<string, unknown>, b: Record<string, unknown>) => (String(a.outcome) < String(b.outcome) ? -1 : 1);
+
 async function outcomes() {
   const all = (await recorded()).flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
   const of = (name: string) =>
     all.filter((m) => m.descriptor.name === name).flatMap((m) => m.dataPoints as { attributes: Record<string, unknown> }[]);
   const requests = of('afterm.group_search.requests').map((p) => p.attributes);
-  expect(of('afterm.group_search.duration').map((p) => p.attributes)).toEqual(requests);
+  const seen = [...new Set(requests.map((a) => a.outcome))].sort();
+  expect(of('afterm.group_search.duration').map((p) => p.attributes).sort(byOutcome)).toEqual(seen.map((outcome) => ({ outcome })));
   return Object.fromEntries(requests.map((a) => [a.host, a.outcome]));
 }
 
@@ -297,6 +310,103 @@ describe('GroupSearch', () => {
     expect(most).toBe(6);
     expect(running).toBe(0);
     expect(s.described).toHaveLength(18);
+  });
+
+  it('asks the hosts in random order', async () => {
+    const hosts = ['https://1.test', 'https://2.test', 'https://3.test', 'https://4.test'];
+    const draws = [0, 0.5, 0.99];
+    const s = setup({ hosts, random: () => draws.shift()! });
+    await s.search.find(session());
+    // Each draw picks what goes last: 1 and 4 swap, then 2 and 3, then 3 stays.
+    expect(s.described).toEqual(['https://4.test', 'https://3.test', 'https://2.test', 'https://1.test']);
+    expect(hosts).toEqual(['https://1.test', 'https://2.test', 'https://3.test', 'https://4.test']);
+  });
+
+  it('asks an honest host on the second search when 18 listed first hang', async () => {
+    const slow = Array.from({ length: 18 }, (_, i) => `https://h${i}.test`);
+    const s = setup({
+      hosts: [...slow, A],
+      lists: { [A]: [{ did: 'did:plc:g1' }] },
+      identities: { 'did:plc:g1': {} },
+      describe: (origin) => (origin === A ? Response.json({ did: serviceDid(origin) }) : never())
+    });
+    const first = watch(s.search.find(session()));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(first.found).toEqual({ groups: [], incomplete: true });
+    expect(s.described).not.toContain(A);
+    s.search.forget(alice);
+    const second = watch(s.search.find(session()));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(s.described).toContain(A);
+    expect(second.found).toEqual({ groups: [{ did: 'did:plc:g1', host: 'a.test' }], incomplete: true });
+  });
+
+  /** One more search for alice, and the hosts it asked for a list, in order. */
+  async function again(s: ReturnType<typeof setup>) {
+    s.search.forget(alice);
+    s.listed.length = 0;
+    const state = watch(s.search.find(session()));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(state.found).toBeDefined();
+    return s.listed.map((l) => l.hostDid);
+  }
+  const [a, b] = [serviceDid(A), serviceDid(B)];
+
+  it('asks a host that timed out after the others, until it answers', async () => {
+    let answer = (): Promise<GroupInfo[]> => never();
+    const s = setup({ lists: { [A]: () => answer(), [B]: [] } });
+    expect(await again(s)).toEqual([a, b]);
+    expect(await again(s)).toEqual([b, a]);
+    answer = () => Promise.reject(new StorageError(500, 'InternalServerError'));
+    expect(await again(s)).toEqual([b, a]);
+    expect(await again(s)).toEqual([a, b]);
+  });
+
+  it('forgets that a host timed out once it leaves the list', async () => {
+    let hosts = [A, B];
+    const s = setup({ hosts: () => hosts, lists: { [A]: () => never(), [B]: [] } });
+    expect(await again(s)).toEqual([a, b]);
+    hosts = [B];
+    expect(await again(s)).toEqual([b]);
+    hosts = [A, B];
+    expect(await again(s)).toEqual([a, b]);
+  });
+
+  it('does not hold it against a host when the 15 s cut it off', async () => {
+    let wait = 12_000;
+    const s = setup({
+      hosts: () => new Promise((resolve) => setTimeout(() => resolve([A, B]), wait)),
+      lists: { [A]: () => never(), [B]: [] }
+    });
+    expect(await again(s)).toEqual([a, b]);
+    wait = 0;
+    expect(await again(s)).toEqual([a, b]);
+  });
+
+  it('asks at most 100 hosts, and is incomplete when there are more', async () => {
+    const hosts = Array.from({ length: 101 }, (_, i) => `https://h${i}.test`);
+    const most = setup({ hosts: hosts.slice(1) });
+    expect(await most.search.find(session())).toEqual({ groups: [], incomplete: false });
+    expect(most.described).toHaveLength(100);
+    const more = setup({ hosts });
+    expect(await more.search.find(session())).toEqual({ groups: [], incomplete: true });
+    expect(more.described).toHaveLength(100);
+  });
+
+  it('names 50 hosts in the metrics and counts the rest as other', async () => {
+    const hosts = Array.from({ length: 60 }, (_, i) => `https://h${i}.test`);
+    const s = setup({ hosts });
+    await s.search.find(session());
+    await s.search.find(session(bob));
+    const points = (await recorded())
+      .flatMap((r) => r.scopeMetrics)
+      .flatMap((m) => m.metrics)
+      .filter((m) => m.descriptor.name === 'afterm.group_search.requests')
+      .flatMap((m) => m.dataPoints as { attributes: Record<string, unknown>; value: number }[]);
+    expect(Object.fromEntries(points.map((p) => [p.attributes.host, p.value]))).toEqual({
+      ...Object.fromEntries(hosts.slice(0, 50).map((h) => [new URL(h).hostname, 2])),
+      other: 20
+    });
   });
 
   it('counts the wait for the host list in the 15 s', async () => {
