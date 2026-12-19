@@ -285,6 +285,8 @@ export const en = {
     moreSoon: 'More languages soon',
     moreComing: 'More languages are coming',
     moreComingNote: 'English and Spanish for now',
+    findTitle: 'Find my groups on other hosts',
+    findHint: 'Asks every group host we know of which groups you’re in. Each host sees your account’s address (DID).',
     animationsHint: 'Expense bubbles float up behind the overview, and the switches roll.',
     pastTitle: 'Past expenses',
     pastHint: 'Add the expenses you took part in before confirming existed to your personal history.',
@@ -412,7 +414,7 @@ export const en = {
   privacy: {
     link: 'Privacy',
     title: 'Privacy policy',
-    updated: 'Last updated 13 December 2026',
+    updated: 'Last updated 19 December 2026',
     intro: [
       'Afterm.at is a small app for sharing expenses with friends, housemates and travel groups. This page explains what Afterm.at keeps about you, where it keeps it, who else is involved and how to get it removed.',
       "The short version: Afterm.at keeps only what it needs to keep your groups' expenses, it shows no ads, it doesn't track you, and it doesn't sell or share your data."
@@ -441,7 +443,8 @@ export const en = {
             items: [
               'The expenses and payments in your groups: what each was for, any description, the amount and currency, the date, who paid, who shared it and who added it. Every change is kept too, so a group can see what was edited and by whom. Everyone in the group can see these.',
               'Which expenses you have confirmed.',
-              'If you connect an assistant: which assistant, when you connected it and when it was last used (see below).'
+              'If you connect an assistant: which assistant, when you connected it and when it was last used (see below).',
+              'Whether you asked us to find your groups on other hosts.'
             ]
           },
           {
@@ -478,6 +481,18 @@ export const en = {
         ]
       },
       {
+        title: 'Finding your groups on other hosts',
+        blocks: [
+          {
+            items: [
+              'This is off until you turn it on, on the home page or in Settings.',
+              'When it’s on, Afterm.at asks every group host listed in our public group directory (directory.nbaglivo.dev) which groups you’re in. Hosts are run by other people, and new ones can join the list. Each one sees your account’s address (DID), even if you have no groups there.',
+              'We store whether you turned it on. The groups we find are held in memory for up to an hour and never written down. Turning it off clears them at once.'
+            ]
+          }
+        ]
+      },
+      {
         title: "What we don't do",
         blocks: [
           {
@@ -504,7 +519,8 @@ export const en = {
                 text: ' (for example Bluesky), which holds your account, your preferences and your private history under its own privacy policy.'
               },
               { lead: "Bluesky's public profile service", text: ', which we ask for the names and avatars of people in your groups.' },
-              { lead: "Your assistant's provider", text: ', such as OpenAI or Anthropic, but only if you connect an assistant.' }
+              { lead: "Your assistant's provider", text: ', such as OpenAI or Anthropic, but only if you connect an assistant.' },
+              { lead: 'Other group hosts', text: ', but only if you turn on finding your groups, or connect a group that lives on one.' }
             ]
           }
         ]

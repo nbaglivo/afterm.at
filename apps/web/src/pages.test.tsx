@@ -1049,6 +1049,24 @@ describe('privacy policy', () => {
     expect(screen.getByText('afterm_session').tagName).toBe('CODE');
   });
 
+  it('explains the search for groups on other hosts', async () => {
+    browserLanguages(['es-AR']);
+    at('/privacy');
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Encontrar tus grupos en otros servidores' })).toBeTruthy();
+    expect(screen.getByText(/Otros servidores de grupos/)).toBeTruthy();
+    expect(screen.getByText('Última actualización: 19 de diciembre de 2026')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Finding your groups on other hosts' })).toBeTruthy();
+    expect(screen.getByText(/directory\.nbaglivo\.dev/)).toBeTruthy();
+    expect(screen.getByText(/Other group hosts/)).toBeTruthy();
+    expect(screen.getByText('Whether you asked us to find your groups on other hosts.')).toBeTruthy();
+    expect(screen.getByText('Last updated 19 December 2026')).toBeTruthy();
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles.indexOf('Finding your groups on other hosts')).toBe(titles.indexOf('Assistants (ChatGPT, Claude)') + 1);
+  });
+
   it('opens signed in too, without the app around it', async () => {
     at('/privacy');
     mockApi({ 'GET /api/me': { json: { did: alice, handle: 'alice.test' } } });

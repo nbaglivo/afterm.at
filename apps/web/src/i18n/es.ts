@@ -280,6 +280,9 @@ export const es: Dict = {
     moreSoon: 'Pronto, más idiomas',
     moreComing: 'Pronto habrá más idiomas',
     moreComingNote: 'Por ahora, inglés y español',
+    findTitle: 'Encontrar mis grupos en otros servidores',
+    findHint:
+      'Les pregunta a todos los servidores de grupos que conocemos en qué grupos estás. Cada servidor ve la dirección de tu cuenta (DID).',
     animationsHint: 'Las burbujas de gastos suben detrás del resumen y los interruptores ruedan.',
     pastTitle: 'Gastos anteriores',
     pastHint: 'Sumá a tu historial personal los gastos en los que participaste antes de que existiera la confirmación.',
@@ -407,7 +410,7 @@ export const es: Dict = {
   privacy: {
     link: 'Privacidad',
     title: 'Política de privacidad',
-    updated: 'Última actualización: 13 de diciembre de 2026',
+    updated: 'Última actualización: 19 de diciembre de 2026',
     intro: [
       'Afterm.at es una app chica para compartir gastos con amigos, gente con la que vivís o grupos de viaje. Esta página explica qué guarda Afterm.at sobre vos, dónde lo guarda, quién más interviene y cómo pedir que lo borremos.',
       'En resumen: Afterm.at guarda solo lo que necesita para llevar los gastos de tus grupos, no muestra publicidad, no te rastrea y no vende ni comparte tus datos.'
@@ -436,7 +439,8 @@ export const es: Dict = {
             items: [
               'Los gastos y pagos de tus grupos: para qué fue cada uno, la descripción si la hay, el monto y la moneda, la fecha, quién pagó, entre quiénes se dividió y quién lo agregó. También se guarda cada cambio, para que el grupo pueda ver qué se editó y quién lo hizo. Todo el grupo puede ver esto.',
               'Qué gastos confirmaste.',
-              'Si conectás un asistente: cuál es, cuándo lo conectaste y cuándo se usó por última vez (ver más abajo).'
+              'Si conectás un asistente: cuál es, cuándo lo conectaste y cuándo se usó por última vez (ver más abajo).',
+              'Si nos pediste encontrar tus grupos en otros servidores.'
             ]
           },
           {
@@ -468,6 +472,18 @@ export const es: Dict = {
               'Afterm.at recibe solo lo que el asistente manda para hacer eso: el grupo, el monto, para qué fue y entre quiénes se divide. Lo que le decís al asistente, y cómo se guarda, depende de quien lo ofrece y lo cubre su propia política de privacidad.',
               'Guardamos un registro de la conexión (el nombre del asistente, cuándo lo conectaste y cuándo se usó por última vez) y sus tokens de acceso. Los tokens se guardan solo cifrados (hasheados).',
               'Podés desconectar un asistente cuando quieras en Ajustes, en Asistentes conectados. Su acceso se corta en el momento. Cerrar sesión en Afterm.at no desconecta tus asistentes.'
+            ]
+          }
+        ]
+      },
+      {
+        title: 'Encontrar tus grupos en otros servidores',
+        blocks: [
+          {
+            items: [
+              'Esto está desactivado hasta que lo actives, en la página de inicio o en Ajustes.',
+              'Cuando está activado, Afterm.at les pregunta a todos los servidores de grupos de nuestro directorio público de grupos (directory.nbaglivo.dev) en qué grupos estás. Los servidores los administra otra gente, y pueden sumarse servidores nuevos a la lista. Cada uno ve la dirección de tu cuenta (DID), aunque no tengas grupos ahí.',
+              'Guardamos si lo activaste. Los grupos que encontramos quedan en memoria hasta una hora y nunca se escriben. Al desactivarlo se borran en el momento.'
             ]
           }
         ]
@@ -505,6 +521,10 @@ export const es: Dict = {
               {
                 lead: 'Quien ofrece tu asistente',
                 text: ', como OpenAI o Anthropic, solo si conectás un asistente.'
+              },
+              {
+                lead: 'Otros servidores de grupos',
+                text: ', pero solo si activás la búsqueda de tus grupos o conectás un grupo que vive en uno.'
               }
             ]
           }
