@@ -3,7 +3,10 @@ import { serve } from '@hono/node-server';
 import { Auth } from './auth/oauth.ts';
 import { FileStore } from './auth/store.ts';
 import { loadConfig } from './config.ts';
+import { HostDirectory } from './groups/directory.ts';
 import { GroupFinder } from './groups/finder.ts';
+import { GroupSearch } from './groups/search.ts';
+import { SqliteGroupSearch } from './storage/group-search.ts';
 import { oauthFetch } from './auth/oauth-fetch.ts';
 import { outboundFetch } from './groups/outbound-fetch.ts';
 import { OAuthStore } from './oauth/store.ts';
@@ -14,7 +17,7 @@ import { scheduleBackups } from './storage/backup.ts';
 import { openDatabase, SqliteLedger } from './storage/ledger-db.ts';
 import { MigratingLedger } from './storage/ledger.ts';
 import { CachedDirectory } from './storage/cached.ts';
-import { HostStorage, hostInfoFrom } from './storage/host.ts';
+import { actorGroups, HostStorage, hostInfoFrom } from './storage/host.ts';
 import { HistoryService } from './history/service.ts';
 import { SqliteConfirmations } from './storage/confirmations.ts';
 import { PdsHistory } from './storage/history.ts';
@@ -51,6 +54,18 @@ const ledger = new MigratingLedger(new SqliteLedger(db), storage);
 const history = new HistoryService(new SqliteConfirmations(db), new PdsHistory());
 const profiles = createProfiles();
 const oauthStore = new OAuthStore(db);
+const groupSearch = config.directoryUrl
+  ? {
+      choice: new SqliteGroupSearch(db),
+      search: new GroupSearch({
+        directory: new HostDirectory({ url: config.directoryUrl, fetch: outbound.fetch }),
+        list: (p, hostDid, opts) => actorGroups(auth.names, p, hostDid, opts),
+        resolve: (did) => auth.resolveIdentity(did),
+        fetch: outbound.fetch,
+        ownHost: config.groupHostUrl
+      })
+    }
+  : undefined;
 const resource = `${config.publicUrl}/mcp`;
 const app = createApp({
   auth,
@@ -60,6 +75,7 @@ const app = createApp({
   history,
   preferences: { getLanguage, setLanguage },
   config,
+  groupSearch,
   avatars: profiles.avatars,
   displayNames: profiles.displayNames,
   oauth: { store: oauthStore, issuer: config.publicUrl, resource, webUrl: config.webUrl },

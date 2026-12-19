@@ -24,6 +24,8 @@ import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup, DisplayNameLookup } from '../profiles.ts';
 import type { HistoryService } from '../history/service.ts';
 import type { GroupFinder } from '../groups/finder.ts';
+import type { GroupSearch } from '../groups/search.ts';
+import type { SqliteGroupSearch } from '../storage/group-search.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
@@ -69,6 +71,8 @@ type Deps = {
   oauth?: OAuthDeps;
   /** The MCP endpoint at /mcp; left out, it doesn't exist. */
   mcp?: McpDeps;
+  /** The person's choice and the search it allows; left out, there is no offer, switch or search. */
+  groupSearch?: { choice: Pick<SqliteGroupSearch, 'get' | 'set'>; search: Pick<GroupSearch, 'find' | 'forget'> };
 };
 const LOGIN_COOKIE = 'afterm_login';
 const RETURN_COOKIE = 'afterm_return';
@@ -116,7 +120,8 @@ export function createApp({
   preferencesTimeoutMs = 1500,
   historyTimeoutMs = 3000,
   oauth,
-  mcp
+  mcp,
+  groupSearch
 }: Deps) {
   const app = new Hono<Env>();
   const expenses = createExpenses({ auth, storage, ledger, history, historyTimeoutMs });
@@ -307,6 +312,7 @@ export function createApp({
 
   app.post('/api/logout', async (c) => {
     await auth.logout(c.get('user'));
+    groupSearch?.search.forget(c.get('user'));
     deleteCookie(c, SESSION_COOKIE, { path: '/' });
     return c.json({ ok: true });
   });
@@ -380,6 +386,37 @@ export function createApp({
     return c.json({ ...found, connected });
   });
 
+  app.get('/api/group-search', (c) =>
+    c.json({ search: groupSearch ? groupSearch.choice.get(c.get('user')) : 'unavailable' })
+  );
+
+  app.put('/api/group-search', async (c) => {
+    if (!groupSearch) return c.json({ error: 'NotFound' }, 404);
+    const user = c.get('user');
+    const { on } = await body(c);
+    if (typeof on !== 'boolean') return c.json({ error: 'InvalidRequest', message: 'on must be true or false' }, 400);
+    // Saved first: a search already running must find the choice changed when it returns.
+    groupSearch.choice.set(user, on);
+    if (!on) groupSearch.search.forget(user);
+    return c.json({ search: groupSearch.choice.get(user) });
+  });
+
+  // Groups on other hosts, only after a yes. Never stored: the result lives in GroupSearch's memory.
+  app.get('/api/found-groups', async (c) => {
+    if (!groupSearch) return c.json({ search: 'unavailable', groups: [], incomplete: false });
+    const user = c.get('user');
+    const agent = await auth.personalAgent(user);
+    if (!agent) return c.json({ error: 'AuthRequired' }, 401);
+    const connected = new Set(await auth.groupsOf(user));
+    // No await between reading the choice and starting the search, so an opt-out is not overtaken.
+    const before = groupSearch.choice.get(user);
+    if (before !== 'on') return c.json({ search: before, groups: [], incomplete: false });
+    const found = await groupSearch.search.find({ agent, user });
+    const after = groupSearch.choice.get(user);
+    if (after !== 'on') return c.json({ search: after, groups: [], incomplete: false });
+    return c.json({ search: after, groups: found.groups.filter((g) => !connected.has(g.did)), incomplete: found.incomplete });
+  });
+
   app.post('/api/leave/:group', async (c) => {
     const user = c.get('user');
     const agent = await auth.personalAgent(user);
@@ -389,6 +426,7 @@ export function createApp({
     const hostDid = await finder.hostServiceDid(group).catch(() => undefined);
     await storage.leaveGroup({ agent, user }, group, hostDid);
     storage.forget?.(group, user);
+    groupSearch?.search.forget(user);
     // Leaving is the only way a group goes from Afterm.
     await auth.dropGroup(user, group);
     return c.json({ ok: true });
