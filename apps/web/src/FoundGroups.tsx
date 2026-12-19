@@ -25,7 +25,8 @@ export function FoundGroups({ heading }: { heading: RefObject<HTMLHeadingElement
   const t = useT();
   const id = useId();
   const [view, setView] = useState<View>(HIDDEN);
-  // Whether the person said yes on this visit: only then are an empty result and a failure told.
+  // Whether the person said yes on this visit: only then are an empty result, a failure and
+  // hosts that didn't answer told on their own.
   const [asked, setAsked] = useState(false);
   const [all, setAll] = useState(false);
   const firstHidden = useRef<HTMLLIElement>(null);
@@ -41,7 +42,8 @@ export function FoundGroups({ heading }: { heading: RefObject<HTMLHeadingElement
     api.foundGroups().then(
       ({ search, groups, incomplete }) => {
         if (n !== visit.current) return;
-        const tell = groups.length > 0 || incomplete || justAsked;
+        // Some host may always fail: alone, that is no news on a later visit.
+        const tell = groups.length > 0 || justAsked;
         setView(search === 'on' && tell ? { kind: 'results', groups, incomplete } : HIDDEN);
       },
       (error) => {

@@ -128,7 +128,7 @@ function Fold({ id, open, children }: { id?: string; open: boolean; children: Re
 
 /**
  * Sends the browser to a group's host to sign in, and back to Home after. `busy` is the group on its way;
- * it stays set once the browser is leaving.
+ * it stays set once the browser is leaving, until the page is shown again from the page cache (Back).
  */
 export function useConnect(): {
   busy: string | null;
@@ -145,6 +145,13 @@ export function useConnect(): {
     return () => {
       mounted.current = false;
     };
+  }, []);
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted) setBusy(null);
+    };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
   }, []);
   const connect = (group: string) => {
     setBusy(group);

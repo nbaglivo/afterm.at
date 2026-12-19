@@ -33,6 +33,8 @@ function setup(input: {
   hosts?: string[] | null | Promise<string[] | null> | (() => string[] | Promise<string[]>);
   random?: () => number;
   lists?: Record<string, GroupInfo[] | ((opts: Opts) => Promise<GroupInfo[]>)>;
+  /** Answers for every host, in place of `lists`. */
+  list?: (hostDid: string) => Promise<GroupInfo[]>;
   identities?: Record<string, Partial<Identity> | (() => Promise<Identity>)>;
   describe?: (origin: string, signal: AbortSignal | null | undefined) => Response | Promise<Response>;
 }) {
@@ -50,6 +52,7 @@ function setup(input: {
     random: input.random ?? asListed,
     list: async (p, hostDid, opts) => {
       listed.push({ user: p.user, hostDid, opts });
+      if (input.list) return input.list(hostDid);
       const answer = Object.entries(lists).find(([origin]) => serviceDid(origin) === hostDid)?.[1] ?? [];
       return typeof answer === 'function' ? answer(opts) : answer;
     },
@@ -390,7 +393,7 @@ describe('GroupSearch', () => {
     const s = setup({ lists: { [A]: () => answer(), [B]: [] } });
     expect(await again(s)).toEqual([a, b]);
     expect(await again(s)).toEqual([b, a]);
-    answer = () => Promise.reject(new StorageError(500, 'InternalServerError'));
+    answer = () => Promise.reject(new StorageError(501, 'MethodNotImplemented'));
     expect(await again(s)).toEqual([b, a]);
     expect(await again(s)).toEqual([a, b]);
   });
@@ -399,10 +402,48 @@ describe('GroupSearch', () => {
     let hosts = [A, B];
     const s = setup({ hosts: () => hosts, lists: { [A]: () => never(), [B]: [] } });
     expect(await again(s)).toEqual([a, b]);
-    hosts = [B];
-    expect(await again(s)).toEqual([b]);
+    // Neither stays, so both are asked for their service DID again and the order shows.
+    hosts = [];
+    expect(await again(s)).toEqual([]);
     hosts = [A, B];
     expect(await again(s)).toEqual([a, b]);
+  });
+
+  it('asks a host for its service DID again after a failed list, but not after a timeout or a refusal', async () => {
+    let list = (): Promise<GroupInfo[]> => never();
+    let current = 'did:web:old.test';
+    const asked: string[] = [];
+    const s = setup({
+      hosts: [A],
+      describe: () => Response.json({ did: current }),
+      list: (hostDid) => {
+        asked.push(hostDid);
+        return list();
+      }
+    });
+    await again(s);
+    list = () => Promise.reject(new StorageError(501, 'MethodNotImplemented'));
+    await again(s);
+    expect(s.described).toHaveLength(1);
+    current = 'did:web:new.test';
+    list = () => Promise.reject(new StorageError(400, 'InvalidRequest'));
+    await again(s);
+    list = async () => [];
+    await again(s);
+    await again(s);
+    expect(asked).toEqual([...Array(3).fill('did:web:old.test'), 'did:web:new.test', 'did:web:new.test']);
+    expect(s.described).toHaveLength(2);
+  });
+
+  it('forgets the service DID of a host that leaves the list', async () => {
+    let hosts = [A, B];
+    const s = setup({ hosts: () => hosts, lists: { [A]: [], [B]: [] } });
+    await again(s);
+    hosts = [B];
+    await again(s);
+    hosts = [A, B];
+    await again(s);
+    expect(s.described).toEqual([A, B, A]);
   });
 
   it('does not hold it against a host when the 15 s cut it off', async () => {
@@ -494,9 +535,9 @@ describe('GroupSearch', () => {
 
   it('remembers for an hour, or 5 minutes when incomplete', async () => {
     const minutes = (n: number) => n * 60_000;
-    for (const [list, keep] of [
-      [async () => [], 60],
-      [() => Promise.reject(new Error('down')), 5]
+    for (const [list, keep, described] of [
+      [async () => [], 60, 1],
+      [() => Promise.reject(new Error('down')), 5, 2]
     ] as const) {
       const s = setup({ lists: { [A]: list } });
       const first = await s.search.find(session());
@@ -506,7 +547,7 @@ describe('GroupSearch', () => {
       await vi.advanceTimersByTimeAsync(1);
       await s.search.find(session());
       expect(s.listed).toHaveLength(2);
-      expect(s.described).toHaveLength(1);
+      expect(s.described).toHaveLength(described);
     }
   });
 

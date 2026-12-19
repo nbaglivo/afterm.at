@@ -160,10 +160,17 @@ describe('found groups', () => {
     expect(screen.getByText('Film club')).toBeTruthy();
     cleanup();
 
-    mockApi({ [SEARCH]: search('on'), [FOUND]: found([], true) });
+    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([], true) });
     render(<FoundGroups heading={heading} />);
+    await sayYes();
     expect(await screen.findByText(INCOMPLETE)).toBeTruthy();
-    expect(screen.queryByText(NONE)).toBeNull();
+    cleanup();
+
+    const calls = mockApi({ [SEARCH]: search('on'), [FOUND]: found([], true) });
+    const { container } = render(<FoundGroups heading={heading} />);
+    await waitFor(() => expect(calls.some((c) => c.key === FOUND)).toBe(true));
+    await settle();
+    expect(container.innerHTML).toBe('');
   });
 
   it('tells a failed search right after a yes, and not on a later visit', async () => {
@@ -211,6 +218,38 @@ describe('found groups', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://groups.grain.social/authorize'));
     expect(calls.at(-1)).toEqual({ key: connectKey(film.did), body: { from: 'home' } });
     expect(sessionStorage.getItem('afterm.connecting')).toBe(film.did);
+  });
+
+  it('lets the person connect again after coming back from the page cache', async () => {
+    mockApi({
+      [SEARCH]: search('on'),
+      [FOUND]: found([film, band]),
+      [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } }
+    });
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const { unmount } = render(
+      <StrictMode>
+        <FoundGroups heading={heading} />
+      </StrictMode>
+    );
+    const show = (persisted: boolean) =>
+      act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    show(false);
+    expect(button('Connect Band fund').disabled).toBe(true);
+    show(true);
+    expect(button('Connect Film club').disabled).toBe(false);
+    expect(button('Connect Film club').getAttribute('aria-busy')).toBeNull();
+    expect(button('Connect Band fund').disabled).toBe(false);
+
+    unmount();
+    const listeners = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([type]) => type === 'pageshow').map(([, fn]) => fn);
+    expect(listeners(add).length).toBeGreaterThan(0);
+    expect(listeners(remove)).toEqual(listeners(add));
+    add.mockRestore();
+    remove.mockRestore();
   });
 
   it('tells a connect that failed and lets the person try again', async () => {
