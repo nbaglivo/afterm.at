@@ -3,6 +3,7 @@ import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.t
 import { AssistantsCard } from './AssistantsCard.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
 import { HeroBubbles } from './Flourish.tsx';
+import { FoundGroups } from './FoundGroups.tsx';
 import { GroupTiles, type TilesInitial, connecting } from './GroupTiles.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
@@ -212,6 +213,7 @@ export function Home({ me }: { me: string }) {
             ))}
           </div>
         )}
+        <FoundGroups />
         <GroupTiles groups={groups ?? []} initial={initial} />
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}

@@ -133,6 +133,17 @@ export const en = {
     notMember: (name: string) => `You’re not in ${name}.`,
     footnote: 'Connect takes you to the group’s host to sign in, then back here. Nothing is added to the group.'
   },
+  found: {
+    offerTitle: 'Find your groups on other hosts',
+    offerText:
+      'We’ll ask every group host we know of, including ones added later, which groups you’re in. Each host will see your account’s address (DID), even if you have no groups there. You can turn this off in Settings.',
+    find: 'Find my groups',
+    notNow: 'Not now',
+    title: 'Found on other hosts',
+    searching: 'Looking for your groups…',
+    none: 'No other groups found.',
+    incomplete: 'Some hosts didn’t answer. You can still connect a group with its handle.'
+  },
   newGroup: {
     title: 'Start a group',
     intro: 'The group gets its own handle and keeps its own private ledger. You can invite people once it exists.',

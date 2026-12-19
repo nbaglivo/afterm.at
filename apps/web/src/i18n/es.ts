@@ -128,6 +128,17 @@ export const es: Dict = {
     notMember: (name: string) => `No estás en ${name}.`,
     footnote: 'Conectar te lleva al servidor del grupo para ingresar, y después te trae de vuelta. No se agrega nada al grupo.'
   },
+  found: {
+    offerTitle: 'Encontrá tus grupos en otros servidores',
+    offerText:
+      'Les vamos a preguntar a todos los servidores de grupos que conocemos, incluidos los que se sumen más adelante, en qué grupos estás. Cada servidor va a ver la dirección de tu cuenta (DID), aunque no tengas grupos ahí. Podés desactivarlo en Ajustes.',
+    find: 'Buscar mis grupos',
+    notNow: 'Ahora no',
+    title: 'Encontrados en otros servidores',
+    searching: 'Buscando tus grupos…',
+    none: 'No encontramos otros grupos.',
+    incomplete: 'Algunos servidores no respondieron. Igual podés conectar un grupo con su handle.'
+  },
   newGroup: {
     title: 'Creá un grupo',
     intro: 'El grupo tiene su propio handle y lleva su propio registro privado. Cuando exista, podés invitar gente.',
