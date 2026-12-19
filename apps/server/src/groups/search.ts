@@ -10,9 +10,10 @@ import type { Identity } from './finder.ts';
 export type FoundGroup = { did: string; handle?: string; displayName?: string; host: string };
 export type Found = { groups: FoundGroup[]; incomplete: boolean };
 
+type ListOptions = { signal: AbortSignal; max: number; bytes: { page: number; total: number } };
 type Deps = {
   directory: Pick<HostDirectory, 'hosts'>;
-  list: (p: PersonalSession, hostDid: string, opts: { signal: AbortSignal; max: number }) => Promise<GroupInfo[]>;
+  list: (p: PersonalSession, hostDid: string, opts: ListOptions) => Promise<GroupInfo[]>;
   resolve: (did: string) => Promise<Identity>;
   /** The guarded outbound fetch, for describeServer. */
   fetch: typeof fetch;
@@ -26,7 +27,9 @@ const TOTAL_MS = 15_000;
 const HOST_MS = 5000;
 const HOSTS_AT_ONCE = 6;
 const GROUPS_AT_ONCE = 6;
-const MAX_GROUPS = 500;
+const MAX_GROUPS = 100;
+/** Of a host's answers, unpacked: a small compressed answer can unpack to one that fills the memory. */
+const MAX_BYTES = { page: 256 * 1024, total: 1024 * 1024 };
 const MAX_NAME = 64;
 /** One grapheme can hold any number of combining marks, so graphemes alone don't limit the size. */
 const MAX_NAME_UNITS = 1000;
@@ -111,7 +114,7 @@ export class GroupSearch {
     let unresolved = false;
     try {
       const hostDid = await this.serviceDid(origin, turn.signal);
-      const listed = await until(turn.signal, this.deps.list(p, hostDid, { signal: turn.signal, max: MAX_GROUPS }));
+      const listed = await until(turn.signal, this.deps.list(p, hostDid, { signal: turn.signal, max: MAX_GROUPS, bytes: MAX_BYTES }));
       const finished = await pool([...claims(listed)], GROUPS_AT_ONCE, turn.signal, async ([did, displayName]) => {
         try {
           const { handle, pds } = await until(turn.signal, this.deps.resolve(did));
