@@ -2,6 +2,8 @@ import { context, trace } from '@opentelemetry/api';
 import { isTracingSuppressed } from '@opentelemetry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StorageError } from '../storage/errors.ts';
+import { actorGroups } from '../storage/host.ts';
+import { namesFor } from '../storage/names.ts';
 import type { GroupInfo, PersonalSession } from '../storage/types.ts';
 import { captureLogs, setupTestTelemetry } from '../telemetry/testing.test-util.ts';
 import type { Identity } from './finder.ts';
@@ -21,7 +23,7 @@ const session = (user = alice): PersonalSession => ({
 const never = <T>() => new Promise<T>(() => {});
 const serviceDid = (origin: string) => `did:web:${new URL(origin).hostname}`;
 
-type Opts = { signal: AbortSignal; max: number };
+type Opts = { signal: AbortSignal; max: number; bytes: { page: number; total: number } };
 
 /** Hosts by origin, each answering with its list; identities by group DID. */
 function setup(input: {
@@ -113,9 +115,9 @@ describe('GroupSearch', () => {
       incomplete: false
     });
     expect(s.described).toEqual([A, B]);
-    expect(s.listed.map((l) => [l.user, l.hostDid, l.opts.max])).toEqual([
-      [alice, 'did:web:a.test', 500],
-      [alice, 'did:web:b.test', 500]
+    expect(s.listed.map((l) => [l.user, l.hostDid, l.opts.max, l.opts.bytes])).toEqual([
+      [alice, 'did:web:a.test', 100, { page: 256 * 1024, total: 1024 * 1024 }],
+      [alice, 'did:web:b.test', 100, { page: 256 * 1024, total: 1024 * 1024 }]
     ]);
     expect(await outcomes()).toEqual({ 'a.test': 'ok', 'b.test': 'ok' });
   });
@@ -176,6 +178,24 @@ describe('GroupSearch', () => {
   it('is incomplete when a host refuses', async () => {
     const s = setup({ lists: { [A]: () => Promise.reject(new StorageError(500, 'InternalServerError')) } });
     expect(await s.search.find(session())).toEqual({ groups: [], incomplete: true });
+    expect(await outcomes()).toEqual({ 'a.test': 'error' });
+  });
+
+  it('counts a host past the size limits as an error', async () => {
+    let pages = 0;
+    const agent = {
+      did: alice,
+      fetchHandler: async () => Response.json({ cursor: String(++pages), groups: [{ did: 'did:plc:g1', displayName: 'a'.repeat(200 * 1024) }] })
+    };
+    const search = new GroupSearch({
+      directory: { hosts: async () => [A] },
+      list: (p, hostDid, opts) => actorGroups(namesFor('org.atgrp'), p, hostDid, opts),
+      resolve: async (did) => ({ did, pds: A }),
+      fetch: (async () => Response.json({ did: serviceDid(A) })) as typeof fetch,
+      ownHost: OWN
+    });
+    expect(await search.find({ user: alice, agent })).toEqual({ groups: [], incomplete: true });
+    expect(pages).toBe(6);
     expect(await outcomes()).toEqual({ 'a.test': 'error' });
   });
 

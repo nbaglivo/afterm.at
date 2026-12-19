@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { readLimited } from '../read-limited.ts';
 import { type OAuthClient, type OAuthStore, hashToken } from './store.ts';
 
 export type ClientError = {
@@ -107,24 +108,6 @@ const isPrivateHost = (hostname: string): boolean => {
     return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith('::ffff:');
   }
   return isPrivateIPv4(h);
-};
-
-const readLimited = async (res: Response, limit: number): Promise<string | null> => {
-  if (!res.body) return null;
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks).toString('utf8');
 };
 
 export async function fetchCimd(clientId: string, fetch: typeof globalThis.fetch = globalThis.fetch): Promise<OAuthClient | null> {

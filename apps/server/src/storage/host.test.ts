@@ -207,6 +207,21 @@ describe('HostStorage as the person', () => {
     expect(calls).toHaveLength(5);
   });
 
+  it('limits the size of a page and of the whole list', async () => {
+    const page = (size: number) => ({
+      'org.atgrp.internal.getActorGroups': () => ({ json: { cursor: 'more', groups: [{ did: group, displayName: 'a'.repeat(size) }] } })
+    });
+    const list = (agent: Agent, total: number) =>
+      actorGroups(namesFor('org.atgrp'), { agent, user: bob }, hostDid, { max: 100, bytes: { page: 2000, total } });
+    const big = fakeAgent(bob, page(2000));
+    await expect(list(big.agent, 10_000)).rejects.toMatchObject({ error: 'ResponseTooLarge' });
+    expect(big.calls).toHaveLength(1);
+    const many = fakeAgent(bob, page(1000));
+    await expect(list(many.agent, 5000)).rejects.toMatchObject({ error: 'ResponseTooLarge' });
+    expect(many.calls).toHaveLength(5);
+    expect(await list(fakeAgent(bob, page(10)).agent, 1_000_000)).toHaveLength(100);
+  });
+
   it('proxies to the given host', async () => {
     const { agent, calls } = fakeAgent(bob);
     await actorGroups(namesFor('org.atgrp'), { agent, user: bob }, 'did:web:other.test');

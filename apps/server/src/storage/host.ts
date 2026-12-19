@@ -159,18 +159,27 @@ export class HostStorage implements GroupStorage, LegacyLedgerReader {
   }
 }
 
-/** The groups a person is in on the host with the service DID `hostDid`, asked through their PDS: all, or the first `max`. */
+/**
+ * The groups a person is in on the host with the service DID `hostDid`, asked through their PDS: all, or the first `max`.
+ * With `bytes`, a page or a whole list over its size is refused.
+ */
 export async function actorGroups(
   n: Names,
   { agent, user }: PersonalSession,
   hostDid: string,
-  { signal, max = Infinity }: { signal?: AbortSignal; max?: number } = {}
+  { signal, max = Infinity, bytes }: { signal?: AbortSignal; max?: number; bytes?: { page: number; total: number } } = {}
 ): Promise<GroupInfo[]> {
   const out: GroupInfo[] = [];
   const proxy = `${hostDid}#atgrp`;
+  let left = bytes?.total ?? 0;
   let cursor: string | undefined;
   do {
-    const page = await xrpc(agent, n.getActorGroups, { params: { actor: user, limit: '100', cursor }, proxy, signal });
+    const page = await xrpc(agent, n.getActorGroups, {
+      params: { actor: user, limit: '100', cursor },
+      proxy,
+      signal,
+      ...(bytes ? { maxBytes: Math.min(bytes.page, left), onBytes: (size) => (left -= size) } : {})
+    });
     for (const g of page.groups ?? []) {
       out.push({ did: g.did, handle: g.handle, ...(g.displayName ? { displayName: g.displayName } : {}) });
       if (out.length >= max) return out;
