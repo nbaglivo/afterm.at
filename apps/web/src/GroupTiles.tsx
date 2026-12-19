@@ -138,6 +138,14 @@ export function useConnect(): {
 } {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // Set on every mount, so it also holds when StrictMode runs the effect twice.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const connect = (group: string) => {
     setBusy(group);
     setError(null);
@@ -145,6 +153,7 @@ export function useConnect(): {
     api.connect(group, 'home').then(
       (r) => go(r.url),
       (e) => {
+        if (!mounted.current) return;
         setError(e);
         setBusy(null);
       }
