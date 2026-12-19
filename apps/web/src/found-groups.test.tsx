@@ -27,6 +27,10 @@ const heading = createRef<HTMLHeadingElement>();
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 /** Lets every answer already given arrive. */
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+/** Waits for the focus: an effect moves it, which may run after the DOM has changed. */
+const focusOn = (element: () => Element) => waitFor(() => expect(document.activeElement).toBe(element()));
+/** Runs the effects of what already shows: React runs those still pending before it renders anything else. */
+const runEffects = () => void render(<></>);
 const sayYes = async () => fireEvent.click(await screen.findByRole('button', { name: 'Find my groups' }));
 
 /** Holds back the answers to a path until the returned function is called. */
@@ -104,7 +108,7 @@ describe('found groups', () => {
     await sayYes();
     const live = (await screen.findByText('Looking for your groups…')).closest('[aria-live="polite"]');
     expect(live).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Found on other hosts' }));
+    await focusOn(() => screen.getByRole('heading', { name: 'Found on other hosts' }));
     release();
     expect((await screen.findByText('Film club')).closest('[aria-live="polite"]')).toBe(live);
     expect(screen.queryByText('Looking for your groups…')).toBeNull();
@@ -112,13 +116,17 @@ describe('found groups', () => {
 
   it('searches on load once turned on, leaving focus alone', async () => {
     const calls = mockApi({ [SEARCH]: search('on'), [FOUND]: found([film]) });
+    const release = hold('/api/found-groups');
     render(
       <StrictMode>
         <FoundGroups heading={heading} />
       </StrictMode>
     );
-    expect(await screen.findByText('Film club')).toBeTruthy();
+    await screen.findByText('Looking for your groups…');
+    runEffects();
     expect(document.activeElement).toBe(document.body);
+    release();
+    expect(await screen.findByText('Film club')).toBeTruthy();
     expect(calls.filter((c) => c.key === FOUND)).toHaveLength(1);
   });
 
@@ -288,12 +296,13 @@ describe('found groups', () => {
     );
     const more = await screen.findByRole('button', { name: 'Show 3 more' });
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
+    runEffects();
     expect(document.activeElement).toBe(document.body);
     more.focus();
     fireEvent.click(more);
     expect(screen.getAllByRole('listitem')).toHaveLength(8);
     expect(screen.queryByRole('button', { name: /more/ })).toBeNull();
-    expect(document.activeElement).toBe(button('Connect Group 6'));
+    await focusOn(() => button('Connect Group 6'));
   });
 
   it('shows 5 groups without a button for more', async () => {
@@ -347,7 +356,7 @@ describe('Home', () => {
     render(<Home me="did:plc:me" />);
     await press('Not now');
     await gone();
-    expect(document.activeElement).toBe(yourGroups());
+    await focusOn(yourGroups);
   });
 
   it.each([
@@ -358,7 +367,7 @@ describe('Home', () => {
     render(<Home me="did:plc:me" />);
     await press('Find my groups');
     await gone();
-    expect(document.activeElement).toBe(yourGroups());
+    await focusOn(yourGroups);
   });
 
   it.each([
@@ -369,12 +378,17 @@ describe('Home', () => {
     render(<Home me="did:plc:me" />);
     await screen.findByText('Not now');
     const release = hold('/api/group-search');
+    const releaseFound = hold('/api/found-groups');
     await press(name);
     const tile = button('Start a new group');
     tile.focus();
     release();
     if (name === 'Not now') await gone();
-    else await screen.findByText('Film club');
+    else await screen.findByText('Looking for your groups…');
+    runEffects();
+    expect(document.activeElement).toBe(tile);
+    releaseFound();
+    await settle();
     expect(document.activeElement).toBe(tile);
   });
 
@@ -385,6 +399,7 @@ describe('Home', () => {
     await screen.findByText('Looking for your groups…');
     release();
     await gone();
+    runEffects();
     expect(document.activeElement).toBe(document.body);
   });
 });
