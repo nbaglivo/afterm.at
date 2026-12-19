@@ -54,7 +54,7 @@ describe('OAuthStore', () => {
       PRAGMA user_version = 2;`);
     v2.close();
     const migrated = openDatabase(path);
-    expect(migrated.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(migrated.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
     expect(migrated.prepare('SELECT group_did FROM migrated_groups').all()).toEqual([{ group_did: 'g' }]);
     expect(migrated.prepare('SELECT COUNT(*) AS n FROM oauth_tokens').get()).toEqual({ n: 0 });
     migrated.close();

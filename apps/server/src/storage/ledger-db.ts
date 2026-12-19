@@ -144,6 +144,23 @@ export function openDatabase(path: string): DatabaseSync {
       throw e;
     }
   }
+  if (version < 4) {
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+        CREATE TABLE group_search (
+          user_did TEXT PRIMARY KEY,
+          enabled INTEGER NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+      db.exec('PRAGMA user_version = 4');
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
   return db;
 }
 
