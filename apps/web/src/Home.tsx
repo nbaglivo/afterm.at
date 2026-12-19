@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
 import { AssistantsCard } from './AssistantsCard.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
@@ -104,6 +104,7 @@ export function Home({ me }: { me: string }) {
     api.invites().then((r) => setInvites(r.invites), () => setInvites([]));
   }, []);
 
+  const yourGroups = useRef<HTMLHeadingElement>(null);
   const [accepting, setAccepting] = useState<string | null>(null);
   const accept = (i: Invite) => {
     setAccepting(i.group.did);
@@ -195,7 +196,9 @@ export function Home({ me }: { me: string }) {
       )}
 
       <section className="stack-sm">
-        <h2 className="display md">{dict.home.yourGroups}</h2>
+        <h2 ref={yourGroups} tabIndex={-1} className="display md">
+          {dict.home.yourGroups}
+        </h2>
         {groups === null ? (
           <GroupCardsSkeleton />
         ) : groups.length === 0 ? (
@@ -213,7 +216,7 @@ export function Home({ me }: { me: string }) {
             ))}
           </div>
         )}
-        <FoundGroups />
+        <FoundGroups heading={yourGroups} />
         <GroupTiles groups={groups ?? []} initial={initial} />
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { type FoundGroup, api } from './api.ts';
 import { Avatar, Button } from './bits.tsx';
 import { PreviewSkeleton, useConnect } from './GroupTiles.tsx';
@@ -16,9 +16,10 @@ const HIDDEN: View = { kind: 'hidden' };
 
 /**
  * A person's groups on other hosts: the offer to look for them, then what was found. Hosts are only
- * asked once the search is known to be on. Takes no room when there is nothing to say.
+ * asked once the search is known to be on. Takes no room when there is nothing to say. `heading` takes the
+ * focus when the section goes away because of a button pressed in it.
  */
-export function FoundGroups() {
+export function FoundGroups({ heading }: { heading: RefObject<HTMLHeadingElement | null> }) {
   const t = useT();
   const id = useId();
   const [view, setView] = useState<View>(HIDDEN);
@@ -26,6 +27,7 @@ export function FoundGroups() {
   const [asked, setAsked] = useState(false);
   const { busy, error: connectError, connect } = useConnect();
   const title = useRef<HTMLHeadingElement>(null);
+  const pressed = useRef(false);
   // Changes when the section goes away, so answers that arrive later are dropped.
   const visit = useRef(0);
 
@@ -59,13 +61,17 @@ export function FoundGroups() {
     };
   }, []);
 
-  // The button just pressed is gone: the focus goes to the title of what replaced it.
+  // The button just pressed is gone: the focus goes to the title of what replaced it, or to the heading
+  // above when nothing did, without scrolling there. A focus the person moved elsewhere stays.
   useEffect(() => {
-    if (asked) title.current?.focus();
-  }, [asked]);
+    if (!pressed.current || (document.activeElement && document.activeElement !== document.body)) return;
+    if (view.kind === 'searching') title.current?.focus();
+    else if (view.kind === 'hidden') heading.current?.focus({ preventScroll: true });
+  }, [view.kind, heading]);
 
   const choose = (on: boolean) => {
     const n = visit.current;
+    pressed.current = true;
     setView({ kind: 'offer', saving: on ? 'yes' : 'no', error: null });
     api.setGroupSearch(on).then(
       ({ search }) => {
