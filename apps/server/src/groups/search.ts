@@ -19,6 +19,7 @@ type Deps = {
   fetch: typeof fetch;
   /** Skipped: /api/groups already asks it. */
   ownHost: string;
+  random?: () => number;
 };
 type Outcome = 'ok' | 'unsupported' | 'timeout' | 'error';
 type Entry = { found: Promise<Found>; forgotten: AbortController; expiry?: NodeJS.Timeout };
@@ -26,6 +27,9 @@ type Entry = { found: Promise<Found>; forgotten: AbortController; expiry?: NodeJ
 const TOTAL_MS = 15_000;
 const HOST_MS = 5000;
 const HOSTS_AT_ONCE = 6;
+const MAX_HOSTS = 100;
+/** Anyone can list a host, so only this many names become metric labels. */
+const MAX_LABELS = 50;
 const GROUPS_AT_ONCE = 6;
 const MAX_GROUPS = 100;
 /** Of a host's answers, unpacked: a small compressed answer can unpack to one that fills the memory. */
@@ -44,11 +48,16 @@ export class GroupSearch {
   private readonly deps: Deps;
   private readonly ownOrigin: string;
   private readonly serviceDids = new Map<string, string>();
+  private readonly random: () => number;
+  /** Origins that used up their turn the last time, without those that left the list. */
+  private readonly slow = new Set<string>();
+  private readonly labels = new Set<string>();
   private readonly cache = new Map<string, Entry>();
 
   constructor(deps: Deps) {
     this.deps = deps;
     this.ownOrigin = new URL(deps.ownHost).origin;
+    this.random = deps.random ?? Math.random;
   }
 
   /** Never rejects. Calls for the same person share one search and its result. */
@@ -85,9 +94,11 @@ export class GroupSearch {
     try {
       const hosts = await until(total.signal, this.deps.directory.hosts());
       if (!hosts) return { groups: [], incomplete: true };
-      const others = hosts.filter((host) => new URL(host).origin !== this.ownOrigin);
-      const finished = await pool(others, HOSTS_AT_ONCE, total.signal, async (host) => {
-        if (!(await this.ask(p, host, total.signal, forgotten, groups))) incomplete = true;
+      const others = [...new Set(hosts.map((host) => new URL(host).origin))].filter((origin) => origin !== this.ownOrigin);
+      const asked = this.inOrder(others).slice(0, MAX_HOSTS);
+      if (asked.length < others.length) incomplete = true;
+      const finished = await pool(asked, HOSTS_AT_ONCE, total.signal, async (origin) => {
+        if (!(await this.ask(p, origin, total.signal, forgotten, groups))) incomplete = true;
       });
       if (!finished) incomplete = true;
     } catch {
@@ -99,15 +110,31 @@ export class GroupSearch {
     return { groups: [...groups.values()].sort(byName), incomplete };
   }
 
+  /**
+   * Random, so no host can count on being asked before the 15 s run out; hosts that were slow the
+   * last time go after all the others, so they can't keep those from being asked.
+   */
+  private inOrder(origins: string[]): string[] {
+    const listed = new Set(origins);
+    for (const origin of this.slow) if (!listed.has(origin)) this.slow.delete(origin);
+    const mixed = shuffled(origins, this.random);
+    return [...mixed.filter((origin) => !this.slow.has(origin)), ...mixed.filter((origin) => this.slow.has(origin))];
+  }
+
+  private label(hostname: string): string {
+    if (this.labels.size < MAX_LABELS) this.labels.add(hostname);
+    return this.labels.has(hostname) ? hostname : 'other';
+  }
+
   /** Adds the person's groups on one host to `groups`. False when some may be missing. */
   private async ask(
     p: PersonalSession,
-    host: string,
+    origin: string,
     total: AbortSignal,
     forgotten: AbortSignal,
     groups: Map<string, FoundGroup>
   ): Promise<boolean> {
-    const { origin, hostname } = new URL(host);
+    const { hostname } = new URL(origin);
     const started = performance.now();
     const turn = deadline(HOST_MS, total);
     let outcome: Outcome = 'ok';
@@ -133,9 +160,11 @@ export class GroupSearch {
     }
     // Cut off by forget, not by the host being slow.
     if (forgotten.aborted) return false;
-    const attributes = { host: hostname, outcome };
-    groupSearchRequests.add(1, attributes);
-    groupSearchDuration.record(performance.now() - started, attributes);
+    if (outcome !== 'timeout') this.slow.delete(origin);
+    // Cut off by the 15 s, it may not have had its whole turn: that says nothing about the host.
+    else if (!total.aborted) this.slow.add(origin);
+    groupSearchRequests.add(1, { host: this.label(hostname), outcome });
+    groupSearchDuration.record(performance.now() - started, { outcome });
     return !unresolved && (outcome === 'ok' || outcome === 'unsupported');
   }
 
@@ -181,6 +210,15 @@ function shortName(name: unknown): string {
 
 const label = (g: FoundGroup) => g.displayName ?? g.handle ?? g.did;
 const byName = (a: FoundGroup, b: FoundGroup) => label(a).localeCompare(label(b)) || (a.did < b.did ? -1 : 1);
+
+function shuffled<T>(items: T[], random: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
 
 /** A signal that aborts after `ms`, or with its parent. */
 function deadline(ms: number, parent?: AbortSignal): { signal: AbortSignal; clear(): void } {
