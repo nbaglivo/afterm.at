@@ -9,6 +9,8 @@ export type Config = {
   groupConsoleUrl?: string;
   plcDirectoryUrl: string;
   handleResolver?: string;
+  /** A gin directory, used to find a person's groups on other hosts. */
+  directoryUrl?: string;
   cookieSecret: string;
   /** A private ES256 JWK, required when publicUrl is https. */
   privateKeyJwk?: string;
@@ -38,6 +40,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST ?? '127.0.0.1'
   };
   if (env.GROUP_CONSOLE_URL) config.groupConsoleUrl = env.GROUP_CONSOLE_URL;
+  if (env.DIRECTORY_URL) config.directoryUrl = env.DIRECTORY_URL;
   if (env.HANDLE_RESOLVER) config.handleResolver = env.HANDLE_RESOLVER;
   if (env.PRIVATE_KEY_JWK) config.privateKeyJwk = env.PRIVATE_KEY_JWK;
   if (publicUrl.startsWith('https:') && !config.privateKeyJwk) {

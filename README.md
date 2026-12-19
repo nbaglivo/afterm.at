@@ -54,6 +54,7 @@ private JWK); its metadata is at `/oauth-client-metadata.json`.
 | `GROUP_CONSOLE_URL` | none (the group host's web console; groups on the host link to their page there) |
 | `PLC_URL` | `https://plc.directory` |
 | `HANDLE_RESOLVER` | none (an XRPC service that resolves handles, e.g. the PDS) |
+| `DIRECTORY_URL` | none (a gin directory, to find people's groups on other hosts; empty turns it off) |
 | `COOKIE_SECRET` | required, 32+ chars |
 | `PRIVATE_KEY_JWK` | required for https |
 | `DATA_DIR` | `.data` (OAuth session state, `afterm.db` with the ledger, and `backups/`) |
