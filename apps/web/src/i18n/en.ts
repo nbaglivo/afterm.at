@@ -141,6 +141,7 @@ export const en = {
     notNow: 'Not now',
     title: 'Found on other hosts',
     searching: 'Looking for your groups…',
+    showMore: (count: number) => `Show ${count} more`,
     none: 'No other groups found.',
     incomplete: 'Some hosts didn’t answer. You can still connect a group with its handle.'
   },

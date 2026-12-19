@@ -1194,6 +1194,19 @@ describe('searching other hosts for a person\'s groups', () => {
     expect(find).toHaveBeenCalled();
   });
 
+  it('lets hosts take turns with the groups left', async () => {
+    withSearch();
+    choice.set(alice, true);
+    const on = (host: string, ...names: string[]) =>
+      names.map((name) => ({ did: `did:plc:${name}`.padEnd(32, '0'), displayName: name, host }));
+    const [big, small] = [on('big.test', 'a1', 'a2', 'a3', 'a4'), on('small.test', 'b1', 'b2', 'b3')];
+    find.mockResolvedValue({ groups: [big[0]!, small[0]!, big[1]!, small[1]!, big[2]!, small[2]!, big[3]!], incomplete: false });
+    auth.connect(alice, small[0]!.did);
+    auth.connect(alice, small[1]!.did);
+    const body = await (await as(alice).get('/api/found-groups')).json();
+    expect(body.groups.map((g: { displayName: string }) => g.displayName)).toEqual(['a1', 'b3', 'a2', 'a3', 'a4']);
+  });
+
   it('leaves out a group connected while the search ran', async () => {
     withSearch();
     choice.set(alice, true);

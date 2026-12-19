@@ -136,6 +136,7 @@ export const es: Dict = {
     notNow: 'Ahora no',
     title: 'Encontrados en otros servidores',
     searching: 'Buscando tus grupos…',
+    showMore: (count: number) => `Mostrar ${count} más`,
     none: 'No encontramos otros grupos.',
     incomplete: 'Algunos servidores no respondieron. Igual podés conectar un grupo con su handle.'
   },

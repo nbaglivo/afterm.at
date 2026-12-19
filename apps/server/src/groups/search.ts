@@ -107,7 +107,7 @@ export class GroupSearch {
       total.clear();
     }
     if (forgotten.aborted) return { groups: [], incomplete: true };
-    return { groups: [...groups.values()].sort(byName), incomplete };
+    return { groups: inTurns([...groups.values()]), incomplete };
   }
 
   /**
@@ -195,9 +195,14 @@ function claims(listed: unknown): Map<string, string> {
 
 const segmenter = new Intl.Segmenter();
 
+/** Control characters, and those that change the direction of the text around them. */
+const UNWANTED = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+/** Anything that isn't blank: zero-width characters stay in a name, but don't make one. */
+const VISIBLE = /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\u2800\uFFF9-\uFFFB]/u;
+
 function shortName(name: unknown): string {
   if (typeof name !== 'string') return '';
-  let text = name.trim();
+  let text = name.replace(UNWANTED, '').trim();
   if (text.length > MAX_NAME_UNITS) text = text.slice(0, MAX_NAME_UNITS).replace(/[\uD800-\uDBFF]$/, '');
   let out = '';
   let length = 0;
@@ -205,7 +210,7 @@ function shortName(name: unknown): string {
     if (length++ === MAX_NAME) break;
     out += segment;
   }
-  return out;
+  return VISIBLE.test(out) ? out : '';
 }
 
 const label = (g: FoundGroup) => g.displayName ?? g.handle ?? g.did;
@@ -218,6 +223,23 @@ function shuffled<T>(items: T[], random: () => number): T[] {
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out;
+}
+
+/**
+ * The first group of each host by name, then the second of each, and so on, hosts sorted by their
+ * first group: a host can claim any number of groups, and must not take all the first rows.
+ */
+export function inTurns(groups: FoundGroup[]): FoundGroup[] {
+  const hosts = new Map<string, FoundGroup[]>();
+  for (const g of [...groups].sort(byName)) {
+    const own = hosts.get(g.host);
+    if (own) own.push(g);
+    else hosts.set(g.host, [g]);
+  }
+  // Hosts were added in the order of their first group.
+  const lists = [...hosts.values()];
+  const rounds = Math.max(0, ...lists.map((own) => own.length));
+  return Array.from({ length: rounds }, (_, i) => lists.flatMap((own) => own[i] ?? [])).flat();
 }
 
 /** A signal that aborts after `ms`, or with its parent. */
