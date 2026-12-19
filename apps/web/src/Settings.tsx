@@ -150,7 +150,7 @@ function FindGroups() {
   };
   return (
     <Row
-      icon="person"
+      icon="home"
       tint="var(--lav)"
       title={t.settings.findTitle}
       hint={

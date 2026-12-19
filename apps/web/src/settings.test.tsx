@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
@@ -175,18 +175,29 @@ describe('finding groups on other hosts in Settings', () => {
     expect(screen.queryByText('It broke')).toBeNull();
   });
 
+  /** The request was made and its answer has been handled. */
+  const answered = async (calls: { key: string }[]) => {
+    await waitFor(() => expect(calls.some((c) => c.key === 'GET /api/group-search')).toBe(true));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  };
+
   it('has no switch without a directory', async () => {
-    mockApi({ ...withConnections, 'GET /api/group-search': { json: { search: 'unavailable' } } });
+    const calls = mockApi({ ...withConnections, 'GET /api/group-search': { json: { search: 'unavailable' } } });
     render(<App />);
     await screen.findByRole('heading', { name: 'Connected assistants' });
-    await waitFor(() => expect(screen.queryByRole('switch', { name })).toBeNull());
+    await answered(calls);
+    expect(screen.queryByRole('switch', { name })).toBeNull();
     expect(screen.queryByText('Find my groups on other hosts')).toBeNull();
   });
 
   it('has no switch when the answer fails to load', async () => {
-    mockApi({ ...withConnections, 'GET /api/group-search': { status: 500, json: { error: 'Boom' } } });
+    const calls = mockApi({ ...withConnections, 'GET /api/group-search': { status: 500, json: { error: 'Boom' } } });
     render(<App />);
     await screen.findByRole('heading', { name: 'Connected assistants' });
+    await answered(calls);
+    expect(screen.queryByRole('switch', { name })).toBeNull();
     expect(screen.queryByText('Find my groups on other hosts')).toBeNull();
   });
 
