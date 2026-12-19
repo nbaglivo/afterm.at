@@ -20,7 +20,7 @@ type Deps = {
   ownHost: string;
 };
 type Outcome = 'ok' | 'unsupported' | 'timeout' | 'error';
-type Entry = { found: Promise<Found>; expiry?: NodeJS.Timeout };
+type Entry = { found: Promise<Found>; forgotten: AbortController; expiry?: NodeJS.Timeout };
 
 const TOTAL_MS = 15_000;
 const HOST_MS = 5000;
@@ -28,6 +28,8 @@ const HOSTS_AT_ONCE = 6;
 const GROUPS_AT_ONCE = 6;
 const MAX_GROUPS = 500;
 const MAX_NAME = 64;
+/** One grapheme can hold any number of combining marks, so graphemes alone don't limit the size. */
+const MAX_NAME_UNITS = 1000;
 const KEEP_MS = 60 * 60_000;
 const KEEP_INCOMPLETE_MS = 5 * 60_000;
 
@@ -50,9 +52,10 @@ export class GroupSearch {
   find(p: PersonalSession): Promise<Found> {
     const held = this.cache.get(p.user);
     if (held) return held.found;
+    const forgotten = new AbortController();
     // Resolving a group puts its DID in the URL, and so in a span.
-    const found = context.with(suppressTracing(context.active()), () => this.search(p));
-    const entry: Entry = { found };
+    const found = context.with(suppressTracing(context.active()), () => this.search(p, forgotten.signal));
+    const entry: Entry = { found, forgotten };
     this.cache.set(p.user, entry);
     void found.then(({ incomplete }) => {
       // Forgotten while it ran, and perhaps replaced.
@@ -63,21 +66,25 @@ export class GroupSearch {
     return found;
   }
 
+  /** Drops the result, and stops a search still running: it resolves at once, with no groups. */
   forget(user: string): void {
-    clearTimeout(this.cache.get(user)?.expiry);
+    const entry = this.cache.get(user);
+    if (!entry) return;
     this.cache.delete(user);
+    clearTimeout(entry.expiry);
+    entry.forgotten.abort();
   }
 
-  private async search(p: PersonalSession): Promise<Found> {
+  private async search(p: PersonalSession, forgotten: AbortSignal): Promise<Found> {
     const groups = new Map<string, FoundGroup>();
     let incomplete = false;
-    const total = deadline(TOTAL_MS);
+    const total = deadline(TOTAL_MS, forgotten);
     try {
       const hosts = await until(total.signal, this.deps.directory.hosts());
       if (!hosts) return { groups: [], incomplete: true };
       const others = hosts.filter((host) => new URL(host).origin !== this.ownOrigin);
       const finished = await pool(others, HOSTS_AT_ONCE, total.signal, async (host) => {
-        if (!(await this.ask(p, host, total.signal, groups))) incomplete = true;
+        if (!(await this.ask(p, host, total.signal, forgotten, groups))) incomplete = true;
       });
       if (!finished) incomplete = true;
     } catch {
@@ -85,6 +92,7 @@ export class GroupSearch {
     } finally {
       total.clear();
     }
+    if (forgotten.aborted) return { groups: [], incomplete: true };
     return { groups: [...groups.values()].sort(byName), incomplete };
   }
 
@@ -93,6 +101,7 @@ export class GroupSearch {
     p: PersonalSession,
     host: string,
     total: AbortSignal,
+    forgotten: AbortSignal,
     groups: Map<string, FoundGroup>
   ): Promise<boolean> {
     const { origin, hostname } = new URL(host);
@@ -119,6 +128,8 @@ export class GroupSearch {
     } finally {
       turn.clear();
     }
+    // Cut off by forget, not by the host being slow.
+    if (forgotten.aborted) return false;
     const attributes = { host: hostname, outcome };
     groupSearchRequests.add(1, attributes);
     groupSearchDuration.record(performance.now() - started, attributes);
@@ -154,9 +165,11 @@ const segmenter = new Intl.Segmenter();
 
 function shortName(name: unknown): string {
   if (typeof name !== 'string') return '';
+  let text = name.trim();
+  if (text.length > MAX_NAME_UNITS) text = text.slice(0, MAX_NAME_UNITS).replace(/[\uD800-\uDBFF]$/, '');
   let out = '';
   let length = 0;
-  for (const { segment } of segmenter.segment(name.trim())) {
+  for (const { segment } of segmenter.segment(text)) {
     if (length++ === MAX_NAME) break;
     out += segment;
   }

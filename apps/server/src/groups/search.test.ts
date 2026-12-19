@@ -146,6 +146,22 @@ describe('GroupSearch', () => {
     expect(groups.find((g) => g.did === 'did:plc:g2')).toEqual({ did: 'did:plc:g2', host: 'a.test' });
   });
 
+  it('limits the size of a name, not only its graphemes', async () => {
+    const s = setup({
+      lists: {
+        [A]: [
+          { did: 'did:plc:g1', displayName: `a${'\u0301'.repeat(1_000_000)}` },
+          // One grapheme of 1 + 2n code units, so the cut falls inside a pair.
+          { did: 'did:plc:g2', displayName: `b${'\u{E0100}'.repeat(1000)}` }
+        ]
+      },
+      identities: { 'did:plc:g1': {}, 'did:plc:g2': {} }
+    });
+    const [accents, pairs] = (await s.search.find(session())).groups.map((g) => g.displayName!);
+    expect(accents).toBe(`a${'\u0301'.repeat(999)}`);
+    expect(pairs).toBe(`b${'\u{E0100}'.repeat(499)}`);
+  });
+
   it('skips a host that does not serve the method', async () => {
     const refuse = (status: number) => () => Promise.reject(new StorageError(status, 'MethodNotImplemented'));
     const s = setup({
@@ -356,6 +372,43 @@ describe('GroupSearch', () => {
     expect(s.listed).toHaveLength(2);
   });
 
+  it('stops a running search on forget', async () => {
+    const s = setup({
+      hosts: [A, B, ...Array.from({ length: 10 }, (_, i) => `https://h${i}.test`)],
+      lists: { [A]: [{ did: 'did:plc:g1' }], [B]: () => never() },
+      identities: { 'did:plc:g1': {} },
+      describe: (origin) => (origin === A || origin === B ? Response.json({ did: serviceDid(origin) }) : never())
+    });
+    const state = watch(s.search.find(session()));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.resolved).toEqual(['did:plc:g1']);
+    expect(s.described).toHaveLength(7);
+    const { signal } = s.listed.find((l) => l.hostDid === 'did:web:b.test')!.opts;
+    expect(signal.aborted).toBe(false);
+
+    s.search.forget(alice);
+    expect(signal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.found).toEqual({ groups: [], incomplete: true });
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(s.described).toHaveLength(7);
+    expect(s.listed).toHaveLength(2);
+    // Only the host that had answered: the others were cut off, not slow.
+    expect(await outcomes()).toEqual({ 'a.test': 'ok' });
+  });
+
+  it('asks no host when forgotten while waiting for the list', async () => {
+    let answer!: (hosts: string[]) => void;
+    const s = setup({ hosts: new Promise((resolve) => (answer = resolve)), lists: { [A]: [] } });
+    const found = s.search.find(session());
+    s.search.forget(alice);
+    expect(await found).toEqual({ groups: [], incomplete: true });
+    answer([A]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.described).toEqual([]);
+  });
+
   it('does not remember a search that was forgotten while running', async () => {
     const finish: ((groups: GroupInfo[]) => void)[] = [];
     const s = setup({
@@ -370,7 +423,7 @@ describe('GroupSearch', () => {
     expect(finish).toHaveLength(2);
     // The forgotten search ends while its replacement runs: it must not touch the new entry.
     finish[0]!([{ did: 'did:plc:g1' }]);
-    expect((await old).groups.map((g) => g.did)).toEqual(['did:plc:g1']);
+    expect(await old).toEqual({ groups: [], incomplete: true });
     const joined = s.search.find(session());
     finish[1]!([{ did: 'did:plc:g2' }]);
     expect((await fresh).groups.map((g) => g.did)).toEqual(['did:plc:g2']);
