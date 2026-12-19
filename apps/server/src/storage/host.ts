@@ -121,18 +121,8 @@ export class HostStorage implements GroupStorage, LegacyLedgerReader {
     return out;
   }
 
-  async myGroups({ agent, user }: PersonalSession): Promise<GroupInfo[]> {
-    const out: GroupInfo[] = [];
-    const proxy = await this.proxy();
-    let cursor: string | undefined;
-    do {
-      const page = await xrpc(agent, this.n.getActorGroups, { params: { actor: user, limit: '100', cursor }, proxy });
-      for (const g of page.groups ?? []) {
-        out.push({ did: g.did, handle: g.handle, ...(g.displayName ? { displayName: g.displayName } : {}) });
-      }
-      cursor = page.groups?.length ? page.cursor : undefined;
-    } while (cursor);
-    return out;
+  async myGroups(p: PersonalSession): Promise<GroupInfo[]> {
+    return actorGroups(this.n, p, (await this.host()).did);
   }
 
   async createGroup({ agent }: PersonalSession, { name, label }: { name: string; label: string }) {
@@ -167,6 +157,27 @@ export class HostStorage implements GroupStorage, LegacyLedgerReader {
     const proxy = hostDid ? `${hostDid}#atgrp` : await this.proxy();
     await xrpc(agent, this.n.leaveGroup, { body: { group }, proxy });
   }
+}
+
+/** The groups a person is in on the host with the service DID `hostDid`, asked through their PDS: all, or the first `max`. */
+export async function actorGroups(
+  n: Names,
+  { agent, user }: PersonalSession,
+  hostDid: string,
+  { signal, max = Infinity }: { signal?: AbortSignal; max?: number } = {}
+): Promise<GroupInfo[]> {
+  const out: GroupInfo[] = [];
+  const proxy = `${hostDid}#atgrp`;
+  let cursor: string | undefined;
+  do {
+    const page = await xrpc(agent, n.getActorGroups, { params: { actor: user, limit: '100', cursor }, proxy, signal });
+    for (const g of page.groups ?? []) {
+      out.push({ did: g.did, handle: g.handle, ...(g.displayName ? { displayName: g.displayName } : {}) });
+      if (out.length >= max) return out;
+    }
+    cursor = page.groups?.length ? page.cursor : undefined;
+  } while (cursor);
+  return out;
 }
 
 /** The host's service DID and handle domain, from describeServer, cached. */

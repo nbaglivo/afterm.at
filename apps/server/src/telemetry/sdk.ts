@@ -1,4 +1,5 @@
-import { W3CTraceContextPropagator } from '@opentelemetry/core';
+import { context } from '@opentelemetry/api';
+import { isTracingSuppressed, W3CTraceContextPropagator } from '@opentelemetry/core';
 import { type Resource, resourceFromAttributes } from '@opentelemetry/resources';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
@@ -38,6 +39,9 @@ export const undiciRequestHook: NonNullable<UndiciInstrumentationConfig['request
   span.setAttribute('url.query', '');
 };
 
+/** Suppressing tracing stops spans only; the client duration metric would still name the server, which can be a group's handle. */
+export const ignoreSuppressed = () => isTracingSuppressed(context.active());
+
 export function telemetryResource(env: NodeJS.ProcessEnv): Resource {
   return resourceFromAttributes({
     [ATTR_SERVICE_NAME]: env.OTEL_SERVICE_NAME || 'afterm-server',
@@ -62,7 +66,7 @@ export function startTelemetry(env: NodeJS.ProcessEnv): { shutdown(timeoutMs?: n
       })
     ],
     instrumentations: [
-      new UndiciInstrumentation({ requestHook: undiciRequestHook })
+      new UndiciInstrumentation({ ignoreRequestHook: ignoreSuppressed, requestHook: undiciRequestHook })
     ]
   });
   sdk.start();

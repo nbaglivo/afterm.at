@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HostStorage } from './host.ts';
+import { actorGroups, HostStorage } from './host.ts';
 import { namesFor } from './names.ts';
 import type { Agent } from './types.ts';
 
@@ -192,6 +192,39 @@ describe('HostStorage as the person', () => {
     ]);
     expect(calls[0]!.params).toMatchObject({ actor: bob });
     expect(calls[0]!.headers.get('atproto-proxy')).toBe(`${hostDid}#atgrp`);
+  });
+
+  it('stops at max groups', async () => {
+    let n = 0;
+    const { agent, calls } = fakeAgent(bob, {
+      'org.atgrp.internal.getActorGroups': () => ({
+        json: { cursor: 'more', groups: Array.from({ length: 100 }, () => ({ did: `did:plc:g${n++}`, handle: 'g.test' })) }
+      })
+    });
+    const found = await actorGroups(namesFor('org.atgrp'), { agent, user: bob }, hostDid, { max: 500 });
+    expect(found).toHaveLength(500);
+    expect(found.at(-1)!.did).toBe('did:plc:g499');
+    expect(calls).toHaveLength(5);
+  });
+
+  it('proxies to the given host', async () => {
+    const { agent, calls } = fakeAgent(bob);
+    await actorGroups(namesFor('org.atgrp'), { agent, user: bob }, 'did:web:other.test');
+    expect(calls[0]!.headers.get('atproto-proxy')).toBe('did:web:other.test#atgrp');
+  });
+
+  it('passes the signal to every page', async () => {
+    const signals: unknown[] = [];
+    const agent: Agent = {
+      did: bob,
+      async fetchHandler(_path, init) {
+        signals.push(init?.signal);
+        return Response.json({ groups: [{ did: group }], ...(signals.length === 1 ? { cursor: 'n' } : {}) });
+      }
+    };
+    const { signal } = new AbortController();
+    await actorGroups(namesFor('org.atgrp'), { agent, user: bob }, hostDid, { signal });
+    expect(signals).toEqual([signal, signal]);
   });
 
   it('leaves with leaveGroup only', async () => {
