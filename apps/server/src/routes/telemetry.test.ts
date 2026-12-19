@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { SpanKind } from '@opentelemetry/api';
+import { context, SpanKind } from '@opentelemetry/api';
+import { suppressTracing } from '@opentelemetry/core';
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
-import { undiciRequestHook } from '../telemetry/sdk.ts';
+import { ignoreSuppressed, undiciRequestHook } from '../telemetry/sdk.ts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
@@ -91,6 +92,34 @@ describe('outgoing requests', () => {
       expect(spans.length).toBeGreaterThan(0);
       for (const span of spans)
         for (const value of Object.values(span.attributes)) expect(String(value)).not.toContain('SECRET');
+    } finally {
+      instrumentation.disable();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
+describe('outgoing requests with tracing suppressed', () => {
+  // The client duration metric carries the server's address, which can be a group's handle.
+  it('leaves neither spans nor metrics', async () => {
+    const instrumentation = new UndiciInstrumentation({ ignoreRequestHook: ignoreSuppressed, requestHook: undiciRequestHook });
+    const server = createServer((_req, res) => res.end('ok'));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const durations = async () =>
+      (await telemetry.metrics())
+        .flatMap((r) => r.scopeMetrics)
+        .flatMap((s) => s.metrics)
+        .filter((m) => m.descriptor.name === 'http.client.request.duration')
+        .flatMap((m) => m.dataPoints as unknown[]);
+    const get = async () => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`)).text();
+    const clientSpans = () => telemetry.spans().filter((s) => s.kind === SpanKind.CLIENT);
+    try {
+      await context.with(suppressTracing(context.active()), get);
+      expect(clientSpans()).toHaveLength(0);
+      expect(await durations()).toHaveLength(0);
+      await get();
+      expect(clientSpans()).toHaveLength(1);
+      expect(await durations()).toHaveLength(1);
     } finally {
       instrumentation.disable();
       await new Promise((resolve) => server.close(resolve));
