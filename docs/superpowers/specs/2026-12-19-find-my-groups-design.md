@@ -57,12 +57,16 @@ Under the group cards on Home, until the person answers:
 
 - The section sits between the group cards and the two tiles.
 - It loads after Home, with its own skeleton.
+- Hosts take turns: the first group of each host by name, then the second of each,
+  and so on, so one host can't take all the first rows.
+- The first 5 groups show. "Show {n} more" shows the rest.
 - Connect uses the existing sign-in (`from: 'home'`), and the same outcomes: the
   card rises into "Your groups", or the Connect tile opens and says what went wrong.
 - Nothing found: "No other groups found." right after the person turns the search
   on; on later visits the section is absent.
 - Some hosts failed: "Some hosts didn't answer. You can still connect a group with
-  its handle."
+  its handle." Right after the person turns the search on; on later visits only next
+  to found groups.
 - The tile's line "We show you groups hosted on ... automatically" stays.
 
 ### Settings
@@ -113,16 +117,22 @@ All new text goes in `en.ts` and `es.ts`.
   is used. With no list at all, the result is marked incomplete.
 - **Asking a host:**
   - Afterm's own host is skipped, since `/api/groups` already asks it.
-  - `describeServer` gives the host's service DID, which is cached.
+  - `describeServer` gives the host's service DID, which is cached until listing from
+    the host fails or the host leaves the list.
   - `getActorGroups` goes through the person's PDS, proxied to `<that DID>#atgrp`.
     The personal scope already allows it (`aud=*`), so nobody signs in again.
-  - 5 seconds per host, 6 hosts at a time, 15 seconds in total, and at most 500
+  - Hosts are asked in random order, and those that timed out the last time go after
+    all the others. At most 100 hosts a search; with more, the result is incomplete.
+  - 5 seconds per host, 6 hosts at a time, 15 seconds in total, and at most 100
     groups from one host.
+  - A host's answers are limited once unpacked, before parsing: 256 kB a page and 1 MB
+    in total. Over a limit, the host counts as failed.
   - A host that doesn't serve the method (404 or 501) is skipped quietly. Timeouts
     and other failures mark the result incomplete.
 - **Checking a match:** a host can claim anything, so Afterm resolves each group's
   DID and keeps the group only if its PDS is the host that reported it. Handles come
-  from that resolution. Names are cut to 64 characters.
+  from that resolution. Names are cut to 64 characters, without control characters and
+  bidi controls; a name with nothing visible is dropped, so the handle shows.
 - **Already there:** groups the person has connected, or that Afterm's own host
   lists, are left out on every read, so a new connection disappears from the
   results at once.
@@ -136,8 +146,9 @@ All new text goes in `en.ts` and `es.ts`.
 
 ### Monitoring
 
-- Counter and duration per host asked, with the outcome (ok, unsupported, timeout,
-  error). Hosts outside the fetched list never become labels.
+- Counter and duration of the hosts asked, with the outcome (ok, unsupported, timeout,
+  error). Only the counter names the host: the first 50 hosts since the server started,
+  then `other`. Hosts outside the fetched list never become labels.
 - A failed gin fetch is logged as a warning.
 - No DIDs, group names or per-person counts in metrics or logs.
 
@@ -159,6 +170,9 @@ Clearing `DIRECTORY_URL` switches the feature off.
   groups is never asked.
 - Any host can get into gin and learn the DIDs of people who turned this on. Each
   token works for one host and one method, and `BLOCKED_HOSTS` cuts a host off.
+- A host can claim the person is in one of its own groups when they aren't. That shows
+  only after connecting.
+- Someone with more than 100 groups on one host connects the rest by handle.
 
 ## Left to the builder
 
