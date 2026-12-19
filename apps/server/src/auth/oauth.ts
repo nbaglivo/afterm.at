@@ -119,10 +119,16 @@ export class Auth implements AuthService {
 
   /**
    * `identityFetch` carries only the personal client's handle and DID-document
-   * lookups; sessions, token and PDS traffic keep the default fetch. Left out,
-   * the library's own resolvers are used.
+   * lookups; left out, the library's own resolvers are used. `oauthFetch`
+   * carries everything else of both clients (see oauth-fetch.ts); left out, it
+   * is the default fetch.
    */
-  static async create(config: Config, stores: Stores, identityFetch?: typeof globalThis.fetch): Promise<Auth> {
+  static async create(
+    config: Config,
+    stores: Stores,
+    identityFetch?: typeof globalThis.fetch,
+    oauthFetch?: typeof globalThis.fetch
+  ): Promise<Auth> {
     const names = namesFor(config.groupNamespace);
     const scope = [...new Set(`${personalScope(names)} ${groupScope(names)}`.split(' '))].join(' ');
     const redirects = [CALLBACK_PATH, GROUP_CALLBACK_PATH].map((p) => `${config.publicUrl}${p}`) as [
@@ -134,6 +140,7 @@ export class Auth implements AuthService {
       requestLock: requestLocalLock,
       plcDirectoryUrl: config.plcDirectoryUrl,
       allowHttp,
+      ...(oauthFetch ? { fetch: oauthFetch } : {}),
       ...(config.handleResolver ? { handleResolver: config.handleResolver } : {})
     };
     if (config.publicUrl.startsWith('https:')) {
@@ -174,8 +181,9 @@ export class Auth implements AuthService {
     let entry = this.groupClients.get(user);
     if (!entry) {
       const approvers = new Map<string, string>();
+      const base = this.options.fetch ?? globalThis.fetch;
       const fetch: typeof globalThis.fetch = async (input, init) => {
-        const res = await globalThis.fetch(input, init);
+        const res = await base(input, init);
         const url = new URL(input instanceof Request ? input.url : input);
         if (url.pathname === '/oauth/token' && res.ok) {
           const body = await res.clone().json().catch(() => null);

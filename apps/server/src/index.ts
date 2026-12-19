@@ -4,6 +4,7 @@ import { Auth } from './auth/oauth.ts';
 import { FileStore } from './auth/store.ts';
 import { loadConfig } from './config.ts';
 import { GroupFinder } from './groups/finder.ts';
+import { oauthFetch } from './auth/oauth-fetch.ts';
 import { outboundFetch } from './groups/outbound-fetch.ts';
 import { OAuthStore } from './oauth/store.ts';
 import { createProfiles } from './profiles.ts';
@@ -39,7 +40,8 @@ const auth = await Auth.create(
     state: new FileStore(join(config.dataDir, 'oauth-state.json')),
     sessions: new FileStore(join(config.dataDir, 'oauth-sessions.json'))
   },
-  outbound.guarded ? outbound.fetch : undefined
+  outbound.guarded ? outbound.fetch : undefined,
+  oauthFetch(config.publicUrl)
 );
 const finder = new GroupFinder({ resolve: (id) => auth.resolveIdentity(id), fetch: outbound.fetch });
 const storage = new CachedDirectory(new HostStorage(auth.names, hostInfoFrom(config.groupHostUrl)));

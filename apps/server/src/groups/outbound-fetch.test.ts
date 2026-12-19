@@ -13,6 +13,7 @@ describe('outboundFetch', () => {
     expect(outboundFetch('https://api.example.com')).toEqual({ fetch: guarded, guarded: true });
     expect(safeFetchWrap).toHaveBeenCalledWith({
       fetch: globalThis.fetch,
+      responseMaxSize: 65536,
       timeout: 5000,
       allowImplicitRedirect: true
     });
