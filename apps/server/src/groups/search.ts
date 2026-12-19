@@ -47,8 +47,9 @@ const KEEP_INCOMPLETE_MS = 5 * 60_000;
 export class GroupSearch {
   private readonly deps: Deps;
   private readonly ownOrigin: string;
-  private readonly serviceDids = new Map<string, string>();
   private readonly random: () => number;
+  /** By origin, of the hosts in the list. */
+  private readonly serviceDids = new Map<string, string>();
   /** Origins that used up their turn the last time, without those that left the list. */
   private readonly slow = new Set<string>();
   private readonly labels = new Set<string>();
@@ -117,6 +118,7 @@ export class GroupSearch {
   private inOrder(origins: string[]): string[] {
     const listed = new Set(origins);
     for (const origin of this.slow) if (!listed.has(origin)) this.slow.delete(origin);
+    for (const origin of this.serviceDids.keys()) if (!listed.has(origin)) this.serviceDids.delete(origin);
     const mixed = shuffled(origins, this.random);
     return [...mixed.filter((origin) => !this.slow.has(origin)), ...mixed.filter((origin) => this.slow.has(origin))];
   }
@@ -160,6 +162,8 @@ export class GroupSearch {
     }
     // Cut off by forget, not by the host being slow.
     if (forgotten.aborted) return false;
+    // Its service DID may have changed.
+    if (outcome === 'error') this.serviceDids.delete(origin);
     if (outcome !== 'timeout') this.slow.delete(origin);
     // Cut off by the 15 s, it may not have had its whole turn: that says nothing about the host.
     else if (!total.aborted) this.slow.add(origin);
