@@ -213,7 +213,7 @@ CREATE TABLE group_search (
 
 **Files:**
 - Create: `apps/server/src/groups/search.ts`
-- Modify: `apps/server/src/storage/host.ts`, `apps/server/src/telemetry/metrics.ts`, `apps/server/package.json` (add `@opentelemetry/core`, the version already in the lockfile)
+- Modify: `apps/server/src/storage/host.ts`, `apps/server/src/telemetry/metrics.ts`
 - Test: `apps/server/src/groups/search.test.ts`, `apps/server/src/storage/host.test.ts`
 
 **Interfaces:**
@@ -266,7 +266,7 @@ export class GroupSearch {
   - A match is kept when `new URL(identity.pds).origin` equals the host's origin.
   - Service DIDs are cached per origin for the life of the process, on success only.
   - The cache holds one entry per person, with the running promise. When a search ends it sets its expiry only if the map still holds that same entry. Expiry is an unref'd timer that deletes the entry, so nothing outlives its time.
-  - Run the search inside `context.with(suppressTracing(context.active()), ...)`. Without it, resolving a group puts its DID in a span's `url.full`.
+  - Run the search inside `context.with(suppressTracing(context.active()), ...)`, from `@opentelemetry/core`, already a dependency. Without it, resolving a group puts its DID in a span's `url.full`.
   - Per-host failures are only counted, never logged.
 
 - [ ] **Step 4: Run** the same tests, then `npm run typecheck`. Expected: PASS.
