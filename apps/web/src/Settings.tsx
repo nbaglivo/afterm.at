@@ -63,6 +63,7 @@ export function Settings({ me, onSignOut }: Props) {
         <Row icon="cart" tint="var(--lav)" title={t.settings.pastTitle} hint={t.settings.pastHint}>
           <PastExpenses handle={me.handle} />
         </Row>
+        <FindGroups />
         <Row
           icon="person"
           tint="var(--pos-bg)"
@@ -109,6 +110,66 @@ export function Settings({ me, onSignOut }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The choice to find the person's groups on other hosts. Nothing shows while it
+ * loads, or when there is no directory; the switch shows what the server last
+ * answered, never the click. Opening Settings never starts a search.
+ */
+function FindGroups() {
+  const { t } = useI18n();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    api.groupSearch().then(
+      (r) => alive.current && setOn(r.search === 'unavailable' ? null : r.search === 'on'),
+      () => {}
+    );
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  if (on === null) return null;
+  const flip = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const r = await api.setGroupSearch(!on);
+      if (alive.current) setOn(r.search === 'on');
+    } catch (err) {
+      if (alive.current) setError(err);
+    } finally {
+      if (alive.current) setSaving(false);
+    }
+  };
+  return (
+    <Row
+      icon="person"
+      tint="var(--lav)"
+      title={t.settings.findTitle}
+      hint={
+        <>
+          {t.settings.findHint}
+          {error !== null && (
+            <span className="error setting-error" role="alert">
+              {errorText(t, error)}
+            </span>
+          )}
+        </>
+      }
+    >
+      <button className="switch" role="switch" aria-checked={on} aria-label={t.settings.findTitle} disabled={saving} onClick={() => void flip()}>
+        <span className="switch-track" aria-hidden="true">
+          <span className="switch-knob" />
+        </span>
+      </button>
+    </Row>
   );
 }
 
