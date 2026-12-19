@@ -126,6 +126,47 @@ function Fold({ id, open, children }: { id?: string; open: boolean; children: Re
   );
 }
 
+/**
+ * Sends the browser to a group's host to sign in, and back to Home after. `busy` is the group on its way;
+ * it stays set once the browser is leaving.
+ */
+export function useConnect(): {
+  busy: string | null;
+  error: unknown;
+  connect: (group: string) => void;
+  clearError: () => void;
+} {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const connect = (group: string) => {
+    setBusy(group);
+    setError(null);
+    connecting.set(group);
+    api.connect(group, 'home').then(
+      (r) => go(r.url),
+      (e) => {
+        setError(e);
+        setBusy(null);
+      }
+    );
+  };
+  return { busy, error, connect, clearError: () => setError(null) };
+}
+
+/** A group's row while it is looked for. */
+export function PreviewSkeleton({ label }: { label: string }) {
+  return (
+    <div className="group-preview-skeleton">
+      <span className="visually-hidden">{label}</span>
+      <span className="sk sk-avatar" aria-hidden="true" />
+      <span className="sk-lines" aria-hidden="true">
+        <span className="sk sk-line" />
+        <span className="sk sk-line short" />
+      </span>
+    </div>
+  );
+}
+
 type Redirect = { error: 'NotAMember' | 'GroupSignIn'; group: string; ready: boolean };
 
 function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: TilesInitial }) {
@@ -141,8 +182,8 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
       ? { error: initial.error, group: initial.group, ready: false }
       : null
   );
-  const [busy, setBusy] = useState(false);
-  const [connectError, setConnectError] = useState<unknown>(null);
+  const { busy: connectingTo, error: connectError, connect, clearError } = useConnect();
+  const busy = connectingTo !== null;
   const [homeDomain, setHomeDomain] = useState('');
   // Only the latest lookup's answer counts.
   const seq = useRef(0);
@@ -180,7 +221,7 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
   const change = (value: string) => {
     setInput(value);
     setRedirect(null);
-    setConnectError(null);
+    clearError();
     setProblem(null);
     setLooking(false);
     show(null);
@@ -205,19 +246,6 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
     }, WAIT_MS);
   };
 
-  const connect = (group: string) => {
-    setBusy(true);
-    setConnectError(null);
-    connecting.set(group);
-    api.connect(group, 'home').then(
-      (r) => go(r.url),
-      (e) => {
-        setConnectError(e);
-        setBusy(false);
-      }
-    );
-  };
-
   const nameOf = (did: string) => {
     const known = found?.did === did ? found : groups.find((g) => g.did === did);
     return known ? groupName(known) : did;
@@ -240,16 +268,7 @@ function ConnectGroup({ groups, initial }: { groups: GroupInfo[]; initial?: Tile
       </label>
       {/* Read out as it changes: the lookup, the preview and what went wrong. */}
       <div className="add-live" aria-live="polite">
-        {looking && (
-          <div className="group-preview-skeleton">
-            <span className="visually-hidden">{t.tiles.looking}</span>
-            <span className="sk sk-avatar" aria-hidden="true" />
-            <span className="sk-lines" aria-hidden="true">
-              <span className="sk sk-line" />
-              <span className="sk sk-line short" />
-            </span>
-          </div>
-        )}
+        {looking && <PreviewSkeleton label={t.tiles.looking} />}
         <Fold open={found !== null}>
           {shown && <Preview group={shown} busy={busy} offerConnect={!redirect} onConnect={() => connect(shown.did)} />}
         </Fold>

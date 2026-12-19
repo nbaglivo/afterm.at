@@ -40,6 +40,10 @@ export type GroupLookup = {
   isGroup: boolean;
   connected: boolean;
 };
+/** Whether a person's groups are looked for on other hosts: `ask` until they choose. */
+export type SearchState = 'unavailable' | 'ask' | 'on' | 'off';
+/** A group found on another host: `host` is its bare hostname. */
+export type FoundGroup = { did: string; handle?: string; displayName?: string; host: string };
 export type Member = { did: string; roles: string[] };
 export type Invite = { group: GroupInfo; message?: string; createdAt: string; uri?: string };
 export type GroupView = {
@@ -94,6 +98,11 @@ export const api = {
   lookupGroup: (q: string) => request<GroupLookup>('GET', `/api/group-lookup?q=${encodeURIComponent(q)}`),
   connect: (group: string, from?: 'home') =>
     request<{ url: string }>('POST', `${g(group)}/connect`, from ? { from } : {}),
+  /** Only reads the choice: no host is asked. */
+  groupSearch: () => request<{ search: SearchState }>('GET', '/api/group-search'),
+  setGroupSearch: (on: boolean) => request<{ search: SearchState }>('PUT', '/api/group-search', { on }),
+  foundGroups: () =>
+    request<{ search: SearchState; groups: FoundGroup[]; incomplete: boolean }>('GET', '/api/found-groups'),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/invites'),
   leave: (group: string) => request<{ ok: true }>('POST', `/api/leave/${encodeURIComponent(group)}`),
   accept: (group: string, invite?: string) =>
