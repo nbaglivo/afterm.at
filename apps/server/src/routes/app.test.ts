@@ -8,6 +8,8 @@ import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage, FakeFinder } from './fakes.test-util.ts';
 import { StorageError } from '../storage/errors.ts';
+import { SqliteGroupSearch } from '../storage/group-search.ts';
+import type { Found } from '../groups/search.ts';
 import { captureLogs } from '../telemetry/testing.test-util.ts';
 
 const secret = 'x'.repeat(32);
@@ -1126,5 +1128,147 @@ describe('past expenses', () => {
     expect(await res.json()).toEqual({ written: 1, processed: 1, failed: 0, remaining: 1 });
     expect(confirmations.get(left, bob)).toBeDefined();
     expect(confirmations.get(kept, bob)!.historyUri).not.toBeNull();
+  });
+});
+
+describe('searching other hosts for a person\'s groups', () => {
+  const elsewhere = 'did:plc:else00000000000000000000';
+  const found: Found = { groups: [{ did: elsewhere, handle: 'club.other.test', host: 'other.test' }, { did: group, host: 'host.test' }], incomplete: false };
+  let choice: SqliteGroupSearch;
+  let find: ReturnType<typeof vi.fn<(p: { user: string }) => Promise<Found>>>;
+  let forget: ReturnType<typeof vi.fn<(user: string) => void>>;
+  const build = () => {
+    const db = openDatabase(':memory:');
+    choice = new SqliteGroupSearch(db);
+    find = vi.fn(async () => found);
+    forget = vi.fn();
+    return createApp({
+      auth,
+      finder,
+      storage,
+      ledger: new MigratingLedger(new SqliteLedger(db), storage),
+      history: new HistoryService(new SqliteConfirmations(db), history),
+      preferences,
+      config: { cookieSecret: secret, webUrl: 'http://web.test', publicUrl: 'http://api.test' },
+      groupSearch: { choice, search: { find, forget } }
+    });
+  };
+  const withSearch = () => {
+    app = build();
+  };
+
+  it('is unavailable without a directory', async () => {
+    expect(await (await as(alice).get('/api/group-search')).json()).toEqual({ search: 'unavailable' });
+    expect(await (await as(alice).get('/api/found-groups')).json()).toEqual({ search: 'unavailable', groups: [], incomplete: false });
+    expect((await as(alice).put('/api/group-search', { on: true })).status).toBe(404);
+  });
+
+  it('never searches before a yes', async () => {
+    withSearch();
+    for (const state of ['ask', 'off']) {
+      if (state === 'off') choice.set(alice, false);
+      expect(await (await as(alice).get('/api/group-search')).json()).toEqual({ search: state });
+      expect(await (await as(alice).get('/api/found-groups')).json()).toEqual({ search: state, groups: [], incomplete: false });
+    }
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('searches after a yes', async () => {
+    withSearch();
+    expect(await (await as(alice).put('/api/group-search', { on: true })).json()).toEqual({ search: 'on' });
+    const res = await as(alice).get('/api/found-groups');
+    expect(await res.json()).toEqual({
+      search: 'on',
+      groups: [{ did: elsewhere, handle: 'club.other.test', host: 'other.test' }],
+      incomplete: false
+    });
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ user: alice }));
+  });
+
+  it('leaves out groups that are already connected', async () => {
+    withSearch();
+    choice.set(alice, true);
+    auth.connect(alice, elsewhere);
+    const body = await (await as(alice).get('/api/found-groups')).json();
+    expect(body.groups).toEqual([]);
+    expect(find).toHaveBeenCalled();
+  });
+
+  it('answers 401 to found groups without a personal session', async () => {
+    withSearch();
+    choice.set(alice, true);
+    auth.noPersonal.add(alice);
+    expect((await as(alice).get('/api/found-groups')).status).toBe(401);
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing when turned off mid-search', async () => {
+    withSearch();
+    choice.set(alice, true);
+    let release!: (f: Found) => void;
+    find.mockReturnValueOnce(new Promise<Found>((r) => (release = r)));
+    const pending = as(alice).get('/api/found-groups');
+    await vi.waitFor(() => expect(find).toHaveBeenCalled());
+    await as(alice).put('/api/group-search', { on: false });
+    release(found);
+    expect(await (await pending).json()).toEqual({ search: 'off', groups: [], incomplete: false });
+  });
+
+  it('does not search when turned off while waiting for the personal session', async () => {
+    withSearch();
+    choice.set(alice, true);
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const real = auth.personalAgent.bind(auth);
+    let first = true;
+    auth.personalAgent = async (user: string) => {
+      if (first) {
+        first = false;
+        await gate;
+      }
+      return real(user);
+    };
+    const pending = as(alice).get('/api/found-groups');
+    await vi.waitFor(() => expect(first).toBe(false));
+    await as(alice).put('/api/group-search', { on: false });
+    open();
+    expect(await (await pending).json()).toEqual({ search: 'off', groups: [], incomplete: false });
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('forgets on opt-out, sign-out and leaving', async () => {
+    withSearch();
+    await as(alice).put('/api/group-search', { on: true });
+    expect(forget).not.toHaveBeenCalled();
+    await as(alice).put('/api/group-search', { on: false });
+    expect(forget).toHaveBeenLastCalledWith(alice);
+    forget.mockClear();
+    await as(alice).post('/api/logout');
+    expect(forget).toHaveBeenCalledWith(alice);
+    forget.mockClear();
+    await as(carol).post(`/api/leave/${group}`);
+    expect(forget).toHaveBeenCalledWith(carol);
+  });
+
+  it('keeps the search when leaving fails', async () => {
+    withSearch();
+    storage.leaveGroup = async () => {
+      throw new StorageError(502, 'UpstreamFailure');
+    };
+    expect((await as(carol).post(`/api/leave/${group}`)).status).toBe(502);
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it('refuses a choice that is not true or false', async () => {
+    withSearch();
+    expect((await as(alice).put('/api/group-search', { on: 'yes' })).status).toBe(400);
+    expect(choice.get(alice)).toBe('ask');
+  });
+
+  it('needs a signed-in user', async () => {
+    withSearch();
+    expect((await as(null).get('/api/group-search')).status).toBe(401);
+    expect((await as(null).put('/api/group-search', { on: true })).status).toBe(401);
+    expect((await as(null).get('/api/found-groups')).status).toBe(401);
   });
 });
