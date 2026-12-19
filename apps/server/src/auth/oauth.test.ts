@@ -31,6 +31,25 @@ describe('Auth identity fetch', () => {
   });
 });
 
+describe('Auth oauth fetch', () => {
+  it('carries the traffic of the personal and the group clients', async () => {
+    const urls: string[] = [];
+    const guarded = (async (input: RequestInfo | URL) => {
+      urls.push(String(input instanceof Request ? input.url : input));
+      return new Response('{}', { status: 500 });
+    }) as typeof fetch;
+    const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unguarded request'));
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() }, undefined, guarded);
+    await auth.signupUrl('http://pds.test', 'nonce').catch(() => {});
+    expect(urls).toContain('http://pds.test/.well-known/oauth-protected-resource');
+    urls.length = 0;
+    await auth.connectGroupUrl('did:plc:abcdefghijklmnopqrstuvwx', 'http://host.test').catch(() => {});
+    expect(urls).toContain('http://host.test/.well-known/oauth-protected-resource');
+    expect(network).not.toHaveBeenCalled();
+    network.mockRestore();
+  });
+});
+
 describe('Auth resolveIdentity', () => {
   const did = 'did:plc:abcdefghijklmnopqrstuvwx';
   const withService = async (service: object) => {
