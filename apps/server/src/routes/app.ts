@@ -407,11 +407,12 @@ export function createApp({
     const user = c.get('user');
     const agent = await auth.personalAgent(user);
     if (!agent) return c.json({ error: 'AuthRequired' }, 401);
-    const connected = new Set(await auth.groupsOf(user));
     // No await between reading the choice and starting the search, so an opt-out is not overtaken.
     const before = groupSearch.choice.get(user);
     if (before !== 'on') return c.json({ search: before, groups: [], incomplete: false });
     const found = await groupSearch.search.find({ agent, user });
+    // Read after the search: a group connected while it ran is no longer a find.
+    const connected = new Set(await auth.groupsOf(user));
     const after = groupSearch.choice.get(user);
     if (after !== 'on') return c.json({ search: after, groups: [], incomplete: false });
     return c.json({ search: after, groups: found.groups.filter((g) => !connected.has(g.did)), incomplete: found.incomplete });

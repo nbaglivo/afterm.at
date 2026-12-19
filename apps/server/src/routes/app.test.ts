@@ -1194,6 +1194,18 @@ describe('searching other hosts for a person\'s groups', () => {
     expect(find).toHaveBeenCalled();
   });
 
+  it('leaves out a group connected while the search ran', async () => {
+    withSearch();
+    choice.set(alice, true);
+    let release!: (f: Found) => void;
+    find.mockReturnValueOnce(new Promise<Found>((r) => (release = r)));
+    const pending = as(alice).get('/api/found-groups');
+    await vi.waitFor(() => expect(find).toHaveBeenCalled());
+    auth.connect(alice, elsewhere);
+    release(found);
+    expect((await (await pending).json()).groups).toEqual([]);
+  });
+
   it('answers 401 to found groups without a personal session', async () => {
     withSearch();
     choice.set(alice, true);
