@@ -12,6 +12,8 @@ type View =
   | { kind: 'results'; groups: FoundGroup[]; incomplete: boolean }
   | { kind: 'failed'; error: unknown };
 
+/** How many groups show before the person asks for the rest. */
+const FIRST = 5;
 const HIDDEN: View = { kind: 'hidden' };
 
 /**
@@ -25,6 +27,8 @@ export function FoundGroups({ heading }: { heading: RefObject<HTMLHeadingElement
   const [view, setView] = useState<View>(HIDDEN);
   // Whether the person said yes on this visit: only then are an empty result and a failure told.
   const [asked, setAsked] = useState(false);
+  const [all, setAll] = useState(false);
+  const firstHidden = useRef<HTMLLIElement>(null);
   const { busy, error: connectError, connect } = useConnect();
   const title = useRef<HTMLHeadingElement>(null);
   const pressed = useRef(false);
@@ -68,6 +72,11 @@ export function FoundGroups({ heading }: { heading: RefObject<HTMLHeadingElement
     if (view.kind === 'searching') title.current?.focus();
     else if (view.kind === 'hidden') heading.current?.focus({ preventScroll: true });
   }, [view.kind, heading]);
+
+  // The button that showed the rest is gone: the focus goes on to the first group it showed.
+  useEffect(() => {
+    if (all) firstHidden.current?.querySelector('button')?.focus();
+  }, [all]);
 
   const choose = (on: boolean) => {
     const n = visit.current;
@@ -114,8 +123,8 @@ export function FoundGroups({ heading }: { heading: RefObject<HTMLHeadingElement
           <>
             {view.groups.length > 0 && (
               <ul className="found-list">
-                {view.groups.map((g, i) => (
-                  <li key={g.did} className="group-preview">
+                {(all ? view.groups : view.groups.slice(0, FIRST)).map((g, i) => (
+                  <li key={g.did} ref={i === FIRST ? firstHidden : undefined} className="group-preview">
                     <Avatar did={g.did} people={{ [g.did]: g.handle ?? null }} index={i} size={40} />
                     <span className="group-preview-text">
                       <strong id={`${id}-name-${i}`}>{groupName(g)}</strong>
@@ -135,6 +144,11 @@ export function FoundGroups({ heading }: { heading: RefObject<HTMLHeadingElement
                   </li>
                 ))}
               </ul>
+            )}
+            {!all && view.groups.length > FIRST && (
+              <Button type="button" className="btn btn-soft btn-sm found-more" disabled={busy !== null} onClick={() => setAll(true)}>
+                {t.found.showMore(view.groups.length - FIRST)}
+              </Button>
             )}
             {view.groups.length === 0 && asked && <p className="small-note">{t.found.none}</p>}
             {view.incomplete && <p className="small-note">{t.found.incomplete}</p>}

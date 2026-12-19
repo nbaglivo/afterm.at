@@ -24,7 +24,7 @@ import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
 import type { AvatarLookup, DisplayNameLookup } from '../profiles.ts';
 import type { HistoryService } from '../history/service.ts';
 import type { GroupFinder } from '../groups/finder.ts';
-import type { GroupSearch } from '../groups/search.ts';
+import { type GroupSearch, inTurns } from '../groups/search.ts';
 import type { SqliteGroupSearch } from '../storage/group-search.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
@@ -415,7 +415,9 @@ export function createApp({
     const connected = new Set(await auth.groupsOf(user));
     const after = groupSearch.choice.get(user);
     if (after !== 'on') return c.json({ search: after, groups: [], incomplete: false });
-    return c.json({ search: after, groups: found.groups.filter((g) => !connected.has(g.did)), incomplete: found.incomplete });
+    // In turns again: a host whose first groups are connected would otherwise come after the others.
+    const groups = inTurns(found.groups.filter((g) => !connected.has(g.did)));
+    return c.json({ search: after, groups, incomplete: found.incomplete });
   });
 
   app.post('/api/leave/:group', async (c) => {

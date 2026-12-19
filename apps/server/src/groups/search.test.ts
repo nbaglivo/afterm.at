@@ -121,8 +121,8 @@ describe('GroupSearch', () => {
     expect(await s.search.find(session())).toEqual({
       groups: [
         { did: 'did:plc:g4', displayName: 'Alps', host: 'b.test' },
-        { did: 'did:plc:g1', handle: 'flat.b.test', displayName: 'Flat', host: 'b.test' },
         { did: 'did:plc:g2', displayName: 'Flat', host: 'a.test' },
+        { did: 'did:plc:g1', handle: 'flat.b.test', displayName: 'Flat', host: 'b.test' },
         { did: 'did:plc:g3', displayName: 'Zoo', host: 'a.test' }
       ],
       incomplete: false
@@ -175,6 +175,39 @@ describe('GroupSearch', () => {
     const [accents, pairs] = (await s.search.find(session())).groups.map((g) => g.displayName!);
     expect(accents).toBe(`a${'\u0301'.repeat(999)}`);
     expect(pairs).toBe(`b${'\u{E0100}'.repeat(499)}`);
+  });
+
+  it('cleans names without breaking emoji or scripts', async () => {
+    const names: Record<string, [string, string | undefined]> = {
+      controls: ['Tr\u0000i\u001b\u009fp\n', 'Trip'],
+      bidi: ['\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202eTrip\u2066\u2067\u2068\u2069', 'Trip'],
+      family: ['👨\u200d👩\u200d👧 trip', '👨\u200d👩\u200d👧 trip'],
+      persian: ['می\u200cخواهم', 'می\u200cخواهم'],
+      zeroWidth: ['\u200b\u200c\u200d\u2060\ufeff', undefined],
+      fillers: [' \u00ad\u034f\u115f\u2800\u3164\ufe0f\u{e0020} ', undefined],
+      onlyBidi: ['\u202e\u2066', undefined],
+      hiddenPastTheCut: [`${'\u200b'.repeat(64)}Trip`, undefined]
+    };
+    const s = setup({
+      lists: { [A]: Object.entries(names).map(([key, [displayName]]) => ({ did: `did:plc:${key}`, displayName })) },
+      identities: Object.fromEntries(Object.keys(names).map((key) => [`did:plc:${key}`, { handle: `${key}.a.test` }]))
+    });
+    const { groups } = await s.search.find(session());
+    expect(Object.fromEntries(groups.map((g) => [g.did, g.displayName]))).toEqual(
+      Object.fromEntries(Object.entries(names).map(([key, [, shown]]) => [`did:plc:${key}`, shown]))
+    );
+    expect(groups.find((g) => g.did === 'did:plc:zeroWidth')).toEqual({ did: 'did:plc:zeroWidth', handle: 'zeroWidth.a.test', host: 'a.test' });
+  });
+
+  it('lets hosts take turns', async () => {
+    const C = 'https://c.test';
+    const named = (...names: string[]) => names.map((name) => ({ did: `did:plc:${name}`, displayName: name }));
+    const lists = { [A]: named('a4', 'a1', 'a3', 'a2'), [B]: named('b2', 'b1'), [C]: named('Aardvark') };
+    const identities = Object.fromEntries(
+      Object.entries(lists).flatMap(([pds, groups]) => groups.map((g) => [g.did, { pds }]))
+    );
+    const { groups } = await setup({ lists, identities }).search.find(session());
+    expect(groups.map((g) => g.displayName)).toEqual(['a1', 'Aardvark', 'b1', 'a2', 'b2', 'a3', 'a4']);
   });
 
   it('skips a host that does not serve the method', async () => {

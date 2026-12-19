@@ -237,6 +237,33 @@ describe('found groups', () => {
     expect(button('Connect did:plc:nameless')).toBeTruthy();
   });
 
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ did: `did:plc:many${i}`, displayName: `Group ${i + 1}`, host: `h${i % 3}.test` }));
+
+  it('shows 5 groups, and the rest when asked', async () => {
+    mockApi({ [SEARCH]: search('on'), [FOUND]: found(many(8)) });
+    render(
+      <StrictMode>
+        <FoundGroups heading={heading} />
+      </StrictMode>
+    );
+    const more = await screen.findByRole('button', { name: 'Show 3 more' });
+    expect(screen.getAllByRole('listitem')).toHaveLength(5);
+    expect(document.activeElement).toBe(document.body);
+    more.focus();
+    fireEvent.click(more);
+    expect(screen.getAllByRole('listitem')).toHaveLength(8);
+    expect(screen.queryByRole('button', { name: /more/ })).toBeNull();
+    expect(document.activeElement).toBe(button('Connect Group 6'));
+  });
+
+  it('shows 5 groups without a button for more', async () => {
+    mockApi({ [SEARCH]: search('on'), [FOUND]: found(many(5)) });
+    render(<FoundGroups heading={heading} />);
+    await screen.findByText('Group 5');
+    expect(screen.queryByRole('button', { name: /more/ })).toBeNull();
+  });
+
   it.each([
     ['unavailable', search('unavailable')],
     ['off', search('off')],
