@@ -271,6 +271,22 @@ describe('group tiles', () => {
     expect(again.disabled).toBe(false);
   });
 
+  it('offers to finish a group whose sign-in could not start, never to create it again', async () => {
+    const hikersKey = `POST /api/groups/${encodeURIComponent(hikers)}/connect`;
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers } }, [hikersKey]: { json: { url: 'https://pds.test/authorize' } } });
+    render(<CreateGroupForm from="groups" />);
+    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+    expect(assign).not.toHaveBeenCalled();
+    expect(document.activeElement!.contains(screen.getByText('Hikers was created, but it isn’t ready yet.'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(posts().map((c) => c.key)).toEqual(['POST /api/groups', hikersKey]);
+    expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
+  });
+
   it('tells when the group it created can’t be connected', async () => {
     fakeFetch({
       'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },

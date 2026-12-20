@@ -95,8 +95,9 @@ export const api = {
   groups: () => request<{ groups: GroupInfo[] }>('GET', '/api/groups'),
   summary: (since: string) => request<{ groups: GroupSummary[] }>('GET', `/api/summary?since=${encodeURIComponent(since)}`),
   host: () => request<{ handleDomain: string }>('GET', '/api/host'),
+  /** Without `url`, the group was created but its sign-in couldn't start. */
   createGroup: (name: string, handle: string, from?: From) =>
-    request<{ group: string; url: string }>('POST', '/api/groups', { name, handle, ...(from ? { from } : {}) }),
+    request<{ group: string; url?: string }>('POST', '/api/groups', { name, handle, ...(from ? { from } : {}) }),
   lookupGroup: (q: string) => request<GroupLookup>('GET', `/api/group-lookup?q=${encodeURIComponent(q)}`),
   /** `setup` finishes a new group whose first sign-in or setup was not. Without `opts`, the group's page opens after. */
   connect: (group: string, opts?: { from?: From; setup?: true }) =>

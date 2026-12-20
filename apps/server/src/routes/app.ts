@@ -380,7 +380,12 @@ export function createApp({
     if (!personal) return c.json({ error: 'AuthRequired' }, 401);
     const { did } = await storage.createGroup({ agent: personal, user }, { name: name.trim(), label: handle });
     ledger.markNew(did);
-    return c.json({ group: did, url: await auth.createdGroupUrl(user, did, isFrom(from) ? from : undefined) });
+    // The group exists by now: a sign-in that can't start must not look like a group that wasn't created.
+    const url = await auth.createdGroupUrl(user, did, isFrom(from) ? from : undefined).catch((e) => {
+      reportError('group.sign-in', e, { user });
+      return undefined;
+    });
+    return c.json({ group: did, ...(url ? { url } : {}) });
   });
 
   app.post('/api/groups/:group/connect', async (c) => {
