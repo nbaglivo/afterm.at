@@ -40,8 +40,6 @@ export type GroupLookup = {
   isGroup: boolean;
   connected: boolean;
 };
-/** Where a group sign-in starts, and returns to: Manage groups or a step of the welcome screen. */
-export type From = 'groups' | 'welcome-find' | 'welcome-add';
 /** Whether a person's groups are looked for on other hosts: `ask` until they choose. */
 export type SearchState = 'unavailable' | 'ask' | 'on' | 'off';
 /** A group found on another host: `host` is its bare hostname. */
@@ -96,11 +94,10 @@ export const api = {
   summary: (since: string) => request<{ groups: GroupSummary[] }>('GET', `/api/summary?since=${encodeURIComponent(since)}`),
   host: () => request<{ handleDomain: string }>('GET', '/api/host'),
   /** Without `url`, the group was created but its sign-in couldn't start. */
-  createGroup: (name: string, handle: string, from?: From) =>
-    request<{ group: string; url?: string }>('POST', '/api/groups', { name, handle, ...(from ? { from } : {}) }),
+  createGroup: (name: string, handle: string) => request<{ group: string; url?: string }>('POST', '/api/groups', { name, handle }),
   lookupGroup: (q: string) => request<GroupLookup>('GET', `/api/group-lookup?q=${encodeURIComponent(q)}`),
-  /** `setup` finishes a new group whose first sign-in or setup was not. Without `opts`, the group's page opens after. */
-  connect: (group: string, opts?: { from?: From; setup?: true }) =>
+  /** `setup` finishes a new group whose first sign-in or setup was not. */
+  connect: (group: string, opts?: { setup?: true }) =>
     request<{ url: string }>('POST', `${g(group)}/connect`, opts),
   /** Only reads the choice: no host is asked. */
   groupSearch: () => request<{ search: SearchState }>('GET', '/api/group-search'),

@@ -1,8 +1,8 @@
 import { type ReactNode, useId, useState } from 'react';
 import type { GroupInfo } from './api.ts';
 import { Fold } from './bits.tsx';
-import { createdGroup } from './connect.ts';
 import { ConnectGroup } from './ConnectGroup.tsx';
+import { createdGroup } from './created-group.ts';
 import { CreateGroupForm } from './CreateGroupForm.tsx';
 import { useT } from './i18n/index.tsx';
 
@@ -19,7 +19,7 @@ export function GroupTiles({ groups }: { groups: GroupInfo[] }) {
   return (
     <div className="tiles-row">
       <Tile label={t.tiles.start} tone="var(--pink)" open={open === 'create'} gone={open === 'connect'} onToggle={() => toggle('create')}>
-        <CreateGroupForm className="add-form" from="groups" />
+        <CreateGroupForm className="add-form" place="groups" />
       </Tile>
       <Tile label={t.tiles.connect} hint={t.tiles.connectHint} tone="var(--lav)" open={open === 'connect'} gone={open === 'create'} onToggle={() => toggle('connect')}>
         <ConnectGroup groups={groups} offerOpen />

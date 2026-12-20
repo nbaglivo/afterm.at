@@ -131,7 +131,7 @@ export const es: Dict = {
     startHint: 'Para un viaje, una casa o una cena de siempre',
     connectHint: 'Con su handle o un enlace al grupo',
     back: 'Volver',
-    approve: 'Lo vas a aprobar en el servidor del grupo, y después volvés acá.'
+    approve: 'Lo vas a aprobar en el servidor del grupo, en una pestaña nueva.'
   },
   manage: {
     title: 'Administrar grupos',
@@ -196,7 +196,8 @@ export const es: Dict = {
     handle: 'Handle',
     handlePlaceholder: 'viaje-a-bariloche',
     handleHint: 'Minúsculas, números y guiones',
-    submit: 'Crear el grupo'
+    submit: 'Crear el grupo',
+    waitingTitle: (name: string) => `${name} se creó`
   },
   group: {
     admins: (count: number) => n(count, 'admin', 'admins'),
@@ -633,6 +634,7 @@ export const es: Dict = {
     InvalidName: 'Ponele al grupo un nombre de hasta 64 caracteres',
     InvalidHandle: 'No encontramos esa cuenta',
     InvalidGroupHandle: 'Usá minúsculas, números y guiones',
+    HandleTaken: 'Ese handle ya está en uso. Probá con otro.',
     InvalidProvider: 'No pudimos contactar a ese proveedor',
     SignupUnsupported: 'Ese proveedor no permite crear cuentas desde acá. Creá una en su sitio y después ingresá.',
     InvalidLanguage: 'Elegí English o Español',

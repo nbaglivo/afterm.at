@@ -100,40 +100,26 @@ export function errorText(t: Dict, err: unknown, overrides: Partial<Record<strin
   return t.errors.Error;
 }
 
-/** Codes the backend's redirects put in `?error=`. */
-export type RedirectError = 'LoginFailed' | 'GroupFailed' | 'NotAMember' | 'GroupSignIn' | 'GroupNotReady' | 'Error';
-const REDIRECT_ERRORS: Record<string, RedirectError> = {
-  login: 'LoginFailed',
-  group: 'GroupFailed',
-  notMember: 'NotAMember',
-  groupSignIn: 'GroupSignIn',
-  groupNotReady: 'GroupNotReady'
-};
+/** The only code a redirect still puts in `?error=`: signing in to Afterm failed. */
+export type RedirectError = 'LoginFailed';
 
-/**
- * The error a redirect left in `?error=`, read once and then taken out of the
- * address, so a reload doesn't show it again. The `also` parameters the
- * caller reads itself go with it.
- */
 // The landing page is also rendered at build time, where there is no location.
 const search = () => (typeof location === 'undefined' ? '' : (location.search ?? ''));
 
-export function useRedirectError(also: readonly string[] = []): RedirectError | null {
-  const [code] = useState<RedirectError | null>(() => {
-    const value = new URLSearchParams(search()).get('error');
-    return value ? (REDIRECT_ERRORS[value] ?? 'Error') : null;
-  });
-  const [drop] = useState(() => {
-    const query = new URLSearchParams(search());
-    return also.filter((key) => query.has(key));
-  });
+/**
+ * A failed sign-in to Afterm that a redirect left in `?error=`, read once and then taken out of the address,
+ * so a reload doesn't show it again. Any other code is only taken out: groups tell their outcome in their
+ * own tab.
+ */
+export function useRedirectError(): RedirectError | null {
+  const [value] = useState(() => new URLSearchParams(search()).get('error'));
   useEffect(() => {
-    if (!code && !drop.length) return;
+    if (value === null) return;
     const url = new URL(window.location.href);
-    for (const key of ['error', ...drop]) url.searchParams.delete(key);
+    url.searchParams.delete('error');
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-  }, [code, drop]);
-  return code;
+  }, [value]);
+  return value === 'login' ? 'LoginFailed' : null;
 }
 
 export type { Dict };

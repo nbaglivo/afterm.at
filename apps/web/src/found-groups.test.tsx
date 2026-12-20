@@ -461,23 +461,6 @@ describe('found groups', () => {
     await focusOn(() => button('Connect Group 6'));
   });
 
-  it('marks connected groups', () => {
-    const ski = { did: 'did:plc:ski', displayName: 'Ski trip', connected: true };
-    render(<FoundList groups={[film, band]} connected={[ski]} />);
-    const rows = screen.getAllByRole('listitem');
-    expect(rows.map((r) => r.querySelector('strong')!.textContent)).toEqual(['Ski trip', 'Film club', 'Band fund']);
-    expect(within(rows[0]!).getByText('Connected')).toBeTruthy();
-    expect(within(rows[0]!).queryByRole('button')).toBeNull();
-    expect(within(rows[1]!).queryByText('Connected')).toBeNull();
-    expect(button('Connect Film club')).toBeTruthy();
-  });
-
-  it('shows 5 groups to connect however many are connected', () => {
-    render(<FoundList groups={many(6)} connected={[{ did: film.did, displayName: 'Film club' }]} />);
-    expect(screen.getAllByRole('listitem')).toHaveLength(6);
-    expect(button('Show 1 more')).toBeTruthy();
-  });
-
   it('shows 5 groups without a button for more', async () => {
     mockApi({ [SEARCH]: search('on'), [FOUND]: found(many(5)) });
     render(<FoundGroups />);

@@ -3,7 +3,6 @@ import { ApiError, type GroupView, api } from './api.ts';
 import { useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Button } from './bits.tsx';
-import { createdGroup as createdBefore } from './connect.ts';
 import { createdGroup } from './created-group.ts';
 import { PageSkeleton } from './Skeleton.tsx';
 import { errorText, useT } from './i18n/index.tsx';
@@ -15,7 +14,6 @@ export function useGroup(group: string) {
     api.group(group).then(
       (v) => {
         // It opens, so there is nothing left to finish, unless its setup isn't done, which only the new tab can tell.
-        createdBefore.clear(group);
         if (!createdGroup.find(group)?.unready) createdGroup.clear(group);
         setView(v);
         setError(null);

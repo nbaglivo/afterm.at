@@ -81,9 +81,10 @@ export function ApprovalStatus({ group, nameId }: { group: Group; nameId?: strin
 /**
  * Keeps the focus in a place whose buttons change with `state`: when the button pressed or focused there is
  * gone, the focus goes to what took its place, or the place itself. A focus the person moved elsewhere stays.
- * Spread the returned props on the place, which needs tabIndex -1 if it has nothing else to focus.
+ * Spread the returned props on the place, which needs tabIndex -1 if it has nothing else to focus. `target`
+ * picks what takes the focus instead, when it answers something.
  */
-export function useKeptFocus<T extends HTMLElement>(state: unknown): {
+export function useKeptFocus<T extends HTMLElement>(state: unknown, target?: () => HTMLElement | null): {
   ref: RefObject<T | null>;
   onClickCapture: (e: MouseEvent) => void;
   onFocus: () => void;
@@ -99,7 +100,7 @@ export function useKeptFocus<T extends HTMLElement>(state: unknown): {
     const place = ref.current;
     const now = document.activeElement;
     if (!had || !place || (now && now !== document.body)) return;
-    (place.querySelector<HTMLElement>('button:not(:disabled), a[href]') ?? place).focus();
+    (target?.() ?? place.querySelector<HTMLElement>('button:not(:disabled), a[href]') ?? place).focus();
   }, [state]);
   return {
     ref,

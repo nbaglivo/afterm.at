@@ -1,20 +1,19 @@
 import { type ReactNode, type RefObject, useId } from 'react';
 import type { GroupInfo } from './api.ts';
 import { Button, Plus } from './bits.tsx';
-import { ConnectGroup, connectInitial } from './ConnectGroup.tsx';
+import { ConnectGroup } from './ConnectGroup.tsx';
 import { CreateGroupForm } from './CreateGroupForm.tsx';
 import { SearchMark, SearchStatus } from './FoundGroups.tsx';
 import type { SearchView } from './group-search.ts';
 import { groupName } from './names.ts';
-import type { Returned } from './Welcome.tsx';
 import { errorText, useT } from './i18n/index.tsx';
 
 export type AddForm = 'start' | 'connect';
 
 /**
  * Starts or connects a group: the two choices, or the form of the one picked. `added` are the groups added
- * from here, the newest last. `children` goes above the choices. `returned` is what a sign-in started here
- * left to tell.
+ * from here and connected, the newest last. `onAdded` is called for a group connected from here, and
+ * `onCreated` for one created here once it is connected. `children` goes above the choices.
  */
 export function AddStep({
   title,
@@ -24,7 +23,8 @@ export function AddStep({
   onForm,
   groups,
   added,
-  returned,
+  onAdded,
+  onCreated,
   children
 }: {
   title: RefObject<HTMLHeadingElement | null>;
@@ -35,12 +35,12 @@ export function AddStep({
   onForm: (form: AddForm | null) => void;
   groups: GroupInfo[];
   added: GroupInfo[];
-  returned: Returned | null;
+  onAdded: (g: GroupInfo) => void;
+  onCreated: (g: GroupInfo) => void;
   children?: ReactNode;
 }) {
   const t = useT();
   const id = useId();
-  const initial = connectInitial(returned?.error, returned?.group);
 
   if (form) {
     const back = (
@@ -54,10 +54,10 @@ export function AddStep({
           {form === 'start' ? t.tiles.start : t.tiles.connect}
         </h3>
         {form === 'start' ? (
-          <CreateGroupForm className="add-form" from="welcome-add" note={t.welcome.approve} back={back} />
+          <CreateGroupForm className="add-form" place="welcome" onConnected={onCreated} note={t.welcome.approve} back={back} />
         ) : (
           <>
-            <ConnectGroup groups={groups} />
+            <ConnectGroup groups={groups} onConnected={onAdded} />
             <div className="welcome-actions">{back}</div>
           </>
         )}
@@ -66,24 +66,21 @@ export function AddStep({
   }
 
   const newest = added.at(-1);
-  const problem = !initial && returned?.error;
   return (
     <>
-      <h3 ref={title} tabIndex={-1} className="display md" aria-describedby={newest || problem ? `${id}-outcome` : undefined}>
+      <h3 ref={title} tabIndex={-1} className="display md" aria-describedby={newest ? `${id}-outcome` : undefined}>
         {newest ? t.welcome.addAgainTitle : t.welcome.addTitle}
       </h3>
       <p>{newest ? t.welcome.addAgainText : t.welcome.addText}</p>
-      {(newest || problem) && (
-        <div id={`${id}-outcome`} className="welcome-live">
-          {newest && (
-            <span className="search-status done">
-              <SearchMark count={1} />
-              <strong>{newest.displayName || newest.handle ? t.welcome.ready(groupName(newest)) : t.welcome.readyUnnamed}</strong>
-            </span>
-          )}
-          {problem && <p className="error">{t.errors[problem]}</p>}
-        </div>
-      )}
+      {/* Read out when a group added from here connects; named by the server's answer, when it has a name. */}
+      <div id={`${id}-outcome`} className="welcome-live" aria-live="polite">
+        {newest && (
+          <span className="search-status done">
+            <SearchMark count={1} />
+            <strong>{newest.displayName || newest.handle ? t.welcome.ready(groupName(newest)) : t.welcome.readyUnnamed}</strong>
+          </span>
+        )}
+      </div>
       <div className="welcome-ways">
         {children}
         <Way label={t.tiles.start} hint={t.welcome.startHint} tone="var(--pink)" onClick={() => onForm('start')}>
@@ -105,12 +102,10 @@ export function AddStep({
 /** The search left running in the step before: once it ends, the way back to what it found. */
 export function SearchCard({
   view,
-  connected,
   onOpen,
   onRetry
 }: {
   view: SearchView;
-  connected: number;
   onOpen: () => void;
   onRetry: () => void;
 }) {
@@ -125,8 +120,8 @@ export function SearchCard({
       </div>
     );
   }
-  const status = <SearchStatus view={view} connected={connected} />;
-  if (view.kind !== 'done' || view.groups.length + connected === 0) return status;
+  const status = <SearchStatus view={view} />;
+  if (view.kind !== 'done' || view.groups.length === 0) return status;
   return (
     <button type="button" className="welcome-found" onClick={onOpen}>
       {status}
