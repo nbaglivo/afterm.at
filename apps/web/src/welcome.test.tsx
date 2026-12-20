@@ -428,6 +428,26 @@ describe('finding groups in the dialog', () => {
     expect(await screen.findByRole('button', { name: new RegExp(FOUND_2) })).toBeTruthy();
   });
 
+  it('tells when the yes could not be saved after moving on, and saves it again', async () => {
+    let fail = true;
+    const calls = mock({ 'PUT /api/group-search': () => (fail ? failure : { json: { search: 'on' } }) });
+    render(<App />);
+    await step(FIND);
+    const release = hold('/api/group-search');
+    press('Find my groups');
+    press('Skip');
+    await step('Add a group');
+    release();
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getAllByText(WENT_WRONG).some((e) => e.closest('[aria-live="polite"]'))).toBe(true);
+    expect(searches(calls)).toBe(0);
+    fail = false;
+    press('Try again');
+    expect(document.activeElement).toBe(await step('Add a group'));
+    expect(await screen.findByRole('button', { name: new RegExp(FOUND_2) })).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'PUT /api/group-search')).toHaveLength(2);
+  });
+
   it('tells a search that failed after moving on', async () => {
     let fail = true;
     mock({ 'GET /api/found-groups': () => (fail ? failure : found([film, band])) });

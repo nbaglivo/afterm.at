@@ -115,7 +115,7 @@ export function SearchCard({
   onRetry: () => void;
 }) {
   const t = useT();
-  if (view.kind === 'failed') {
+  if (view.kind === 'failed' || (view.kind === 'offer' && view.error !== null)) {
     return (
       <div className="add-retry">
         <p className="error">{errorText(t, view.error)}</p>

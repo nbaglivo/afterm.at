@@ -142,7 +142,7 @@ export function Welcome({
   if (left && step !== 'find') {
     if (view.kind === 'searching') status = t.found.searching;
     else if (view.kind === 'done') status = foundTitle(t, view.groups.length + connected.length);
-    else if (view.kind === 'failed') status = errorText(t, view.error);
+    else if (view.kind === 'failed' || (view.kind === 'offer' && view.error !== null)) status = errorText(t, view.error);
   }
 
   return (
@@ -197,7 +197,9 @@ export function Welcome({
                   onOpen={() => open('find')}
                   onRetry={() => {
                     title.current?.focus();
-                    search.retry();
+                    // If the yes wasn't saved, it is first.
+                    if (view.kind === 'offer') search.start();
+                    else search.retry();
                   }}
                 />
               )}
