@@ -90,13 +90,13 @@ export function Shell({ me, route, onSignOut, children }: Props) {
                   </Link>
                 ))}
                 <Link
-                  to={paths.newGroup}
+                  to={paths.groups}
                   className="side-link quiet"
-                  title={t.common.newGroup}
-                  aria-current={route.page === 'newGroup' ? 'page' : undefined}
+                  title={t.manage.title}
+                  aria-current={route.page === 'groups' ? 'page' : undefined}
                 >
-                  <span className="side-plus">+</span>
-                  <span className="label">{t.common.newGroup}</span>
+                  <span className="side-plus" aria-hidden="true">+</span>
+                  <span className="label">{t.manage.title}</span>
                 </Link>
               </nav>
             </SideScroll>

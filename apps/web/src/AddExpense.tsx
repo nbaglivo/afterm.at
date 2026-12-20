@@ -60,7 +60,7 @@ export function PickGroup() {
         <GroupCardsSkeleton chips={false} />
       ) : groups.length === 0 ? (
         <p className="muted">
-          {t.addExpense.noGroups} <Link to={paths.newGroup}>{t.common.startOne}</Link>.
+          {t.addExpense.noGroups} <Link to={paths.groups}>{t.common.startOne}</Link>.
         </p>
       ) : (
         <div className="group-grid">

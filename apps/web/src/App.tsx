@@ -9,6 +9,7 @@ import { Home } from './Home.tsx';
 import { I18nProvider, type Language, detectLanguage, pendingLanguage, useI18n } from './i18n/index.tsx';
 import { ItemPage } from './ItemPage.tsx';
 import { Login } from './Login.tsx';
+import { ManageGroups } from './ManageGroups.tsx';
 import { NewGroup } from './NewGroup.tsx';
 import { Privacy, Support } from './Doc.tsx';
 import { paths, route as routeOf, usePath } from './router.ts';
@@ -84,6 +85,7 @@ function Root({ landing }: { landing?: Language }) {
   return (
     <Shell me={me} route={route} onSignOut={() => signOut()}>
       {route.page === 'home' && <Home me={me.did} />}
+      {route.page === 'groups' && <ManageGroups />}
       {route.page === 'newGroup' && <NewGroup />}
       {route.page === 'settings' && <Settings me={me} onSignOut={signOut} />}
       {route.page === 'addExpense' &&

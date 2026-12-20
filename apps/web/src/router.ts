@@ -24,6 +24,7 @@ export const paths = {
   support: '/support',
   assistants: '/assistants',
   settings: '/settings',
+  groups: '/groups',
   newGroup: '/groups/new',
   addExpense: (group?: string) => (group ? `${g(group)}/expenses/new` : '/expenses/new'),
   group: g,
@@ -34,6 +35,7 @@ export const paths = {
 
 export type Route =
   | { page: 'home' }
+  | { page: 'groups' }
   | { page: 'newGroup' }
   | { page: 'settings' }
   | { page: 'addExpense'; group?: string }
@@ -51,6 +53,7 @@ export function route(path: string, search = ''): Route {
   if (path === '/privacy' || path === '/privacy/') return { page: 'privacy' };
   if (path === '/support' || path === '/support/') return { page: 'support' };
   if (path === '/assistants' || path === '/assistants/') return { page: 'assistants' };
+  if (path === '/groups' || path === '/groups/') return { page: 'groups' };
   if (path === '/groups/new') return { page: 'newGroup' };
   if (path === '/settings' || path === '/settings/') return { page: 'settings' };
   if (path === '/expenses/new') return { page: 'addExpense' };
