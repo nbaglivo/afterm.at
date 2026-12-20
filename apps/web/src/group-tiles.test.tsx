@@ -235,19 +235,69 @@ describe('group tiles', () => {
     expect(sessionStorage.getItem('afterm.connecting')).toBe(hikers);
   });
 
-  it('lets the person create the group again after coming back from the page cache', async () => {
-    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
+  const show = (persisted: boolean) =>
+    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
+
+  it('connects the group it created, never a second one, after coming back from the page cache', async () => {
+    const hikersKey = `POST /api/groups/${encodeURIComponent(hikers)}/connect`;
+    fakeFetch({
+      'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },
+      [hikersKey]: { json: { url: 'https://pds.test/authorize' } }
+    });
+    render(<GroupTiles groups={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new group' }));
+    type(screen.getByLabelText('Group name') as HTMLInputElement, ' Hikers ');
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+    show(false);
+    expect((screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement).disabled).toBe(true);
+    show(true);
+    const text = screen.getByText('Hikers was created, but it isn’t connected yet.');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement!.contains(text)).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
+    const again = screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement;
+    fireEvent.click(again);
+    await settle();
+    expect(posts().map((c) => [c.key, c.body])).toEqual([
+      ['POST /api/groups', { name: 'Hikers', handle: 'hikers', from: 'groups' }],
+      [hikersKey, { from: 'groups', setup: true }]
+    ]);
+    expect(assign).toHaveBeenLastCalledWith('https://pds.test/authorize');
+    expect(sessionStorage.getItem('afterm.connecting')).toBe(hikers);
+    // And once more.
+    expect(again.disabled).toBe(true);
+    show(true);
+    expect(again.disabled).toBe(false);
+  });
+
+  it('tells when the group it created can’t be connected', async () => {
+    fakeFetch({
+      'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },
+      [`POST /api/groups/${encodeURIComponent(hikers)}/connect`]: { status: 500, json: { error: 'InternalError' } }
+    });
+    render(<CreateGroupForm from="groups" />);
+    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+    show(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(screen.getByText('Something went wrong. Try again.').closest('[aria-live="polite"]')).toBeTruthy();
+  });
+
+  it('frees the form after coming back when the group was not created yet', async () => {
+    fakeFetch({ 'POST /api/groups': new Promise<Answer>(() => {}) });
     render(<CreateGroupForm from="groups" />);
     const create = screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement;
     type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
     fireEvent.click(create);
     await settle();
-    const show = (persisted: boolean) =>
-      act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
-    show(false);
     expect(create.disabled).toBe(true);
     show(true);
     expect(create.disabled).toBe(false);
+    expect((screen.getByLabelText('Group name') as HTMLInputElement).value).toBe('Hikers');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('starts a group from the tiles', async () => {

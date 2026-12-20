@@ -631,17 +631,31 @@ describe('adding groups in the dialog', () => {
     expect(document.activeElement).toBe(name);
   });
 
-  it('works again after going back', async () => {
-    mock({ 'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/authorize' } } });
+  it('works again after going back, without creating the group twice', async () => {
+    const calls = mock({
+      'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/create' } },
+      [connectKey(ski.did)]: { json: { url: 'https://pds.test/authorize' } }
+    });
     await toAdd();
     press('Start a new group');
     type('Group name', 'Ski trip');
     press('Create a group');
-    await waitFor(() => expect(assign).toHaveBeenCalled());
-    const create = screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
     act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
-    expect(create.disabled).toBe(false);
+    const text = screen.getByText('Ski trip was created, but it isn’t connected yet.');
+    expect(document.activeElement!.contains(text)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    press('Try again');
+    await waitFor(() => expect(assign).toHaveBeenLastCalledWith('https://pds.test/authorize'));
+    expect(posts(calls)).toEqual([
+      { key: 'POST /api/groups', body: { name: 'Ski trip', handle: 'ski-trip', from: 'welcome-add' } },
+      { key: connectKey(ski.did), body: { from: 'welcome-add', setup: true } }
+    ]);
+    // Leaving it is the way to start another one on purpose.
+    press('Back');
+    await step('Add a group');
+    press('Start a new group');
+    expect((screen.getByLabelText('Group name') as HTMLInputElement).value).toBe('');
   });
 
   it('goes through all of it', async () => {

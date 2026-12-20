@@ -879,6 +879,30 @@ describe('a lighter home', () => {
     expect(screen.queryByRole('link', { name: 'New group' })).toBeNull();
   });
 
+  it('/groups/new never creates a group twice after going back', async () => {
+    at('/groups/new');
+    const connect = `POST /api/groups/${encodeURIComponent(group)}/connect`;
+    const calls = mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups: [] } },
+      'GET /api/host': { json: { handleDomain: '.groups.test' } },
+      'POST /api/groups': { json: { group, url: 'https://pds.test/create' } },
+      [connect]: { json: { url: 'https://pds.test/authorize' } }
+    });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Group name'), { target: { value: 'Trip' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
+    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    expect(screen.getByText('Trip was created, but it isn’t connected yet.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(assign).toHaveBeenLastCalledWith('https://pds.test/authorize'));
+    expect(calls.filter((c) => c.key.startsWith('POST'))).toEqual([
+      { key: 'POST /api/groups', body: { name: 'Trip', handle: 'trip' } },
+      { key: connect, body: { setup: true } }
+    ]);
+  });
+
   it('/groups/new still opens the new group page', async () => {
     at('/groups/new');
     home([]);
