@@ -18,7 +18,6 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { SESSION_COOKIE, SESSION_TTL_MS, signSession, verifySession } from '../auth/cookie.ts';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
-import { type From, isFrom } from '../auth/state.ts';
 import { createExpenses, markDraftSensitive, markPaymentSensitive, stripStamp, validSplit } from '../expenses/service.ts';
 import { type McpDeps, mcpRoutes } from '../mcp/server.ts';
 import { type OAuthDeps, oauthRoutes } from '../oauth/routes.ts';
@@ -82,12 +81,6 @@ const LOGIN_COOKIE = 'afterm_login';
 const RETURN_COOKIE = 'afterm_return';
 /** Where sign-in may send someone back to: only the assistant approval page. */
 const RETURN_TO = /^\/authorize\?request=[A-Za-z0-9_-]{1,64}$/;
-/** The web page each group sign-in returns to. */
-const RETURN_PAGE: Record<From, string> = {
-  groups: '/groups?',
-  'welcome-find': '/?welcome=find&',
-  'welcome-add': '/?welcome=add&'
-};
 export type Env = { Variables: { user: string; session: GroupSession; member: Member } };
 
 /** One handle label: lowercase letters, digits and inner hyphens, as hosts make group handles from. */
@@ -170,8 +163,8 @@ export function createApp({
     return user && (await auth.signedIn(user)) ? user : null;
   };
   const body = async (c: Context) => c.req.json().catch(() => ({}));
-  const returnUrl = (from: From, outcome: Record<string, string>) =>
-    `${config.webUrl}${RETURN_PAGE[from]}${new URLSearchParams(outcome)}`;
+  // Every group sign-in ends on one page, which tells the tab that opened it.
+  const returnUrl = (outcome: Record<string, string>) => `${config.webUrl}/connected?${new URLSearchParams(outcome)}`;
 
   // OAuth client metadata (confidential client in production).
   app.get('/oauth-client-metadata.json', (c) => c.json(auth.clientMetadata));
@@ -240,59 +233,47 @@ export function createApp({
   app.get('/oauth/group-callback', async (c) => {
     const user = await signedInUser(c);
     if (!user) return c.redirect(`${config.webUrl}/?error=login`);
-    // Set once the group session exists for a sign-in that says where it started.
-    let started: { group: string; from: From } | undefined;
-    // While a connect's membership is unconfirmed, a failure drops the session again. Not for the retry of a
-    // new group: the person made it, and it still needs its setup.
+    // Set once the group session exists.
+    let started: string | undefined;
+    // While a connect's membership is unconfirmed, a failure drops the session again. Not for a new
+    // group or its retry: the person made it, and it still needs its setup.
     let unconfirmed = false;
     try {
-      const { group, created, from, setup } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
-      if (from) started = { group, from };
-      unconfirmed = Boolean(from) && !created && !setup;
+      const { group, created, setup } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
+      started = group;
+      unconfirmed = !created && !setup;
       if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
-      // Connecting from a known place only checks membership: nothing is
-      // written to the group, unless it is a new one still to be set up.
-      if (from && !created) {
-        if (!agent && setup) return c.redirect(returnUrl(from, { error: 'groupNotReady', group }));
-        const member = agent ? await storage.membership({ agent, user, group }) : null;
-        if (!agent || !member) {
-          await auth.dropGroup(user, group);
-          return c.redirect(returnUrl(from, { error: 'notMember', group }));
-        }
-        unconfirmed = false;
-        if (setup && member.roles.includes('admin')) await storage.setupGroup({ agent, group, user });
-        return c.redirect(returnUrl(from, { connected: group }));
+      if (created) {
+        if (!agent) return c.redirect(returnUrl({ error: 'groupNotReady', group }));
+        await storage.setupGroup({ agent, group, user });
+        return c.redirect(returnUrl({ connected: group }));
       }
-      // Setup is idempotent: run it for a new group, and again whenever an
-      // admin connects, so a group whose first setup failed can recover.
-      if (agent) {
-        const session = { agent, group, user };
-        if (created || (await storage.membership(session))?.roles.includes('admin')) {
-          await storage.setupGroup(session);
-        }
+      // Connecting only checks membership: nothing is written to the group, unless it is a new one still to be set up.
+      if (!agent && setup) return c.redirect(returnUrl({ error: 'groupNotReady', group }));
+      const member = agent ? await storage.membership({ agent, user, group }) : null;
+      if (!agent || !member) {
+        await auth.dropGroup(user, group);
+        return c.redirect(returnUrl({ error: 'notMember', group }));
       }
-      if (from && from !== 'groups') {
-        return c.redirect(returnUrl(from, agent ? { connected: group } : { error: 'groupNotReady', group }));
-      }
-      return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
+      unconfirmed = false;
+      if (setup && member.roles.includes('admin')) await storage.setupGroup({ agent, group, user });
+      return c.redirect(returnUrl({ connected: group }));
     } catch (e) {
       reportError('group.setup', e, { user });
       if (started) {
-        const { group, from } = started;
         if (unconfirmed) {
-          await auth.dropGroup(user, group).catch((err) => reportError('group.drop', err, { user }, 'warn'));
+          await auth.dropGroup(user, started).catch((err) => reportError('group.drop', err, { user }, 'warn'));
         }
         // Unconfirmed, the membership couldn't be checked. Otherwise it is a new group that still needs its setup.
-        return c.redirect(returnUrl(from, { error: unconfirmed ? 'group' : 'groupNotReady', group }));
+        return c.redirect(returnUrl({ error: unconfirmed ? 'group' : 'groupNotReady', group: started }));
       }
-      const failed = auth.failedGroupState(e);
-      if (failed && failed.kind !== 'login' && failed.user === user && failed.from && failed.group) {
+      const failed = auth.failedGroup(e, user);
+      if (failed) {
         // A retried new group stays a new one, so the next retry still sets it up.
-        const isNew = failed.kind === 'create' || failed.setup;
-        return c.redirect(returnUrl(failed.from, { error: isNew ? 'groupNotReady' : 'groupSignIn', group: failed.group }));
+        return c.redirect(returnUrl({ error: failed.isNew ? 'groupNotReady' : 'groupSignIn', group: failed.group }));
       }
-      return c.redirect(`${config.webUrl}/?error=group`);
+      return c.redirect(returnUrl({ error: 'group' }));
     }
   });
 
@@ -371,7 +352,7 @@ export function createApp({
   // the app in as it: the callback sets it up as for any new group.
   app.post('/api/groups', async (c) => {
     const user = c.get('user');
-    const { name, handle, from } = await body(c);
+    const { name, handle } = await body(c);
     if (!isGroupName(name)) return c.json({ error: 'InvalidName', message: 'Give the group a name of up to 64 characters' }, 400);
     if (!isLabel(handle)) {
       return c.json({ error: 'InvalidHandle', message: 'Use lowercase letters, digits and hyphens' }, 400);
@@ -381,7 +362,7 @@ export function createApp({
     const { did } = await storage.createGroup({ agent: personal, user }, { name: name.trim(), label: handle });
     ledger.markNew(did);
     // The group exists by now: a sign-in that can't start must not look like a group that wasn't created.
-    const url = await auth.createdGroupUrl(user, did, isFrom(from) ? from : undefined).catch((e) => {
+    const url = await auth.createdGroupUrl(user, did).catch((e) => {
       reportError('group.sign-in', e, { user });
       return undefined;
     });
@@ -389,11 +370,8 @@ export function createApp({
   });
 
   app.post('/api/groups/:group/connect', async (c) => {
-    const { from, setup } = await body(c);
-    const url = await auth.connectGroupUrl(c.get('user'), c.req.param('group'), {
-      ...(isFrom(from) ? { from } : {}),
-      ...(setup === true ? { setup: true } : {})
-    });
+    const { setup } = await body(c);
+    const url = await auth.connectGroupUrl(c.get('user'), c.req.param('group'), setup === true ? { setup: true } : {});
     return c.json({ url });
   });
 

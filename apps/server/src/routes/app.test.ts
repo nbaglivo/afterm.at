@@ -277,7 +277,7 @@ describe('groups', () => {
     auth.createdGroupUrl = async () => {
       throw new Error('host down');
     };
-    const res = await as(alice).post('/api/groups', { name: 'Ski trip', handle: 'ski-trip', from: 'groups' });
+    const res = await as(alice).post('/api/groups', { name: 'Ski trip', handle: 'ski-trip' });
     expect(logs.entries()).toContainEqual(expect.objectContaining({ event: 'group.sign-in', user: alice }));
     logs.restore();
     expect(res.status).toBe(200);
@@ -306,19 +306,7 @@ describe('groups', () => {
     expect(await (await as(alice).get('/api/host')).json()).toEqual({ handleDomain: '.groups.test' });
   });
 
-  it('re-runs the idempotent setup when an admin connects, so a failed setup can recover', async () => {
-    auth.nextGroup = { group, created: false };
-    const cookie = { cookie: `afterm_session=${signSession(alice, secret)}` };
-    await app.request('/oauth/group-callback?code=x&state=y', { headers: cookie });
-    expect(storage.setUp).toEqual([group]);
-    storage.setUp = [];
-    await app.request('/oauth/group-callback?code=x&state=y', {
-      headers: { cookie: `afterm_session=${signSession(bob, secret)}` }
-    });
-    expect(storage.setUp).toEqual([]);
-  });
-
-  describe('returning to where a group sign-in started', () => {
+  describe('returning from a group sign-in', () => {
     const dave = 'did:plc:dddddddddddddddddddddddd';
     const did = encodeURIComponent(group);
     const callback = async (user: string) =>
@@ -327,169 +315,148 @@ describe('groups', () => {
           headers: { cookie: `afterm_session=${signSession(user, secret)}` }
         })
       ).headers.get('location');
+    const base = 'http://web.test/connected?';
     const down = async () => {
       throw new StorageError(502, 'UpstreamFailure', 'down');
     };
 
-    describe.each([
-      ['groups', 'http://web.test/groups?'],
-      ['welcome-find', 'http://web.test/?welcome=find&'],
-      ['welcome-add', 'http://web.test/?welcome=add&']
-    ] as const)('from %s', (from, base) => {
-      it('asks for a sign-in that remembers the place', async () => {
-        const res = await as(alice).post(`/api/groups/${group}/connect`, { from });
-        expect((await res.json()).url).toBe(`https://host.test/authorize?group=${group}&user=${alice}&from=${from}`);
-        const retry = await as(alice).post(`/api/groups/${group}/connect`, { from, setup: true });
-        expect((await retry.json()).url).toBe(
-          `https://host.test/authorize?group=${group}&user=${alice}&from=${from}&setup=true`
-        );
-        const created = await as(alice).post('/api/groups', { name: 'Ski', handle: 'ski', from });
-        expect((await created.json()).url).toBe(
-          `https://host.test/authorize?created=${storage.created.at(-1)!.did}&user=${alice}&from=${from}`
-        );
-      });
-
-      it('sends a member back, connected', async () => {
-        auth.nextGroup = { group, created: false, from };
-        expect(await callback(bob)).toBe(`${base}connected=${did}`);
-        expect(await auth.groupsOf(bob)).toContain(group);
-      });
-
-      it('writes nothing to a group connected without setup', async () => {
-        auth.nextGroup = { group, created: false, from };
-        expect(await callback(alice)).toBe(`${base}connected=${did}`);
-        expect(storage.setUp).toEqual([]);
-      });
-
-      it('sets up a retried group for its admin', async () => {
-        auth.nextGroup = { group, created: false, from, setup: true };
-        expect(await callback(bob)).toBe(`${base}connected=${did}`);
-        expect(storage.setUp).toEqual([]);
-        expect(await callback(alice)).toBe(`${base}connected=${did}`);
-        expect(storage.setUp).toEqual([group]);
-      });
-
-      it.each([undefined, true] as const)('drops the session of someone who is not a member (setup: %s)', async (setup) => {
-        auth.nextGroup = { group, created: false, from, ...(setup ? { setup } : {}) };
-        expect(await callback(dave)).toBe(`${base}error=notMember&group=${did}`);
-        expect(await auth.groupsOf(dave)).not.toContain(group);
-        expect(storage.setUp).toEqual([]);
-      });
-
-      it('drops the group session when the membership check fails', async () => {
-        auth.nextGroup = { group, created: false, from };
-        storage.membership = down;
-        expect(await callback(bob)).toBe(`${base}error=group&group=${did}`);
-        expect(await auth.groupsOf(bob)).not.toContain(group);
-      });
-
-      it.each([
-        ['its session is not restored', () => (auth.groupAgent = async () => null)],
-        ['the membership check fails', () => (storage.membership = down)]
-      ])('keeps the session of a retried new group when %s', async (_, fail) => {
-        auth.nextGroup = { group, created: false, from, setup: true };
-        fail();
-        expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
-        expect(await auth.groupsOf(alice)).toContain(group);
-        expect(storage.setUp).toEqual([]);
-      });
-
-      it('still answers when dropping the group session after a failed check fails too', async () => {
-        auth.nextGroup = { group, created: false, from };
-        storage.membership = down;
-        auth.dropGroup = async () => {
-          throw new Error('store down');
-        };
-        expect(await callback(bob)).toBe(`${base}error=group&group=${did}`);
-      });
-
-      it.each([{ created: true }, { created: false, setup: true as const }])(
-        'says the group still needs its setup when that fails, and keeps the session: %o',
-        async (how) => {
-          auth.nextGroup = { group, from, ...how };
-          storage.setupGroup = down;
-          expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
-          expect(await auth.groupsOf(alice)).toContain(group);
-        }
-      );
-
-      it('reports a connect that was not finished', async () => {
-        auth.finishError = new Error('denied');
-        auth.failedState = { kind: 'connect', user: bob, group, from };
-        expect(await callback(bob)).toBe(`${base}error=groupSignIn&group=${did}`);
-      });
-
-      it('says a new group was not approved, also when its retry is not', async () => {
-        auth.finishError = new Error('denied');
-        auth.failedState = { kind: 'create', user: bob, group, from };
-        expect(await callback(bob)).toBe(`${base}error=groupNotReady&group=${did}`);
-        auth.failedState = { kind: 'connect', user: bob, group, from, setup: true };
-        expect(await callback(bob)).toBe(`${base}error=groupNotReady&group=${did}`);
-      });
-
-      it("does not use another user's failed state", async () => {
-        auth.finishError = new Error('denied');
-        auth.failedState = { kind: 'connect', user: alice, group, from };
-        expect(await callback(bob)).toBe('http://web.test/?error=group');
-      });
+    it('asks for a sign-in without a place, whatever the client sends', async () => {
+      const connect = await as(alice).post(`/api/groups/${group}/connect`, { from: 'groups' });
+      expect((await connect.json()).url).toBe(`https://host.test/authorize?group=${group}&user=${alice}`);
+      const retry = await as(alice).post(`/api/groups/${group}/connect`, { from: 'groups', setup: true });
+      expect((await retry.json()).url).toBe(`https://host.test/authorize?group=${group}&user=${alice}&setup=true`);
+      const create = await as(alice).post('/api/groups', { name: 'Ski', handle: 'ski', from: 'groups' });
+      expect((await create.json()).url).toBe(`https://host.test/authorize?created=${storage.created.at(-1)!.did}&user=${alice}`);
     });
 
-    it.each([
-      ['welcome-find', 'find'],
-      ['welcome-add', 'add']
-    ] as const)('returns a new group to the welcome screen: %s', async (from, step) => {
-      auth.nextGroup = { group, created: true, from };
-      expect(await callback(alice)).toBe(`http://web.test/?welcome=${step}&connected=${did}`);
+    it('sends a member back, connected', async () => {
+      auth.nextGroup = { group, created: false };
+      expect(await callback(bob)).toBe(`${base}connected=${did}`);
+      expect(await auth.groupsOf(bob)).toContain(group);
+    });
+
+    it('sets up a new group and says it is connected', async () => {
+      auth.nextGroup = { group, created: true };
+      expect(await callback(alice)).toBe(`${base}connected=${did}`);
       expect(storage.setUp).toEqual([group]);
     });
 
-    it.each([
-      ['welcome-find', 'find'],
-      ['welcome-add', 'add']
-    ] as const)('says a new group still needs its setup when its session is not restored: %s', async (from, step) => {
-      auth.nextGroup = { group, created: true, from };
+    describe('connecting writes nothing without setup', () => {
+      it('for an admin, from the group page', async () => {
+        auth.nextGroup = { group, created: false };
+        expect(await callback(alice)).toBe(`${base}connected=${did}`);
+        expect(storage.setUp).toEqual([]);
+      });
+
+      it('for an admin, after an accepted invite', async () => {
+        storage.addMember(group, dave, ['admin']);
+        await as(dave).post(`/api/invites/${group}/accept`, {});
+        auth.nextGroup = { group, created: false };
+        expect(await callback(dave)).toBe(`${base}connected=${did}`);
+        expect(storage.setUp).toEqual([]);
+      });
+    });
+
+    it('sets up a retried group for its admin only', async () => {
+      auth.nextGroup = { group, created: false, setup: true };
+      expect(await callback(bob)).toBe(`${base}connected=${did}`);
+      expect(storage.setUp).toEqual([]);
+      expect(await callback(alice)).toBe(`${base}connected=${did}`);
+      expect(storage.setUp).toEqual([group]);
+    });
+
+    it.each([undefined, true] as const)('drops the session of someone who is not a member (setup: %s)', async (setup) => {
+      auth.nextGroup = { group, created: false, ...(setup ? { setup } : {}) };
+      expect(await callback(dave)).toBe(`${base}error=notMember&group=${did}`);
+      expect(await auth.groupsOf(dave)).not.toContain(group);
+      expect(storage.setUp).toEqual([]);
+    });
+
+    it('drops the group session when the membership check fails', async () => {
+      auth.nextGroup = { group, created: false };
+      storage.membership = down;
+      expect(await callback(bob)).toBe(`${base}error=group&group=${did}`);
+      expect(await auth.groupsOf(bob)).not.toContain(group);
+    });
+
+    it('drops the session of a connect whose session is not restored', async () => {
+      auth.nextGroup = { group, created: false };
       auth.groupAgent = async () => null;
-      expect(await callback(alice)).toBe(`http://web.test/?welcome=${step}&error=groupNotReady&group=${did}`);
+      expect(await callback(bob)).toBe(`${base}error=notMember&group=${did}`);
+      expect(await auth.groupsOf(bob)).not.toContain(group);
+    });
+
+    it.each([
+      ['its session is not restored', () => (auth.groupAgent = async () => null)],
+      ['the membership check fails', () => (storage.membership = down)]
+    ])('keeps the session of a retried new group when %s', async (_, fail) => {
+      auth.nextGroup = { group, created: false, setup: true };
+      fail();
+      expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
+      expect(await auth.groupsOf(alice)).toContain(group);
+      expect(storage.setUp).toEqual([]);
+    });
+
+    it('says a new group still needs its setup when its session is not restored, and keeps it', async () => {
+      auth.nextGroup = { group, created: true };
+      auth.groupAgent = async () => null;
+      expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
       expect(storage.setUp).toEqual([]);
       expect(await auth.groupsOf(alice)).toContain(group);
     });
 
-    it("still opens a new group's page from groups when its session is not restored", async () => {
-      auth.nextGroup = { group, created: true, from: 'groups' };
-      auth.groupAgent = async () => null;
-      expect(await callback(alice)).toBe(`http://web.test/groups/${did}`);
-    });
-
-    it("opens a new group's page when started from groups", async () => {
-      auth.nextGroup = { group, created: true, from: 'groups' };
-      expect(await callback(alice)).toBe(`http://web.test/groups/${did}`);
-      expect(storage.setUp).toEqual([group]);
-    });
-
-    it('ignores an unknown place', async () => {
-      const connect = await as(alice).post(`/api/groups/${group}/connect`, { from: 'elsewhere' });
-      expect((await connect.json()).url).toBe(`https://host.test/authorize?group=${group}&user=${alice}`);
-      const create = await as(alice).post('/api/groups', { name: 'Ski', handle: 'ski', from: 'elsewhere' });
-      expect((await create.json()).url).toBe(
-        `https://host.test/authorize?created=${storage.created.at(-1)!.did}&user=${alice}`
-      );
-    });
-
-    it('keeps the old outcomes without a place', async () => {
+    it('still answers when dropping the group session after a failed check fails too', async () => {
       auth.nextGroup = { group, created: false };
-      expect(await callback(bob)).toBe(`http://web.test/groups/${did}`);
-      auth.nextGroup = { group, created: true };
-      expect(await callback(alice)).toBe(`http://web.test/groups/${did}`);
-      storage.setupGroup = down;
-      expect(await callback(alice)).toBe('http://web.test/?error=group');
-      expect(await auth.groupsOf(alice)).toContain(group);
-      auth.finishError = new Error('denied');
-      for (const kind of ['create', 'connect'] as const) {
-        auth.failedState = { kind, user: bob, group };
-        expect(await callback(bob)).toBe('http://web.test/?error=group');
+      storage.membership = down;
+      auth.dropGroup = async () => {
+        throw new Error('store down');
+      };
+      expect(await callback(bob)).toBe(`${base}error=group&group=${did}`);
+    });
+
+    it.each([{ created: true }, { created: false, setup: true as const }])(
+      'says the group still needs its setup when that fails, and keeps the session: %o',
+      async (how) => {
+        auth.nextGroup = { group, ...how };
+        storage.setupGroup = down;
+        expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
+        expect(await auth.groupsOf(alice)).toContain(group);
       }
+    );
+
+    it('reports a connect that was not finished', async () => {
+      auth.finishError = new Error('denied');
+      auth.failedState = { kind: 'connect', user: bob, group };
+      expect(await callback(bob)).toBe(`${base}error=groupSignIn&group=${did}`);
+    });
+
+    it('says a new group was not approved, also when its retry is not', async () => {
+      auth.finishError = new Error('denied');
+      auth.failedState = { kind: 'create', user: bob, group };
+      expect(await callback(bob)).toBe(`${base}error=groupNotReady&group=${did}`);
+      auth.failedState = { kind: 'connect', user: bob, group, setup: true };
+      expect(await callback(bob)).toBe(`${base}error=groupNotReady&group=${did}`);
+    });
+
+    it('answers for the group that was asked for when the host signed in to another, and writes nothing', async () => {
+      auth.nextGroup = { group: 'did:plc:other', created: false };
+      auth.finishError = new Error('The host signed in to another group');
+      auth.failedState = { kind: 'connect', user: alice, group };
+      expect(await callback(alice)).toBe(`${base}error=groupSignIn&group=${did}`);
+      expect(storage.setUp).toEqual([]);
+    });
+
+    it("does not use another user's failed state", async () => {
+      auth.finishError = new Error('denied');
+      auth.failedState = { kind: 'connect', user: alice, group };
+      expect(await callback(bob)).toBe(`${base}error=group`);
       auth.failedState = null;
-      expect(await callback(bob)).toBe('http://web.test/?error=group');
+      expect(await callback(bob)).toBe(`${base}error=group`);
+    });
+
+    it('sends someone who is signed out to the login error', async () => {
+      await as(bob).post('/api/logout');
+      expect(await callback(bob)).toBe('http://web.test/?error=login');
     });
   });
 

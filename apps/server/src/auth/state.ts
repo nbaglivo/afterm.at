@@ -1,15 +1,8 @@
-const FROM = ['groups', 'welcome-find', 'welcome-add'] as const;
-
-/** Where a group sign-in started, and returns to: Manage groups or a step of the welcome screen. */
-export type From = (typeof FROM)[number];
-
-export const isFrom = (v: unknown): v is From => FROM.includes(v as From);
-
 /** `setup` marks the retry of a new group whose sign-in was not finished: it still needs its first setup. */
 export type AppState =
   | { kind: 'login'; nonce: string }
-  | { kind: 'create'; user: string; group?: string; from?: From }
-  | { kind: 'connect'; user: string; group?: string; from?: From; setup?: true };
+  | { kind: 'create'; user: string; group?: string }
+  | { kind: 'connect'; user: string; group?: string; setup?: true };
 
 export function encodeState(state: AppState): string {
   return JSON.stringify(state);
@@ -19,12 +12,10 @@ export function decodeState(raw: string | null | undefined): AppState {
   const parsed = raw ? JSON.parse(raw) : null;
   if (parsed?.kind === 'login' && typeof parsed.nonce === 'string') return { kind: 'login', nonce: parsed.nonce };
   if ((parsed?.kind === 'create' || parsed?.kind === 'connect') && typeof parsed.user === 'string') {
-    // Sign-ins started before Manage groups existed say `home`.
-    const from = parsed.from === 'home' ? 'groups' : parsed.from;
+    // Sign-ins under way before the change carry a `from`: it is ignored.
     const started = {
       user: parsed.user,
-      ...(typeof parsed.group === 'string' ? { group: parsed.group } : {}),
-      ...(isFrom(from) ? { from } : {})
+      ...(typeof parsed.group === 'string' ? { group: parsed.group } : {})
     };
     if (parsed.kind === 'create') return { kind: 'create', ...started };
     return { kind: 'connect', ...started, ...(parsed.setup === true ? { setup: true as const } : {}) };

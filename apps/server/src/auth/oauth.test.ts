@@ -54,7 +54,7 @@ describe('Auth group sign-in state', () => {
   const user = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
   const group = 'did:plc:gggggggggggggggggggggggg';
 
-  it('carries the group, the place and the setup to the host and back', async () => {
+  it('carries the group and the setup to the host and back', async () => {
     const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() });
     const { client, approvers } = (auth as any).groupClient(user) as {
       client: NodeOAuthClient;
@@ -69,16 +69,13 @@ describe('Auth group sign-in state', () => {
     vi.spyOn(client, 'callback').mockImplementation(async () => ({ session: { did: group }, state: state ?? null }) as any);
     const finish = () => auth.finishGroup(user, new URLSearchParams());
 
-    await auth.createdGroupUrl(user, group, 'welcome-add');
-    expect(JSON.parse(state!)).toEqual({ kind: 'create', user, group, from: 'welcome-add' });
-    expect(await finish()).toEqual({ group, created: true, from: 'welcome-add' });
-
     await auth.createdGroupUrl(user, group);
     expect(JSON.parse(state!)).toEqual({ kind: 'create', user, group });
+    expect(await finish()).toEqual({ group, created: true });
 
-    await auth.connectGroupUrl(user, group, { from: 'groups', setup: true });
-    expect(JSON.parse(state!)).toEqual({ kind: 'connect', user, group, from: 'groups', setup: true });
-    expect(await finish()).toEqual({ group, created: false, from: 'groups', setup: true });
+    await auth.connectGroupUrl(user, group, { setup: true });
+    expect(JSON.parse(state!)).toEqual({ kind: 'connect', user, group, setup: true });
+    expect(await finish()).toEqual({ group, created: false, setup: true });
 
     await auth.connectGroupUrl(user, group);
     expect(await finish()).toEqual({ group, created: false });
@@ -94,9 +91,9 @@ describe('Auth group sign-in state', () => {
       const signOut = vi.fn(async () => {});
       vi.spyOn(client, 'callback').mockImplementation(async () => {
         approvers.set(other, approver);
-        return { session: { did: other, signOut }, state: JSON.stringify({ kind, user, group: asked, from: 'groups' }) };
+        return { session: { did: other, signOut }, state: JSON.stringify({ kind, user, group: asked }) };
       });
-      return { finish: auth.finishGroup(user, new URLSearchParams()), signOut };
+      return { finish: auth.finishGroup(user, new URLSearchParams()), signOut, auth };
     };
 
     it.each(['create', 'connect'] as const)('signs out and fails: %s', async (kind) => {
@@ -117,9 +114,20 @@ describe('Auth group sign-in state', () => {
       expect(signOut).toHaveBeenCalledOnce();
     });
 
+    it('names the group that was asked for, for the routes', async () => {
+      const { finish, auth } = await back('connect');
+      const e = await finish.catch((err) => err);
+      expect(auth.failedGroup(e, user)).toEqual({ group, isNew: false });
+      const second = await back('create', { approver: 'did:plc:mallory' });
+      const created = await second.finish.catch((err) => err);
+      expect(auth.failedGroup(created, user)).toEqual({ group, isNew: true });
+      expect(auth.failedGroup(created, 'did:plc:someoneelse')).toBeNull();
+      expect(auth.failedGroup(new Error('other'), user)).toBeNull();
+    });
+
     it('takes the group a handle leads to', async () => {
       const { finish } = await back('connect', { asked: 'trip.groups.test' });
-      expect(await finish).toEqual({ group: other, created: false, from: 'groups' });
+      expect(await finish).toEqual({ group: other, created: false });
     });
   });
 });

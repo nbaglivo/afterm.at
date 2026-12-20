@@ -15,23 +15,21 @@ describe('OAuth app state', () => {
     expect(decodeState(encodeState({ kind: 'connect', user: alice }))).toEqual({ kind: 'connect', user: alice });
   });
 
-  it.each(['groups', 'welcome-find', 'welcome-add'] as const)('keeps where a sign-in started: %s', (from) => {
-    for (const kind of ['create', 'connect'] as const) {
-      const state = { kind, user: alice, group: bob, from };
-      expect(decodeState(encodeState(state))).toEqual(state);
-    }
-  });
-
-  it('reads home as groups', () => {
-    const raw = JSON.stringify({ kind: 'connect', user: alice, group: bob, from: 'home' });
-    expect(decodeState(raw)).toEqual({ kind: 'connect', user: alice, group: bob, from: 'groups' });
-  });
-
-  it('drops an unknown place', () => {
-    for (const kind of ['create', 'connect']) {
-      const raw = JSON.stringify({ kind, user: alice, group: bob, from: 'https://evil.example' });
-      expect(decodeState(raw)).toEqual({ kind, user: alice, group: bob });
-    }
+  it('state from before the change still decodes', () => {
+    const old = [
+      { kind: 'connect', user: alice, group: bob, from: 'home' },
+      { kind: 'connect', user: alice, group: bob, from: 'welcome-add', setup: true },
+      { kind: 'create', user: alice, group: bob, from: 'groups' },
+      { kind: 'create', user: alice },
+      { kind: 'connect', user: alice }
+    ];
+    expect(old.map((s) => decodeState(JSON.stringify(s)))).toEqual([
+      { kind: 'connect', user: alice, group: bob },
+      { kind: 'connect', user: alice, group: bob, setup: true },
+      { kind: 'create', user: alice, group: bob },
+      { kind: 'create', user: alice },
+      { kind: 'connect', user: alice }
+    ]);
   });
 
   it('keeps setup on a connect only, and only when true', () => {

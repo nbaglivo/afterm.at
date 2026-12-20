@@ -1,4 +1,4 @@
-import type { AppState, From } from '../auth/state.ts';
+import type { AppState } from '../auth/state.ts';
 import type { LedgerEntry } from '@afterm.at/shared';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import type { HistoryEntry } from '@afterm.at/shared';
@@ -136,13 +136,15 @@ export class FakeAuth implements AuthService {
   groupSessions = new Map<string, Set<string>>();
   handles = new Map<string, string>();
   nextLogin = '';
-  nextGroup: { group: string; created: boolean; from?: From; setup?: true } = { group: '', created: false };
+  nextGroup: { group: string; created: boolean; setup?: true } = { group: '', created: false };
   failedState: AppState | null = null;
   async dropGroup(user: string, group: string) {
     this.groupSessions.get(user)?.delete(group);
   }
-  failedGroupState() {
-    return this.failedState;
+  failedGroup(_e: unknown, user: string) {
+    const s = this.failedState;
+    if (!s || s.kind === 'login' || s.user !== user || !s.group) return null;
+    return { group: s.group, isNew: s.kind === 'create' || s.setup === true };
   }
 
   connect(user: string, group: string) {
@@ -159,11 +161,11 @@ export class FakeAuth implements AuthService {
     this.loginNonce = nonce;
     return `${provider}/authorize?prompt=create`;
   }
-  async createdGroupUrl(user: string, group: string, from?: From) {
-    return `https://host.test/authorize?created=${group}&user=${user}${from ? `&from=${from}` : ''}`;
+  async createdGroupUrl(user: string, group: string) {
+    return `https://host.test/authorize?created=${group}&user=${user}`;
   }
-  async connectGroupUrl(user: string, group: string, { from, setup }: { from?: From; setup?: boolean } = {}) {
-    return `https://host.test/authorize?group=${group}&user=${user}${from ? `&from=${from}` : ''}${setup ? '&setup=true' : ''}`;
+  async connectGroupUrl(user: string, group: string, { setup }: { setup?: boolean } = {}) {
+    return `https://host.test/authorize?group=${group}&user=${user}${setup ? '&setup=true' : ''}`;
   }
   async finishLogin(_params: URLSearchParams, nonce: string | undefined) {
     if (!nonce || nonce !== this.loginNonce) throw new Error('Login started elsewhere');
