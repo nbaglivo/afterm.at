@@ -477,7 +477,8 @@ export const en = {
               'The expenses and payments in your groups: what each was for, any description, the amount and currency, the date, who paid, who shared it and who added it. Every change is kept too, so a group can see what was edited and by whom. Everyone in the group can see these.',
               'Which expenses you have confirmed.',
               'If you connect an assistant: which assistant, when you connected it and when it was last used (see below).',
-              'Whether you asked us to find your groups on other hosts.'
+              'Whether you asked us to find your groups on other hosts.',
+              'That you have seen the welcome screen, and when.'
             ]
           },
           {
@@ -518,7 +519,7 @@ export const en = {
         blocks: [
           {
             items: [
-              'This is off until you turn it on, on the home page or in Settings.',
+              'This is off until you turn it on, in the welcome screen, on Manage groups or in Settings.',
               'When it’s on, Afterm.at asks every group host listed in our public group directory (directory.nbaglivo.dev) which groups you’re in. Hosts are run by other people, and new ones can join the list. Each one sees your account’s address (DID), even if you have no groups there.',
               'We store whether you turned it on. The groups we find are held in memory for up to an hour and never written down. Turning it off clears them at once.'
             ]

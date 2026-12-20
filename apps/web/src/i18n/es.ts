@@ -473,7 +473,8 @@ export const es: Dict = {
               'Los gastos y pagos de tus grupos: para qué fue cada uno, la descripción si la hay, el monto y la moneda, la fecha, quién pagó, entre quiénes se dividió y quién lo agregó. También se guarda cada cambio, para que el grupo pueda ver qué se editó y quién lo hizo. Todo el grupo puede ver esto.',
               'Qué gastos confirmaste.',
               'Si conectás un asistente: cuál es, cuándo lo conectaste y cuándo se usó por última vez (ver más abajo).',
-              'Si nos pediste encontrar tus grupos en otros servidores.'
+              'Si nos pediste encontrar tus grupos en otros servidores.',
+              'Que viste la pantalla de bienvenida, y cuándo.'
             ]
           },
           {
@@ -514,7 +515,7 @@ export const es: Dict = {
         blocks: [
           {
             items: [
-              'Esto está desactivado hasta que lo actives, en la página de inicio o en Ajustes.',
+              'Esto está desactivado hasta que lo actives, en la pantalla de bienvenida, en Administrar grupos o en Ajustes.',
               'Cuando está activado, Afterm.at les pregunta a todos los servidores de grupos de nuestro directorio público de grupos (directory.nbaglivo.dev) en qué grupos estás. Los servidores los administra otra gente, y pueden sumarse servidores nuevos a la lista. Cada uno ve la dirección de tu cuenta (DID), aunque no tengas grupos ahí.',
               'Guardamos si lo activaste. Los grupos que encontramos quedan en memoria hasta una hora y nunca se escriben. Al desactivarlo se borran en el momento.'
             ]

@@ -73,7 +73,7 @@ That can't happen inside the dialog, so the browser goes there and comes back.
 - Not a member: the step says so, as the Connect tile does today.
 - A new group already exists on its host when approval is asked for. If that is cancelled,
   the step says it was created but isn't connected, and **Try again** connects that group
-  instead of creating a second one.
+  instead of creating a second one. Going Back from the host says the same, and never creates it again.
 
 ### 3. Use an assistant
 
@@ -95,7 +95,8 @@ That can't happen inside the dialog, so the browser goes there and comes back.
   shows.
 - Coming back from a group's host always keeps the step the person left, so connecting a
   group in step 1 returns to the groups found, though the search is answered by then.
-- If what it needs to know can't be loaded, it stays closed for that visit.
+- If what it needs to know can't be loaded, or takes longer than 5 seconds, it stays closed
+  for that visit, isn't marked seen, and Home tells the outcome of a sign-in.
 
 ## Manage groups
 
@@ -108,7 +109,7 @@ A new page at `/groups`, in one column:
 3. **Your groups**: name, number of people, and a link to its settings, or Connect if
    it isn't connected yet.
 
-Connecting from here returns here: the group is marked in the list, or the Connect tile
+Connecting from here returns here: the group is marked "Connected" in the list, only if this tab sent it to sign in, or the Connect tile
 opens and says what went wrong. A group started from here opens its own page, as today.
 
 `/groups/new` keeps working, for links people already have.
@@ -172,9 +173,11 @@ opens and says what went wrong. A group started from here opens its own page, as
   at that step, with the same outcomes Home has now. Only known values are accepted.
   `home` states already under way during the deploy return to `/groups`.
 - **New groups:** the `create` state also records the group, so a cancelled approval can be
-  retried. The group's first-time setup runs as today.
-- **What the browser keeps:** only which group this tab sent to sign in, as today, so a
-  crafted link can't make the dialog name another group.
+  retried. The group's first-time setup runs as today. If it fails, not only the sign-in, the
+  return carries `groupNotReady`.
+- **What the browser keeps:** which group this tab sent to sign in, as today, so a
+  crafted link can't make the dialog name another group, and which groups this tab
+  connected from the welcome screen.
 - **Reused parts:** the create form, the connect form and the found list are the same
   components in the dialog and on Manage groups.
 - **Search state:** one shared piece of web code runs the search for both the dialog and
