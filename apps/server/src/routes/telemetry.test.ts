@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
+import { SqliteWelcome } from '../storage/welcome.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 import { HistoryService } from '../history/service.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
@@ -30,6 +31,7 @@ beforeEach(async () => {
   app = createApp({
     auth,
     finder: new FakeFinder(),
+    welcome: new SqliteWelcome(openDatabase(':memory:')),
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
     history: new HistoryService(new SqliteConfirmations(db), (memoryHistory = new MemoryHistory())),
@@ -174,6 +176,7 @@ describe('errors and failures', () => {
     const echoApp = createApp({
       auth,
       finder: new FakeFinder(),
+      welcome: new SqliteWelcome(openDatabase(':memory:')),
       storage,
       ledger: failing,
       history: new HistoryService(new SqliteConfirmations(db), new MemoryHistory()),

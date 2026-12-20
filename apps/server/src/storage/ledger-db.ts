@@ -153,6 +153,10 @@ export function openDatabase(path: string): DatabaseSync {
           enabled INTEGER NOT NULL,
           updated_at TEXT NOT NULL
         );
+        CREATE TABLE welcome_seen (
+          user_did TEXT PRIMARY KEY,
+          seen_at TEXT NOT NULL
+        );
       `);
       db.exec('PRAGMA user_version = 4');
       db.exec('COMMIT');
