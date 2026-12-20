@@ -50,6 +50,41 @@ describe('Auth oauth fetch', () => {
   });
 });
 
+describe('Auth group sign-in state', () => {
+  const user = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+  const group = 'did:plc:gggggggggggggggggggggggg';
+
+  it('carries the group, the place and the setup to the host and back', async () => {
+    const auth = await Auth.create(config, { state: new MemoryStore(), sessions: new MemoryStore() });
+    const { client, approvers } = (auth as any).groupClient(user) as {
+      client: NodeOAuthClient;
+      approvers: Map<string, string>;
+    };
+    approvers.set(group, user);
+    let state: string | undefined;
+    vi.spyOn(client, 'authorize').mockImplementation(async (_group, options) => {
+      state = options?.state;
+      return new URL('https://host.test/authorize');
+    });
+    vi.spyOn(client, 'callback').mockImplementation(async () => ({ session: { did: group }, state: state ?? null }) as any);
+    const finish = () => auth.finishGroup(user, new URLSearchParams());
+
+    await auth.createdGroupUrl(user, group, 'welcome-add');
+    expect(JSON.parse(state!)).toEqual({ kind: 'create', user, group, from: 'welcome-add' });
+    expect(await finish()).toEqual({ group, created: true, from: 'welcome-add' });
+
+    await auth.createdGroupUrl(user, group);
+    expect(JSON.parse(state!)).toEqual({ kind: 'create', user, group });
+
+    await auth.connectGroupUrl(user, group, { from: 'groups', setup: true });
+    expect(JSON.parse(state!)).toEqual({ kind: 'connect', user, group, from: 'groups', setup: true });
+    expect(await finish()).toEqual({ group, created: false, from: 'groups', setup: true });
+
+    await auth.connectGroupUrl(user, group);
+    expect(await finish()).toEqual({ group, created: false });
+  });
+});
+
 describe('Auth resolveIdentity', () => {
   const did = 'did:plc:abcdefghijklmnopqrstuvwx';
   const withService = async (service: object) => {

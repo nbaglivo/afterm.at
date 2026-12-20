@@ -1,7 +1,15 @@
+const FROM = ['groups', 'welcome-find', 'welcome-add'] as const;
+
+/** Where a group sign-in started, and returns to: Manage groups or a step of the welcome screen. */
+export type From = (typeof FROM)[number];
+
+export const isFrom = (v: unknown): v is From => FROM.includes(v as From);
+
+/** `setup` marks the retry of a new group whose sign-in was not finished: it still needs its first setup. */
 export type AppState =
   | { kind: 'login'; nonce: string }
-  | { kind: 'create'; user: string }
-  | { kind: 'connect'; user: string; group?: string; from?: 'home' };
+  | { kind: 'create'; user: string; group?: string; from?: From }
+  | { kind: 'connect'; user: string; group?: string; from?: From; setup?: true };
 
 export function encodeState(state: AppState): string {
   return JSON.stringify(state);
@@ -11,15 +19,15 @@ export function decodeState(raw: string | null | undefined): AppState {
   const parsed = raw ? JSON.parse(raw) : null;
   if (parsed?.kind === 'login' && typeof parsed.nonce === 'string') return { kind: 'login', nonce: parsed.nonce };
   if ((parsed?.kind === 'create' || parsed?.kind === 'connect') && typeof parsed.user === 'string') {
-    if (parsed.kind === 'connect') {
-      return {
-        kind: 'connect',
-        user: parsed.user,
-        ...(typeof parsed.group === 'string' ? { group: parsed.group } : {}),
-        ...(parsed.from === 'home' ? { from: 'home' as const } : {})
-      };
-    }
-    return { kind: 'create', user: parsed.user };
+    // Sign-ins started before Manage groups existed say `home`.
+    const from = parsed.from === 'home' ? 'groups' : parsed.from;
+    const started = {
+      user: parsed.user,
+      ...(typeof parsed.group === 'string' ? { group: parsed.group } : {}),
+      ...(isFrom(from) ? { from } : {})
+    };
+    if (parsed.kind === 'create') return { kind: 'create', ...started };
+    return { kind: 'connect', ...started, ...(parsed.setup === true ? { setup: true as const } : {}) };
   }
   throw new Error('Invalid OAuth state');
 }

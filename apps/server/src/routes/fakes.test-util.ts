@@ -1,4 +1,4 @@
-import type { AppState } from '../auth/state.ts';
+import type { AppState, From } from '../auth/state.ts';
 import type { LedgerEntry } from '@afterm.at/shared';
 import { type AuthService, SignupUnsupported } from '../auth/oauth.ts';
 import type { HistoryEntry } from '@afterm.at/shared';
@@ -136,7 +136,7 @@ export class FakeAuth implements AuthService {
   groupSessions = new Map<string, Set<string>>();
   handles = new Map<string, string>();
   nextLogin = '';
-  nextGroup: { group: string; created: boolean; from?: 'home' } = { group: '', created: false };
+  nextGroup: { group: string; created: boolean; from?: From; setup?: true } = { group: '', created: false };
   failedState: AppState | null = null;
   async dropGroup(user: string, group: string) {
     this.groupSessions.get(user)?.delete(group);
@@ -159,11 +159,11 @@ export class FakeAuth implements AuthService {
     this.loginNonce = nonce;
     return `${provider}/authorize?prompt=create`;
   }
-  async createdGroupUrl(user: string, group: string) {
-    return `https://host.test/authorize?created=${group}&user=${user}`;
+  async createdGroupUrl(user: string, group: string, from?: From) {
+    return `https://host.test/authorize?created=${group}&user=${user}${from ? `&from=${from}` : ''}`;
   }
-  async connectGroupUrl(user: string, group: string, from?: 'home') {
-    return `https://host.test/authorize?group=${group}&user=${user}${from ? `&from=${from}` : ''}`;
+  async connectGroupUrl(user: string, group: string, { from, setup }: { from?: From; setup?: boolean } = {}) {
+    return `https://host.test/authorize?group=${group}&user=${user}${from ? `&from=${from}` : ''}${setup ? '&setup=true' : ''}`;
   }
   async finishLogin(_params: URLSearchParams, nonce: string | undefined) {
     if (!nonce || nonce !== this.loginNonce) throw new Error('Login started elsewhere');
