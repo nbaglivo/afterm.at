@@ -72,7 +72,7 @@ describe('language when signed out', () => {
     mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
     render(<App />);
     expect((await screen.findByRole('alert')).textContent).toBe('No se pudo ingresar. Probá de nuevo.');
-    expect(new URL(document.URL).search).toBe('');
+    await waitFor(() => expect(new URL(document.URL).search).toBe(''));
   });
 });
 
@@ -898,7 +898,7 @@ describe('a lighter home', () => {
     home([]);
     render(<App />);
     expect((await screen.findByRole('alert')).textContent).toBe(banner);
-    expect(new URL(document.URL).search).toBe('');
+    await waitFor(() => expect(new URL(document.URL).search).toBe(''));
   });
 
   it('the sidebar links to manage groups', async () => {
