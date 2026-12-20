@@ -529,26 +529,34 @@ describe('overview', () => {
     expect(container.querySelector('.hero .bubble')).toBeNull();
   });
 
-  it('creates a group from its own page, the handle following the name', async () => {
+  it('creates a group from its own page, the handle following the name, and opens it once connected', async () => {
     at('/groups/new');
+    const tabs = fakeTabs();
+    let connected = false;
     const calls = mockApi({
       'GET /api/me': { json: { did: alice } },
-      'GET /api/groups': { json: { groups: [] } },
+      'GET /api/groups': () => ({ json: { groups: connected ? [{ did: group, displayName: 'Ski trip 2027!', connected: true }] : [] } }),
       'GET /api/host': { json: { handleDomain: '.groups.test' } },
-      'POST /api/groups': { json: { group: 'did:plc:new', url: 'https://host.test/create' } }
+      'POST /api/groups': { json: { group, url: 'https://host.test/create' } },
+      [`GET /api/groups/${encodeURIComponent(group)}`]: { json: view(true) }
     });
     render(<App />);
     expect(await screen.findByText('.groups.test')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/group name/i), { target: { value: 'Ski trip 2027!' } });
     expect((screen.getByLabelText(/^handle/i) as HTMLInputElement).value).toBe('ski-trip-2027');
     fireEvent.click(screen.getByRole('button', { name: /create a group/i }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/create'));
+    expect(await screen.findByText('Ski trip 2027! was created')).toBeTruthy();
+    expect(tabs.tabs.sent).toEqual(['https://host.test/create']);
+    expect(assign).not.toHaveBeenCalled();
     expect(calls.find((c) => c.key === 'POST /api/groups')!.body).toEqual({ name: 'Ski trip 2027!', handle: 'ski-trip-2027' });
+    connected = true;
+    await act(async () => tabs.tell({ group }));
+    await waitFor(() => expect(new URL(document.URL).pathname).toBe(`/groups/${encodeURIComponent(group)}`));
   });
 });
 
 describe('what the tab remembers of group sign-ins', () => {
-  const keys = ['afterm.connecting', 'afterm.welcomeAdded', 'afterm.createdGroup'];
+  const keys = ['afterm.createdGroup'];
   const left = () => keys.filter((k) => sessionStorage.getItem(k) !== null);
   beforeEach(() => {
     at('/groups/new');
@@ -995,10 +1003,7 @@ describe('a lighter home', () => {
     expect(manage.classList.contains('btn-dark')).toBe(true);
   });
 
-  it.each([
-    ['login', 'Signing in did not work. Try again.'],
-    ['group', 'Setting up the group did not work. Try again.']
-  ])('home tells a failed sign-in, then drops it from the address: %s', async (code, banner) => {
+  it.each([['login', 'Signing in did not work. Try again.']])('home tells a failed sign-in, then drops it from the address: %s', async (code, banner) => {
     window.history.replaceState(null, '', `/?error=${code}`);
     vi.stubGlobal('location', { ...location, assign, pathname: '/', search: `?error=${code}`, href: document.URL });
     home([]);
@@ -1017,34 +1022,39 @@ describe('a lighter home', () => {
     expect(screen.queryByRole('link', { name: 'New group' })).toBeNull();
   });
 
-  it('/groups/new never creates a group twice after going back', async () => {
+  it('/groups/new never creates a group twice', async () => {
     at('/groups/new');
+    const tabs = fakeTabs();
     const connect = `POST /api/groups/${encodeURIComponent(group)}/connect`;
-    const calls = mockApi({
+    const answers = {
       'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
       'GET /api/groups': { json: { groups: [] } },
       'GET /api/host': { json: { handleDomain: '.groups.test' } },
       'POST /api/groups': { json: { group, url: 'https://pds.test/create' } },
       [connect]: { json: { url: 'https://pds.test/authorize' } }
-    });
+    };
+    const calls = mockApi(answers);
     render(<App />);
     fireEvent.change(await screen.findByLabelText('Group name'), { target: { value: 'Trip' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
-    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
-    expect(screen.getByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(assign).toHaveBeenLastCalledWith('https://pds.test/authorize'));
-    expect(calls.filter((c) => c.key.startsWith('POST'))).toEqual([
-      { key: 'POST /api/groups', body: { name: 'Trip', handle: 'trip' } },
-      { key: connect, body: { setup: true } }
-    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open again' }));
+    await waitFor(() => expect(tabs.tabs.sent).toHaveLength(2));
+    await act(async () => tabs.tell({ group, problem: 'GroupSignIn' }));
+    expect(await screen.findByText('You didn’t finish signing in to the group’s host, so it isn’t connected.')).toBeTruthy();
     cleanup();
 
-    // A reload says the same, until the group's page opens.
+    // A reload says it isn't ready, with Try again, until the group's page opens.
+    const again = mockApi(answers);
     render(<App />);
     expect(await screen.findByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Waiting for you to approve it in the other tab');
+    expect([...calls, ...again].filter((c) => c.key.startsWith('POST'))).toEqual([
+      { key: 'POST /api/groups', body: { name: 'Trip', handle: 'trip' } },
+      { key: connect, body: { setup: true } },
+      { key: connect, body: { setup: true } }
+    ]);
     cleanup();
     at(`/groups/${encodeURIComponent(group)}`);
     mockApi({

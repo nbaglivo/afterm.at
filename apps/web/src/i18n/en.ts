@@ -136,7 +136,7 @@ export const en = {
     startHint: 'For a trip, a home or a regular dinner',
     connectHint: 'With its handle or a link to it',
     back: 'Back',
-    approve: 'You’ll approve it on the group’s host, then come back here.'
+    approve: 'You’ll approve it on the group’s host, in a new tab.'
   },
   manage: {
     title: 'Manage groups',
@@ -201,7 +201,8 @@ export const en = {
     handle: 'Handle',
     handlePlaceholder: 'ski-trip',
     handleHint: 'Lowercase letters, digits and hyphens',
-    submit: 'Create a group'
+    submit: 'Create a group',
+    waitingTitle: (name: string) => `${name} was created`
   },
   group: {
     admins: (count: number) => n(count, 'admin', 'admins'),
@@ -628,6 +629,7 @@ export const en = {
     InvalidName: 'Give the group a name of up to 64 characters',
     InvalidHandle: 'Could not find that account',
     InvalidGroupHandle: 'Use lowercase letters, digits and hyphens',
+    HandleTaken: 'That handle is taken. Try another one.',
     InvalidProvider: 'Could not reach that provider',
     SignupUnsupported: "That provider can't create accounts from here. Make one on its site, then sign in.",
     InvalidLanguage: 'Choose English or Español',

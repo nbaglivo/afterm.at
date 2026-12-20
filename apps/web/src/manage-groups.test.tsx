@@ -254,19 +254,43 @@ describe('manage groups', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start a new group' }));
     fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Trip' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
+    expect(await screen.findByText('Trip was created')).toBeTruthy();
+    expect(tabs.tabs.sent).toEqual(['https://pds.test/create']);
     cleanup();
 
     const again = mock([trip]);
     render(<App />);
-    expect(await screen.findByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
+    await row('Trip');
     expect(tile('Start a new group').getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
+    const form = screen.getByText('Trip was created').closest('.add-body')!;
+    expect(within(form as HTMLElement).getByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
+    fireEvent.click(within(form as HTMLElement).getByRole('button', { name: 'Try again' }));
+    await within(form as HTMLElement).findByText(WAITING);
     expect([...calls, ...again].filter((c) => c.key.startsWith('POST'))).toEqual([
-      { key: 'POST /api/groups', body: { name: 'Trip', handle: 'trip', from: 'groups' } },
-      { key: connectKey(trip.did), body: { from: 'groups', setup: true } }
+      { key: 'POST /api/groups', body: { name: 'Trip', handle: 'trip' } },
+      { key: connectKey(trip.did), body: { setup: true } }
     ]);
+  });
+
+  it('marks a group started here in the list once connected', async () => {
+    const connected = { trip: false };
+    mock([], {
+      'GET /api/groups': () => ({ json: { groups: connected.trip ? [flat, { ...trip, connected: true }] : [flat] } }),
+      'POST /api/groups': { json: { group: trip.did, url: 'https://pds.test/create' } }
+    });
+    render(<App />);
+    await row('Flat');
+    fireEvent.click(tile('Start a new group'));
+    fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Trip' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await screen.findByText('Trip was created');
+    connected.trip = true;
+    await act(async () => tabs.tell({ group: trip.did }));
+    const listed = await row('Trip');
+    await waitFor(() => expect(listed.classList.contains('new')).toBe(true));
+    expect(within(listed).getByText('Connected').closest('[aria-live="polite"]')).toBeTruthy();
+    expect(within(listed).getByRole('link', { name: 'Settings Trip' })).toBeTruthy();
+    expect((screen.getByLabelText('Group name') as HTMLInputElement).value).toBe('');
   });
 
   it('sets up a new group that was not ready when it is connected from the list', async () => {

@@ -1,38 +1,16 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type GroupInfo, type SearchState, api } from './api.ts';
-import { createdGroup, readSignIn, welcomeAdded } from './connect.ts';
-import { connectInitial } from './ConnectGroup.tsx';
+import { useApprovals } from './approvals.tsx';
+import { createdGroup } from './created-group.ts';
 import { Check, foundTitle } from './FoundGroups.tsx';
 import { useGroupSearch } from './group-search.ts';
 import { type AddForm, AddStep, SearchCard } from './WelcomeAdd.tsx';
 import { AssistantStep } from './WelcomeAssistant.tsx';
 import { FindStep } from './WelcomeFind.tsx';
-import { type RedirectError, errorText, useT } from './i18n/index.tsx';
+import { errorText, useT } from './i18n/index.tsx';
 
 export type Step = 'find' | 'add' | 'assistant';
-/**
- * A group sign-in started from a step of the dialog, back with the group connected or what went wrong, or
- * `unfinished`: the page was loaded again after a group was created, without coming back from its host.
- */
-export type Returned = {
-  step: 'find' | 'add';
-  connected?: string;
-  error?: RedirectError;
-  group?: string;
-  unfinished?: true;
-};
-
-/**
- * What the address says about a sign-in started from the dialog; `error` is its `?error=`. It names a
- * group only if this tab sent that group to sign in.
- */
-export function readReturned(search: string, error: RedirectError | null): Returned | null {
-  const step = new URLSearchParams(search).get('welcome');
-  if (step !== 'find' && step !== 'add') return null;
-  return { step, ...(error ? { error } : {}), ...readSignIn(search) };
-}
-
-/** The steps to offer, or null not to show the dialog. Coming back to a step always keeps it. */
+/** The steps to offer, or null not to show the dialog. A group created in it but not finished always keeps it. */
 export function welcomeSteps({
   seen,
   search,
@@ -40,7 +18,7 @@ export function welcomeSteps({
   groups,
   invites,
   otherReturn,
-  returned
+  unfinished
 }: {
   seen: boolean;
   search: SearchState;
@@ -50,69 +28,79 @@ export function welcomeSteps({
   invites: number;
   /** Home has the result of something else to tell. */
   otherReturn: boolean;
-  returned: Returned | null;
+  /** A group was created in the dialog, but isn't connected yet. */
+  unfinished: boolean;
 }): Step[] | null {
   if (seen) return null;
-  if (!returned && (otherReturn || invites > 0)) return null;
+  if (!unfinished && (otherReturn || invites > 0)) return null;
   const steps: Step[] = [];
-  if (search === 'ask' || returned?.step === 'find') steps.push('find');
+  if (search === 'ask') steps.push('find');
   steps.push('add');
   if (assistants === 0) steps.push('assistant');
-  return steps.length === 1 && groups > 0 && !returned ? null : steps;
+  return steps.length === 1 && groups > 0 && !unfinished ? null : steps;
 }
 
 /**
  * The welcome screen, a modal over Home shown once: every step can be skipped. Closing it in any way
- * marks it seen; a click on the backdrop does nothing.
+ * marks it seen; a click on the backdrop does nothing. Groups are approved in a new tab while it stays open.
+ * `unfinished`: a group created in it isn't connected yet, so it opens on that group.
  */
 export function Welcome({
   steps,
   search: choice,
-  returned,
+  unfinished,
   groups,
   onClose
 }: {
   steps: Step[];
   search: SearchState;
-  returned: Returned | null;
+  unfinished: boolean;
   groups: GroupInfo[];
   onClose: () => void;
 }): ReactNode {
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const [step, setStep] = useState<Step>(returned?.step ?? steps[0]!);
-  // The form open in the add step: on the connect one if a group's sign-in went wrong there, or on the start
-  // one if a group was created but not finished.
-  const [form, setForm] = useState<AddForm | null>(() => {
-    if (returned?.unfinished) return 'start';
-    return returned?.step === 'add' && connectInitial(returned.error, returned.group) ? 'connect' : null;
-  });
+  const [step, setStep] = useState<Step>(unfinished ? 'add' : steps[0]!);
+  // The form open in the add step.
+  const [form, setForm] = useState<AddForm | null>(unfinished ? 'start' : null);
+  // The form closed because its group connected: the focus stays where the person has it.
+  const byOutcome = useRef(false);
   const [guideOpened, setGuideOpened] = useState(false);
   // Here rather than in a step, so the search goes on when the step changes. Without its step, there is none.
   const search = useGroupSearch(steps.includes('find') ? choice : 'unavailable');
   const { view } = search;
   // Whether the person moved on while it ran, or was about to: then the other steps tell how it goes.
   const [left, setLeft] = useState(false);
-  const [added] = useState(() => {
-    if (returned?.connected) welcomeAdded.add(returned.connected, returned.step);
-    return welcomeAdded.list();
+  // The groups connected or created in the add step, the newest last. Each one's state is the approvals'.
+  const { of } = useApprovals();
+  const [added, setAdded] = useState<string[]>([]);
+  const add = (did: string) => setAdded((a) => (a.includes(did) ? a : [...a, did]));
+  // Taken when created, as the form may be gone by the time it connects.
+  const created = createdGroup
+    .list()
+    .filter((g) => g.place === 'welcome')
+    .map((g) => g.did)
+    .join(' ');
+  useEffect(() => {
+    for (const did of created.split(' ').filter(Boolean)) add(did);
+  }, [created]);
+  const addedHere = added.flatMap((did) => {
+    const approval = of(did);
+    return approval?.kind === 'connected' ? [approval.group] : [];
   });
-  const addedIn = (s: Returned['step']) =>
-    added.filter((a) => a.step === s).flatMap((a) => groups.find((g) => g.did === a.did && g.connected !== false) ?? []);
-  const connected = addedIn('find');
-  const addedHere = addedIn('add');
-  // Just added, though not listed yet: told without a name.
-  if (returned?.step === 'add' && returned.connected && !addedHere.some((g) => g.did === returned.connected)) {
-    addedHere.push({ did: returned.connected });
-  }
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
   // After the dialog opens, which moves the focus to its first button.
-  useEffect(() => title.current?.focus(), [step, form]);
+  useEffect(() => {
+    const quiet = byOutcome.current;
+    byOutcome.current = false;
+    if (quiet && document.activeElement && document.activeElement !== document.body) return;
+    title.current?.focus();
+  }, [step, form]);
 
   const close = () => ref.current?.close();
   const open = (s: Step) => {
@@ -131,9 +119,7 @@ export function Welcome({
     if (ref.current?.open) return;
     // If this fails, the dialog may show once more.
     api.welcomeSeen().catch(() => {});
-    welcomeAdded.clear();
-    const created = createdGroup.get('welcome-add');
-    if (created) createdGroup.clear(created.did);
+    // A group created here stays kept until it connects, which forgets it: it is never created again.
     onClose();
   };
 
@@ -141,7 +127,7 @@ export function Welcome({
   let status = '';
   if (left && step !== 'find') {
     if (view.kind === 'searching') status = t.found.searching;
-    else if (view.kind === 'done') status = foundTitle(t, view.groups.length + connected.length);
+    else if (view.kind === 'done') status = foundTitle(t, view.groups.length);
     else if (view.kind === 'failed' || (view.kind === 'offer' && view.error !== null)) status = errorText(t, view.error);
   }
 
@@ -171,13 +157,7 @@ export function Welcome({
             {status}
           </p>
           {step === 'find' && (
-            <FindStep
-              title={title}
-              onNext={next}
-              search={search}
-              connected={connected}
-              returned={returned?.step === 'find' ? returned : null}
-            />
+            <FindStep title={title} onNext={next} search={search} />
           )}
           {step === 'add' && (
             <AddStep
@@ -188,12 +168,17 @@ export function Welcome({
               onForm={setForm}
               groups={groups}
               added={addedHere}
-              returned={returned?.step === 'add' ? returned : null}
+              onAdded={(g) => add(g.did)}
+              onCreated={(g) => {
+                add(g.did);
+                // Its form has nothing left to show: back to the choices, which say it is ready.
+                byOutcome.current = true;
+                setForm(null);
+              }}
             >
               {left && (
                 <SearchCard
                   view={view}
-                  connected={connected.length}
                   onOpen={() => open('find')}
                   onRetry={() => {
                     title.current?.focus();

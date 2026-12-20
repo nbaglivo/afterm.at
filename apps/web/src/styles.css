@@ -307,6 +307,10 @@ td .chip.neg { background: var(--neg-bg); }
 .add-tile.open .add-ic svg { transform: rotate(45deg); }
 .add-body { padding: 0 20px 20px; display: flex; flex-direction: column; gap: 14px; }
 .add-form { display: flex; flex-direction: column; gap: 14px; }
+/* A new group waiting for its approval, and what went wrong creating one: in place, taking no room when empty. */
+.created-title { font: 600 20px var(--display); overflow-wrap: anywhere; margin: 0; }
+.add-form > .form-live:empty { margin-top: -14px; }
+.form-card > .form-live:empty { margin-top: -18px; }
 .add-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .add-live { display: flex; flex-direction: column; gap: 14px; }
 .unfinished:focus { outline: none; }
@@ -771,6 +775,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .welcome-num.ok { background: var(--pos-bg); color: var(--pos); }
 .welcome-num .spinner, .welcome-num svg { width: 14px; height: 14px; }
 .welcome-live { display: flex; flex-direction: column; gap: 16px; }
+/* Empty until a group added here connects: it stays in place, taking no room. */
+.welcome-main > .welcome-live:empty { margin-top: -16px; }
 .welcome-live > .search-mark { width: 60px; height: 60px; align-self: center; font-size: 22px; }
 .welcome-live > .search-mark svg { width: 30px; height: 30px; }
 .welcome-main .add-form { flex: 1; }

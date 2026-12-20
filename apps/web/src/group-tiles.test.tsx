@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupInfo } from './api.ts';
-import { ApprovalsProvider } from './approvals.tsx';
+import { ApprovalsProvider, useApprovals } from './approvals.tsx';
 import { ConnectGroup } from './ConnectGroup.tsx';
 import { createdGroup } from './created-group.ts';
 import { CreateGroupForm } from './CreateGroupForm.tsx';
@@ -62,6 +62,7 @@ const type = (field: HTMLInputElement, value: string) => fireEvent.change(field,
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   memoryStorage('sessionStorage');
+  createdGroup.clear();
   vi.stubGlobal('location', { ...window.location, assign });
   tabs = fakeTabs();
   listed = [];
@@ -231,147 +232,150 @@ describe('group tiles', () => {
   const connectKey = `POST /api/groups/${encodeURIComponent(flatmates)}/connect`;
   const posts = () => calls.filter((c) => c.key.startsWith('POST'));
 
-  it('sends where it started', async () => {
+  const hikersKey = `POST /api/groups/${encodeURIComponent(hikers)}/connect`;
+  const createForm = (props: { onConnected?: (g: GroupInfo) => void } = {}) =>
+    render(<ApprovalsProvider><CreateGroupForm place="groups" {...props} /></ApprovalsProvider>);
+  const create = async (name = 'Hikers') => {
+    type(screen.getByLabelText('Group name') as HTMLInputElement, name);
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+  };
+  const CREATED = 'Hikers was created';
+  const NOT_READY = 'Hikers was created, but it isn’t ready yet.';
+
+  it('shows the group waiting once it is created', async () => {
     fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
-    render(<CreateGroupForm from="welcome-add" />);
-    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
-    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await settle();
-    expect(posts().at(-1)).toEqual({ key: 'POST /api/groups', body: { name: 'Hikers', handle: 'hikers', from: 'welcome-add' } });
-    expect(assign).toHaveBeenLastCalledWith('https://pds.test/create');
-    expect(sessionStorage.getItem('afterm.connecting')).toBe(hikers);
-  });
-
-  const show = (persisted: boolean) =>
-    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
-
-  it('connects the group it created, never a second one, after coming back from the page cache', async () => {
-    const hikersKey = `POST /api/groups/${encodeURIComponent(hikers)}/connect`;
-    fakeFetch({
-      'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },
-      [hikersKey]: { json: { url: 'https://pds.test/authorize' } }
-    });
-    tiles();
-    fireEvent.click(screen.getByRole('button', { name: 'Start a new group' }));
-    type(screen.getByLabelText('Group name') as HTMLInputElement, ' Hikers ');
-    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await settle();
-    show(false);
-    expect((screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement).disabled).toBe(true);
-    show(true);
-    const text = screen.getByText('Hikers was created, but it isn’t ready yet.');
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement!.contains(text)).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
-    const again = screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement;
-    fireEvent.click(again);
-    await settle();
-    expect(posts().map((c) => [c.key, c.body])).toEqual([
-      ['POST /api/groups', { name: 'Hikers', handle: 'hikers', from: 'groups' }],
-      [hikersKey, { from: 'groups', setup: true }]
-    ]);
-    expect(assign).toHaveBeenLastCalledWith('https://pds.test/authorize');
-    expect(sessionStorage.getItem('afterm.connecting')).toBe(hikers);
-    // And once more.
-    expect(again.disabled).toBe(true);
-    show(true);
-    expect(again.disabled).toBe(false);
-  });
-
-  it('offers to finish a group whose sign-in could not start, never to create it again', async () => {
-    const hikersKey = `POST /api/groups/${encodeURIComponent(hikers)}/connect`;
-    fakeFetch({ 'POST /api/groups': { json: { group: hikers } }, [hikersKey]: { json: { url: 'https://pds.test/authorize' } } });
-    render(<CreateGroupForm from="groups" />);
-    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
-    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await settle();
+    createForm();
+    screen.getByRole('button', { name: 'Create a group' }).focus();
+    await create(' Hikers ');
+    expect(posts()).toEqual([{ key: 'POST /api/groups', body: { name: 'Hikers', handle: 'hikers' } }]);
+    expect(tabs.tabs.opened).toEqual(['/connecting']);
+    expect(tabs.tabs.sent).toEqual(['https://pds.test/create']);
     expect(assign).not.toHaveBeenCalled();
-    expect(document.activeElement!.contains(screen.getByText('Hikers was created, but it isn’t ready yet.'))).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await settle();
-    expect(posts().map((c) => c.key)).toEqual(['POST /api/groups', hikersKey]);
-    expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
-  });
-
-  it('goes back from a group that was not finished to an empty form', async () => {
-    fakeFetch({ 'POST /api/groups': { json: { group: hikers } } });
-    const { unmount } = render(<CreateGroupForm />);
-    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
-    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await settle();
+    const title = screen.getByText(CREATED);
+    expect(document.activeElement).toBe(title);
+    expect(screen.getByText(WAITING).closest('[aria-live="polite"]')!.contains(title)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Open again' })).toBeTruthy();
+    expect(screen.queryByLabelText('Group name')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     const name = screen.getByLabelText('Group name') as HTMLInputElement;
     expect(name.value).toBe('');
     expect((screen.getByLabelText(/^Handle/) as HTMLInputElement).value).toBe('');
-    expect((screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement).disabled).toBe(false);
     expect(document.activeElement).toBe(name);
-    // Gone for good, also from the page cache or after a reload.
-    show(true);
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
+    expect(screen.queryByText(WAITING)).toBeNull();
+  });
+
+  it('keeps the form when creating fails', async () => {
+    fakeFetch({ 'POST /api/groups': { status: 400, json: { error: 'HandleTaken', message: 'taken' } } });
+    createForm();
+    await create();
+    const told = screen.getByText('That handle is taken. Try another one.');
+    expect(told.closest('[aria-live="polite"]')).toBeTruthy();
+    expect((screen.getByLabelText('Group name') as HTMLInputElement).value).toBe('Hikers');
+    expect((screen.getByLabelText(/^Handle/) as HTMLInputElement).value).toBe('hikers');
+    expect((screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(tabs.tabs.sent).toEqual([]);
+    expect(createdGroup.list()).toEqual([]);
+  });
+
+  it('never creates it twice', async () => {
+    fakeFetch({
+      'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },
+      [hikersKey]: { json: { url: 'https://pds.test/authorize' } }
+    });
+    const { unmount } = createForm();
+    await create();
+    fireEvent.click(screen.getByRole('button', { name: 'Open again' }));
+    await settle();
+    await tell({ group: hikers, problem: 'GroupSignIn' });
+    expect(screen.getByText('You didn’t finish signing in to the group’s host, so it isn’t connected.')).toBeTruthy();
     unmount();
-    render(<CreateGroupForm />);
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    // A reload: a new store reads what the tab kept.
+    createForm();
+    await settle();
+    expect(screen.getByText(CREATED)).toBeTruthy();
+    expect(screen.getByText(NOT_READY)).toBeTruthy();
+    expect(screen.queryByLabelText('Group name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(posts()).toEqual([
+      { key: 'POST /api/groups', body: { name: 'Hikers', handle: 'hikers' } },
+      { key: hikersKey, body: { setup: true } },
+      { key: hikersKey, body: { setup: true } }
+    ]);
+    expect(screen.getByText(WAITING)).toBeTruthy();
   });
 
-  it('never creates it twice without storage either', async () => {
-    vi.stubGlobal('sessionStorage', undefined);
-    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
-    render(<CreateGroupForm from="groups" />);
-    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
-    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await settle();
-    show(true);
-    expect(screen.getByText('Hikers was created, but it isn’t ready yet.')).toBeTruthy();
+  it('offers to finish a group whose sign-in could not start', async () => {
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers } }, [hikersKey]: { json: { url: 'https://pds.test/authorize' } } });
+    createForm();
+    await create();
+    expect(tabs.tabs.sent).toEqual([]);
+    expect(screen.getByText(NOT_READY).closest('[aria-live="polite"]')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
-  });
-
-  it('shows an empty form once the group it created turns out to be connected', async () => {
-    sessionStorage.setItem('afterm.createdGroup', JSON.stringify({ did: hikers, name: 'Hikers' }));
-    fakeFetch({ 'GET /api/groups': { json: { groups: [{ did: hikers, connected: true }] } } });
-    render(<CreateGroupForm />);
-    expect(screen.getByText('Hikers was created, but it isn’t ready yet.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle();
-    expect(document.activeElement).toBe(screen.getByLabelText('Group name'));
-    expect(sessionStorage.getItem('afterm.createdGroup')).toBeNull();
-  });
-
-  it('checks the handle with a pattern browsers accept', () => {
-    fakeFetch({});
-    render(<CreateGroupForm />);
-    // Browsers compile it with the v flag, and ignore a pattern that doesn't.
-    const pattern = new RegExp(`^(?:${(screen.getByLabelText(/^Handle/) as HTMLInputElement).pattern})$`, 'v');
-    for (const ok of ['a', 'ski', 'ski-trip-2']) expect(pattern.test(ok)).toBe(true);
-    for (const bad of ['-ski', 'ski-', 'Ski', 'ski.trip', 'ski\\trip']) expect(pattern.test(bad)).toBe(false);
+    expect(posts().map((c) => c.key)).toEqual(['POST /api/groups', hikersKey]);
+    expect(tabs.tabs.sent).toEqual(['https://pds.test/authorize']);
   });
 
   it('tells when the group it created can’t be connected', async () => {
-    fakeFetch({
-      'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },
-      [`POST /api/groups/${encodeURIComponent(hikers)}/connect`]: { status: 500, json: { error: 'InternalError' } }
-    });
-    render(<CreateGroupForm from="groups" />);
-    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
-    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
-    await settle();
-    show(true);
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers } }, [hikersKey]: { status: 500, json: { error: 'InternalError' } } });
+    createForm();
+    await create();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle();
     expect(screen.getByText('Something went wrong. Try again.').closest('[aria-live="polite"]')).toBeTruthy();
   });
 
-  it('frees the form after coming back when the group was not created yet', async () => {
-    fakeFetch({ 'POST /api/groups': new Promise<Answer>(() => {}) });
-    render(<CreateGroupForm from="groups" />);
-    const create = screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement;
-    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
-    fireEvent.click(create);
+  it('never creates it twice without storage either', async () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
+    const { unmount } = createForm();
+    await create();
+    unmount();
+    createForm();
+    expect(screen.getByText(CREATED)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
+  });
+
+  it('shows an empty form once the group it created is connected, and says so once', async () => {
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
+    const onConnected = vi.fn();
+    createForm({ onConnected });
+    await create();
+    screen.getByRole('button', { name: 'Open again' }).focus();
+    listed = [hikers];
+    await tell({ group: hikers });
     await settle();
-    expect(create.disabled).toBe(true);
-    show(true);
-    expect(create.disabled).toBe(false);
-    expect((screen.getByLabelText('Group name') as HTMLInputElement).value).toBe('Hikers');
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    const name = screen.getByLabelText('Group name') as HTMLInputElement;
+    expect(name.value).toBe('');
+    expect(document.activeElement).toBe(name);
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ did: hikers }));
+    expect(createdGroup.list()).toEqual([]);
+  });
+
+  it('shows an empty form once a group created before a reload turns out to be connected', async () => {
+    createdGroup.set({ did: hikers, displayName: 'Hikers' }, 'groups');
+    listed = [hikers];
+    fakeFetch({});
+    createForm();
+    expect(screen.getByText(CREATED)).toBeTruthy();
+    await settle();
+    expect(screen.getByLabelText('Group name')).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+    expect(createdGroup.list()).toEqual([]);
+  });
+
+  it('checks the handle with a pattern browsers accept', () => {
+    fakeFetch({});
+    createForm();
+    // Browsers compile it with the v flag, and ignore a pattern that doesn't.
+    const pattern = new RegExp(`^(?:${(screen.getByLabelText(/^Handle/) as HTMLInputElement).pattern})$`, 'v');
+    for (const ok of ['a', 'ski', 'ski-trip-2']) expect(pattern.test(ok)).toBe(true);
+    for (const bad of ['-ski', 'ski-', 'Ski', 'ski.trip', 'ski\\trip']) expect(pattern.test(bad)).toBe(false);
   });
 
   it('starts a group from the tiles', async () => {
@@ -381,7 +385,16 @@ describe('group tiles', () => {
     type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
     fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
     await settle();
-    expect(posts().map((c) => c.body)).toEqual([{ name: 'Hikers', handle: 'hikers', from: 'groups' }]);
+    expect(posts().map((c) => c.body)).toEqual([{ name: 'Hikers', handle: 'hikers' }]);
+    expect(screen.getByText('Hikers was created')).toBeTruthy();
+  });
+
+  it('opens the start tile for a group created there but not finished', () => {
+    createdGroup.set({ did: hikers, displayName: 'Hikers' }, 'groups');
+    fakeFetch({});
+    tiles();
+    expect(screen.getByRole('button', { name: 'Start a new group' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Hikers was created')).toBeTruthy();
   });
 
   /** A group created in this tab whose setup isn't done. */
@@ -477,6 +490,30 @@ describe('group tiles', () => {
     expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ did: flatmates }));
     // No way out of the welcome screen.
     expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
+  });
+
+  it('calls onConnected only for a connect started there', async () => {
+    fakeFetch(lookups);
+    const onConnected = vi.fn();
+    /** Connects the group from another place on the page. */
+    function Elsewhere() {
+      const { connect } = useApprovals();
+      return <button type="button" onClick={() => connect(flatmates)}>Elsewhere</button>;
+    }
+    render(
+      <ApprovalsProvider>
+        <Elsewhere />
+        <ConnectGroup groups={[]} onConnected={onConnected} />
+      </ApprovalsProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    await settle();
+    await lookUp('flatmates.groups.example.com');
+    listed = [flatmates];
+    await tell({ group: flatmates });
+    await settle();
+    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(onConnected).not.toHaveBeenCalled();
   });
 
   it('goes to what replaced Connect', async () => {

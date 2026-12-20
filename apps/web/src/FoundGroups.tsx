@@ -1,5 +1,5 @@
 import { type CSSProperties, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import type { FoundGroup, GroupInfo } from './api.ts';
+import type { FoundGroup } from './api.ts';
 import { useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Avatar, Button } from './bits.tsx';
@@ -67,10 +67,10 @@ export function FoundGroups() {
 export const foundTitle = (t: Dict, count: number) => (count ? t.found.foundTitle(count) : t.found.none);
 
 /**
- * That the search is running, then how many groups it found, counting the `connected` ones. Goes in a live
- * region that stays in place, so both are read out.
+ * That the search is running, then how many groups it found. Goes in a live region that stays in place, so
+ * both are read out.
  */
-export function SearchStatus({ view, connected = 0 }: { view: SearchView; connected?: number }) {
+export function SearchStatus({ view }: { view: SearchView }) {
   const t = useT();
   if (view.kind === 'searching') {
     return (
@@ -85,7 +85,7 @@ export function SearchStatus({ view, connected = 0 }: { view: SearchView; connec
     );
   }
   if (view.kind !== 'done') return null;
-  const count = view.groups.length + connected;
+  const count = view.groups.length;
   return (
     <span className={count ? 'search-status done' : 'search-status none'}>
       <SearchMark count={count} />
@@ -108,10 +108,10 @@ export const Check = () => (
 );
 
 /**
- * The groups found, those `connected` before first. One connected here stays where it was, marked. Goes in a
- * live region, which reads out how each connect goes.
+ * The groups found. One connected here stays where it was, marked. Goes in a live region, which reads out
+ * how each connect goes.
  */
-export function FoundList({ groups, connected = [] }: { groups: FoundGroup[]; connected?: GroupInfo[] }) {
+export function FoundList({ groups }: { groups: FoundGroup[] }) {
   const t = useT();
   const id = useId();
   const [all, setAll] = useState(false);
@@ -127,23 +127,14 @@ export function FoundList({ groups, connected = [] }: { groups: FoundGroup[]; co
   return (
     <>
       <ul className="found-list">
-        {connected.map((g, i) => (
-          <li key={g.did} {...row(i)}>
-            <Avatar did={g.did} people={{ [g.did]: g.handle ?? null }} index={i} size={40} />
-            <span className="group-preview-text">
-              <strong>{groupName(g)}</strong>
-            </span>
-            <span className="found-connected">{t.found.connected}</span>
-          </li>
-        ))}
         {(all ? groups : groups.slice(0, FIRST)).map((g, i) => (
           <FoundRow
             key={g.did}
             group={g}
             id={`${id}-${i}`}
-            index={connected.length + i}
+            index={i}
             rowRef={i === FIRST ? firstHidden : undefined}
-            {...(i < FIRST ? row(connected.length + i) : { className: 'group-preview' })}
+            {...(i < FIRST ? row(i) : { className: 'group-preview' })}
           />
         ))}
       </ul>

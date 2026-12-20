@@ -4,7 +4,6 @@ import { AddExpense, PickGroup } from './AddExpense.tsx';
 import { Assistants } from './Assistants.tsx';
 import { ApiError, type Me, api } from './api.ts';
 import { ApprovalsProvider, forgetApprovals } from './approvals.tsx';
-import { forgetSignIns } from './connect.ts';
 import { GroupSettings } from './GroupSettings.tsx';
 import { GroupPage } from './GroupPage.tsx';
 import { Connected, Connecting, Frame } from './GroupTab.tsx';
@@ -29,12 +28,6 @@ export function App({ landing }: { landing?: Language }) {
       <Root landing={landing} />
     </I18nProvider>
   );
-}
-
-/** Nothing of who was signed in is left for the next person. */
-function forgetPerson() {
-  forgetSignIns();
-  forgetApprovals();
 }
 
 /** Signed in, the saved language wins over the browser's; signed out, the browser's. */
@@ -69,7 +62,7 @@ function Root({ landing }: { landing?: Language }) {
       },
       (e) => {
         // Not when the server couldn't say: the same person may still be signed in.
-        if (e instanceof ApiError && e.status === 401) forgetPerson();
+        if (e instanceof ApiError && e.status === 401) forgetApprovals();
         setMe(null);
       }
     );
@@ -79,7 +72,7 @@ function Root({ landing }: { landing?: Language }) {
   const signOut = (keep?: Language) => {
     if (keep) pendingLanguage.set(keep);
     return api.logout().finally(() => {
-      forgetPerson();
+      forgetApprovals();
       setLanguage(keep ?? detectLanguage());
       setMe(null);
     });

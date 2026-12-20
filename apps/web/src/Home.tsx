@@ -3,13 +3,13 @@ import { type GroupInfo, type GroupSummary, type Invite, type SearchState, api }
 import { useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
-import { connecting, createdGroup } from './connect.ts';
+import { createdGroup } from './created-group.ts';
 import { HeroBubbles } from './Flourish.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { navigate, paths } from './router.ts';
 import { Bone, GroupCardsSkeleton } from './Skeleton.tsx';
-import { type Returned, type Step, Welcome, readReturned, welcomeSteps } from './Welcome.tsx';
+import { type Step, Welcome, welcomeSteps } from './Welcome.tsx';
 import { type Dict, errorText, useI18n, useRedirectError } from './i18n/index.tsx';
 
 type Totals = { owed: Record<string, number>; owe: Record<string, number>; spent: Record<string, number> };
@@ -70,20 +70,17 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
   );
 }
 
-/** What a sign-in started from the welcome screen adds to the address, besides `?error=`. */
-const BACK = ['welcome', 'connected', 'group'] as const;
-/** How long the welcome screen may wait for its answers: past it, Home tells what a sign-in left to tell. */
+/** How long the welcome screen may wait for its answers: past it, it waits for another visit. */
 const WAIT_MS = 5000;
 
 export function Home({ me }: { me: string }) {
   const { t: dict, locale } = useI18n();
-  const failed = useRedirectError(BACK);
-  const [returned] = useState(() => readReturned(location.search ?? '', failed));
+  const failed = useRedirectError();
   // The welcome screen's steps, once known: null when it doesn't show. Its search choice comes with them.
   const [steps, setSteps] = useState<Step[] | null>();
   const [search, setSearch] = useState<SearchState>('unavailable');
-  // Where the welcome screen opens, if not at its first step.
-  const [resumed, setResumed] = useState<Returned | null>(returned);
+  // A group created in the welcome screen isn't connected yet: it opens on that group.
+  const [unfinished, setUnfinished] = useState(false);
   const [closed, setClosed] = useState(false);
   const groupsTitle = useRef<HTMLHeadingElement>(null);
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
@@ -94,7 +91,6 @@ export function Home({ me }: { me: string }) {
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    if (returned) connecting.clear();
     const groups = api.groups();
     const invites = api.invites();
     groups.then((r) => setGroups(r.groups), setError);
@@ -113,10 +109,11 @@ export function Home({ me }: { me: string }) {
     Promise.all([api.welcome(), api.groupSearch(), api.connections(), groups, invites]).then(
       ([{ seen }, { search }, { connections }, g, i]) => {
         setSearch(search);
-        for (const group of g.groups) if (group.connected) createdGroup.clear(group.did);
-        // A group created there but not finished: like coming back to that step.
-        const back = returned ?? (createdGroup.get('welcome-add') ? { step: 'add' as const, unfinished: true as const } : null);
-        setResumed(back);
+        // One the server lists as connected is forgotten by the approvals, unless its setup isn't done.
+        const left = createdGroup
+          .list()
+          .some((c) => c.place === 'welcome' && (c.unready || !g.groups.some((x) => x.did === c.did && x.connected)));
+        setUnfinished(left);
         decide(
           welcomeSteps({
             seen,
@@ -124,8 +121,8 @@ export function Home({ me }: { me: string }) {
             assistants: connections.length,
             groups: g.groups.length,
             invites: i.invites.length,
-            otherReturn: failed !== null && !returned,
-            returned: back
+            otherReturn: failed !== null,
+            unfinished: left
           })
         );
       },
@@ -135,7 +132,7 @@ export function Home({ me }: { me: string }) {
       decided = true;
       clearTimeout(timer);
     };
-  }, [failed, returned]);
+  }, [failed]);
 
   // Closing gives the focus back to what had it; if nothing did, it goes to the groups.
   useEffect(() => {
@@ -168,8 +165,7 @@ export function Home({ me }: { me: string }) {
 
   return (
     <div className="stack">
-      {/* The welcome screen tells its own returns, unless it doesn't show. */}
-      {failed && (!returned || steps === null) && (
+      {failed && (
         <p className="card banner error" role="alert">
           {dict.errors[failed]}
         </p>
@@ -246,7 +242,9 @@ export function Home({ me }: { me: string }) {
         )}
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}
-      {steps && !closed && <Welcome steps={steps} search={search} returned={resumed} groups={groups ?? []} onClose={() => setClosed(true)} />}
+      {steps && !closed && (
+        <Welcome steps={steps} search={search} unfinished={unfinished} groups={groups ?? []} onClose={() => setClosed(true)} />
+      )}
     </div>
   );
 }
