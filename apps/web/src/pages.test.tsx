@@ -927,12 +927,26 @@ describe('home tiles', () => {
     expect(await screen.findByText('You didn’t finish signing in to pds.test, so Trip isn’t connected.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
-    expect(calls.find((c) => c.key.startsWith('POST'))!.body).toEqual({ from: 'home' });
+    expect(calls.find((c) => c.key.startsWith('POST'))!.body).toEqual({ from: 'groups' });
     expect(new URL(document.URL).search).toBe('');
+  });
+
+  it('opens the connect tile for a new group that still needs its setup', async () => {
+    back(`?error=groupNotReady&group=${encodeURIComponent(trip)}`);
+    const calls = home([], {
+      ...lookup,
+      [`POST /api/groups/${encodeURIComponent(trip)}/connect`]: { json: { url: 'https://pds.test/authorize' } }
+    });
+    render(<App />);
+    expect(await screen.findByText('Trip was created, but it isn’t connected yet.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
+    expect(calls.filter((c) => c.key.startsWith('POST')).map((c) => c.body)).toEqual([{ from: 'groups', setup: true }]);
   });
 
   it.each([
     ['notMember', 'You’re not in', 'You are not a member of this group.'],
+    ['groupNotReady', 'Try again', 'Your new group was created, but it isn’t connected yet.'],
     ['groupSignIn', 'Try again', 'You didn’t finish signing in to the group’s host, so it isn’t connected.']
   ])('tells %s only as a plain banner for a group this tab did not try to connect', async (code, text, banner) => {
     const evil = 'did:web:evil.example';

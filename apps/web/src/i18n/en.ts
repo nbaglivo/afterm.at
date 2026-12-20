@@ -131,6 +131,7 @@ export const en = {
     unfinished: (host: string, name: string) => `You didn’t finish signing in to ${host}, so ${name} isn’t connected.`,
     tryAgain: 'Try again',
     notMember: (name: string) => `You’re not in ${name}.`,
+    notReady: (name: string) => `${name} was created, but it isn’t connected yet.`,
     footnote: 'Connect takes you to the group’s host to sign in, then back here. Nothing is added to the group.'
   },
   found: {
@@ -138,11 +139,14 @@ export const en = {
     offerText:
       'We’ll ask every group host we know of, including ones added later, which groups you’re in. Each host will see your account’s address (DID), even if you have no groups there. You can turn this off in Settings.',
     find: 'Find my groups',
-    notNow: 'Not now',
     title: 'Found on other hosts',
     searching: 'Looking for your groups…',
+    wait: 'This can take up to 15 seconds.',
+    foundTitle: (count: number) => `We found ${count} of your groups`,
     showMore: (count: number) => `Show ${count} more`,
-    none: 'No other groups found.',
+    none: 'No other groups found',
+    connected: 'Connected',
+    retry: 'Try again',
     incomplete: 'Some hosts didn’t answer. You can still connect a group with its handle.'
   },
   newGroup: {
@@ -573,6 +577,7 @@ export const en = {
     LoginFailed: 'Signing in did not work. Try again.',
     GroupFailed: 'Setting up the group did not work. Try again.',
     GroupSignIn: 'You didn’t finish signing in to the group’s host, so it isn’t connected.',
+    GroupNotReady: 'Your new group was created, but it isn’t connected yet.',
     InternalError: 'Something went wrong. Try again.',
     AuthRequired: 'Your session ended. Sign in again.',
     InvalidName: 'Give the group a name of up to 64 characters',

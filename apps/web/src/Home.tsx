@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
 import { AssistantsCard } from './AssistantsCard.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
+import { connecting } from './connect.ts';
+import type { TilesInitial } from './ConnectGroup.tsx';
 import { HeroBubbles } from './Flourish.tsx';
 import { FoundGroups } from './FoundGroups.tsx';
-import { GroupTiles, type TilesInitial, connecting } from './GroupTiles.tsx';
+import { GroupTiles } from './GroupTiles.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
@@ -87,7 +89,7 @@ export function Home({ me }: { me: string }) {
   // A group sign-in that went wrong is told in the connect tile, not in a banner, when this tab started
   // it for that group; otherwise the banner names no group.
   const initial: TilesInitial | undefined =
-    (failed === 'NotAMember' || failed === 'GroupSignIn') && back.group && back.group === back.tried
+    (failed === 'NotAMember' || failed === 'GroupSignIn' || failed === 'GroupNotReady') && back.group && back.group === back.tried
       ? { open: 'connect', error: failed, group: back.group }
       : undefined;
   const inTile = initial !== undefined;
@@ -104,7 +106,6 @@ export function Home({ me }: { me: string }) {
     api.invites().then((r) => setInvites(r.invites), () => setInvites([]));
   }, []);
 
-  const yourGroups = useRef<HTMLHeadingElement>(null);
   const [accepting, setAccepting] = useState<string | null>(null);
   const accept = (i: Invite) => {
     setAccepting(i.group.did);
@@ -196,9 +197,7 @@ export function Home({ me }: { me: string }) {
       )}
 
       <section className="stack-sm">
-        <h2 ref={yourGroups} tabIndex={-1} className="display md">
-          {dict.home.yourGroups}
-        </h2>
+        <h2 className="display md">{dict.home.yourGroups}</h2>
         {groups === null ? (
           <GroupCardsSkeleton />
         ) : groups.length === 0 ? (
@@ -216,7 +215,7 @@ export function Home({ me }: { me: string }) {
             ))}
           </div>
         )}
-        <FoundGroups heading={yourGroups} />
+        <FoundGroups />
         <GroupTiles groups={groups ?? []} initial={initial} />
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}

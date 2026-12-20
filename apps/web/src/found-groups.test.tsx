@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { StrictMode, createRef } from 'react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FoundGroups } from './FoundGroups.tsx';
+import { FoundGroups, FoundList } from './FoundGroups.tsx';
 import { GroupTiles } from './GroupTiles.tsx';
 import { Home } from './Home.tsx';
 import { memoryStorage, mockApi } from './test-util.ts';
@@ -19,11 +19,10 @@ const found = (groups: object[], incomplete = false, state = 'on') => ({ json: {
 const failure = { status: 500, json: { error: 'InternalError' } };
 
 const INCOMPLETE = 'Some hosts didn’t answer. You can still connect a group with its handle.';
-const NONE = 'No other groups found.';
+const NONE = 'No other groups found';
 const WENT_WRONG = 'Something went wrong. Try again.';
 
 const assign = vi.fn();
-const heading = createRef<HTMLHeadingElement>();
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 /** Lets every answer already given arrive. */
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
@@ -58,24 +57,25 @@ afterEach(() => {
 });
 
 describe('found groups', () => {
-  it('offers the search until it is answered', async () => {
-    const calls = mockApi({ [SEARCH]: search('ask') });
-    render(<FoundGroups heading={heading} />);
+  it.each(['ask', 'off'])('offers the search while it is not on: %s', async (state) => {
+    const calls = mockApi({ [SEARCH]: search(state) });
+    render(<FoundGroups />);
     const section = await screen.findByRole('region', { name: 'Find your groups on other hosts' });
     expect(section.textContent).toContain(
       'We’ll ask every group host we know of, including ones added later, which groups you’re in. Each host will see your account’s address (DID), even if you have no groups there. You can turn this off in Settings.'
     );
-    expect(within(section).getAllByRole('button').map((b) => b.textContent)).toEqual(['Find my groups', 'Not now']);
+    expect(within(section).getAllByRole('button').map((b) => b.textContent)).toEqual(['Find my groups']);
     await settle();
     expect(calls.map((c) => c.key)).toEqual([SEARCH]);
   });
 
   it('finds groups after a yes', async () => {
     const calls = mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([film, band]) });
-    render(<FoundGroups heading={heading} />);
+    render(<FoundGroups />);
     await sayYes();
     const section = await screen.findByRole('region', { name: 'Found on other hosts' });
     await screen.findByText('Film club');
+    expect(within(section).getByText('We found 2 of your groups')).toBeTruthy();
     expect(within(section).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('on groups.grain.social')).toBeTruthy();
     expect(screen.queryByText(NONE)).toBeNull();
@@ -89,14 +89,13 @@ describe('found groups', () => {
 
   it('asks no host before the yes is saved', async () => {
     const calls = mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([film]) });
-    render(<FoundGroups heading={heading} />);
-    await screen.findByText('Not now');
+    render(<FoundGroups />);
+    await screen.findByText('Find my groups');
     const release = hold('/api/group-search');
     await sayYes();
     await settle();
     expect(calls.map((c) => c.key)).toEqual([SEARCH, CHOOSE]);
     expect(button('Find my groups').getAttribute('aria-busy')).toBe('true');
-    expect(button('Not now').disabled).toBe(true);
     release();
     expect(await screen.findByText('Film club')).toBeTruthy();
   });
@@ -104,13 +103,15 @@ describe('found groups', () => {
   it('says it is looking in the live region that then holds the results, and moves focus there after a yes', async () => {
     mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([film]) });
     const release = hold('/api/found-groups');
-    render(<FoundGroups heading={heading} />);
+    render(<FoundGroups />);
     await sayYes();
     const live = (await screen.findByText('Looking for your groups…')).closest('[aria-live="polite"]');
     expect(live).toBeTruthy();
+    expect(live!.textContent).toContain('This can take up to 15 seconds.');
     await focusOn(() => screen.getByRole('heading', { name: 'Found on other hosts' }));
     release();
-    expect((await screen.findByText('Film club')).closest('[aria-live="polite"]')).toBe(live);
+    expect((await screen.findByText('We found 1 of your groups')).closest('[aria-live="polite"]')).toBe(live);
+    expect(screen.getByText('Film club').closest('[aria-live="polite"]')).toBe(live);
     expect(screen.queryByText('Looking for your groups…')).toBeNull();
   });
 
@@ -119,7 +120,7 @@ describe('found groups', () => {
     const release = hold('/api/found-groups');
     render(
       <StrictMode>
-        <FoundGroups heading={heading} />
+        <FoundGroups />
       </StrictMode>
     );
     await screen.findByText('Looking for your groups…');
@@ -130,82 +131,73 @@ describe('found groups', () => {
     expect(calls.filter((c) => c.key === FOUND)).toHaveLength(1);
   });
 
-  it('hides the offer on not now', async () => {
-    const calls = mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('off') });
-    const { container } = render(<FoundGroups heading={heading} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
-    await waitFor(() => expect(container.innerHTML).toBe(''));
-    expect(calls.slice(1)).toEqual([{ key: CHOOSE, body: { on: false } }]);
-  });
-
-  it.each(['Find my groups', 'Not now'])('keeps the offer when saving fails: %s', async (name) => {
+  it('keeps the offer when saving fails', async () => {
     const calls = mockApi({ [SEARCH]: search('ask'), [CHOOSE]: failure });
-    render(<FoundGroups heading={heading} />);
-    fireEvent.click(await screen.findByRole('button', { name }));
+    render(<FoundGroups />);
+    await sayYes();
     expect((await screen.findByText(WENT_WRONG)).closest('[aria-live="polite"]')).toBeTruthy();
     expect(button('Find my groups').disabled).toBe(false);
-    expect(button('Not now').disabled).toBe(false);
     expect(calls.some((c) => c.key === FOUND)).toBe(false);
   });
 
-  it('says when nothing was found, only right after a yes', async () => {
+  it('says nothing was found, after a yes and on a later visit', async () => {
     mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([]) });
-    render(<FoundGroups heading={heading} />);
+    render(<FoundGroups />);
     await sayYes();
-    expect(await screen.findByText(NONE)).toBeTruthy();
+    expect((await screen.findByText(NONE)).closest('[aria-live="polite"]')).toBeTruthy();
     cleanup();
 
-    const calls = mockApi({ [SEARCH]: search('on'), [FOUND]: found([]) });
-    const { container } = render(<FoundGroups heading={heading} />);
-    await waitFor(() => expect(calls.some((c) => c.key === FOUND)).toBe(true));
-    await waitFor(() => expect(container.innerHTML).toBe(''));
+    mockApi({ [SEARCH]: search('on'), [FOUND]: found([]) });
+    render(<FoundGroups />);
+    expect(await screen.findByText(NONE)).toBeTruthy();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByText(INCOMPLETE)).toBeNull();
   });
 
-  it('says when some hosts did not answer', async () => {
+  it('says some hosts did not answer', async () => {
     mockApi({ [SEARCH]: search('on'), [FOUND]: found([film], true) });
-    render(<FoundGroups heading={heading} />);
+    render(<FoundGroups />);
     expect(await screen.findByText(INCOMPLETE)).toBeTruthy();
     expect(screen.getByText('Film club')).toBeTruthy();
     cleanup();
 
-    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([], true) });
-    render(<FoundGroups heading={heading} />);
-    await sayYes();
+    mockApi({ [SEARCH]: search('on'), [FOUND]: found([], true) });
+    render(<FoundGroups />);
     expect(await screen.findByText(INCOMPLETE)).toBeTruthy();
-    cleanup();
-
-    const calls = mockApi({ [SEARCH]: search('on'), [FOUND]: found([], true) });
-    const { container } = render(<FoundGroups heading={heading} />);
-    await waitFor(() => expect(calls.some((c) => c.key === FOUND)).toBe(true));
-    await settle();
-    expect(container.innerHTML).toBe('');
+    expect(screen.getByText(NONE)).toBeTruthy();
   });
 
-  it('tells a failed search right after a yes, and not on a later visit', async () => {
-    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: failure });
-    render(<FoundGroups heading={heading} />);
-    await sayYes();
-    expect(await screen.findByText(WENT_WRONG)).toBeTruthy();
-    cleanup();
-
-    const calls = mockApi({ [SEARCH]: search('on'), [FOUND]: failure });
-    const { container } = render(<FoundGroups heading={heading} />);
-    await waitFor(() => expect(calls.some((c) => c.key === FOUND)).toBe(true));
-    await waitFor(() => expect(container.innerHTML).toBe(''));
+  it('tells a failed search, and moves focus to the title when trying again', async () => {
+    let fail = true;
+    const calls = mockApi({ [SEARCH]: search('on'), [FOUND]: () => (fail ? failure : found([film])) });
+    render(<FoundGroups />);
+    expect((await screen.findByText(WENT_WRONG)).closest('[aria-live="polite"]')).toBeTruthy();
+    runEffects();
+    expect(document.activeElement).toBe(document.body);
+    fail = false;
+    button('Try again').focus();
+    fireEvent.click(button('Try again'));
+    await focusOn(() => screen.getByRole('heading', { name: 'Found on other hosts' }));
+    expect(await screen.findByText('Film club')).toBeTruthy();
+    expect(screen.queryByText(WENT_WRONG)).toBeNull();
+    expect(calls.map((c) => c.key)).toEqual([SEARCH, FOUND, FOUND]);
   });
 
-  it('shows nothing when the search was turned off elsewhere meanwhile', async () => {
-    const calls = mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([], false, 'off') });
-    const { container } = render(<FoundGroups heading={heading} />);
+  it('offers again when the search was turned off elsewhere meanwhile, keeping the focus on the title', async () => {
+    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([], false, 'off') });
+    const release = hold('/api/found-groups');
+    render(<FoundGroups />);
     await sayYes();
-    await waitFor(() => expect(calls.some((c) => c.key === FOUND)).toBe(true));
-    await waitFor(() => expect(container.innerHTML).toBe(''));
+    await screen.findByText('Looking for your groups…');
+    release();
+    await screen.findByRole('button', { name: 'Find my groups' });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Find your groups on other hosts' }));
   });
 
   it('starts no search when it is gone before the choice is known', async () => {
     const calls = mockApi({ [SEARCH]: search('on'), [FOUND]: found([film]) });
     const release = hold('/api/group-search');
-    const { unmount } = render(<FoundGroups heading={heading} />);
+    const { unmount } = render(<FoundGroups />);
     unmount();
     release();
     await settle();
@@ -218,13 +210,13 @@ describe('found groups', () => {
       [FOUND]: found([film, band]),
       [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } }
     });
-    render(<FoundGroups heading={heading} />);
+    render(<FoundGroups />);
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
     expect(button('Connect Film club').getAttribute('aria-busy')).toBe('true');
     expect(button('Connect Band fund').disabled).toBe(true);
     expect(button('Connect Band fund').getAttribute('aria-busy')).toBeNull();
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://groups.grain.social/authorize'));
-    expect(calls.at(-1)).toEqual({ key: connectKey(film.did), body: { from: 'home' } });
+    expect(calls.at(-1)).toEqual({ key: connectKey(film.did), body: { from: 'groups' } });
     expect(sessionStorage.getItem('afterm.connecting')).toBe(film.did);
   });
 
@@ -238,7 +230,7 @@ describe('found groups', () => {
     const remove = vi.spyOn(window, 'removeEventListener');
     const { unmount } = render(
       <StrictMode>
-        <FoundGroups heading={heading} />
+        <FoundGroups />
       </StrictMode>
     );
     const show = (persisted: boolean) =>
@@ -264,7 +256,7 @@ describe('found groups', () => {
     mockApi({ [SEARCH]: search('on'), [FOUND]: found([film, band]), [connectKey(film.did)]: failure });
     render(
       <StrictMode>
-        <FoundGroups heading={heading} />
+        <FoundGroups />
       </StrictMode>
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
@@ -278,7 +270,7 @@ describe('found groups', () => {
     const nameless = { did: 'did:plc:nameless', host: 'pds.test' };
     const handleOnly = { did: 'did:plc:hikers', handle: 'hikers.pds.test', host: 'pds.test' };
     mockApi({ [SEARCH]: search('on'), [FOUND]: found([film, handleOnly, nameless]) });
-    render(<FoundGroups heading={heading} />);
+    render(<FoundGroups />);
     expect((await screen.findByRole('button', { name: 'Connect Film club' })).textContent).toBe('Connect');
     expect(button('Connect @hikers.pds.test')).toBeTruthy();
     expect(button('Connect did:plc:nameless')).toBeTruthy();
@@ -291,7 +283,7 @@ describe('found groups', () => {
     mockApi({ [SEARCH]: search('on'), [FOUND]: found(many(8)) });
     render(
       <StrictMode>
-        <FoundGroups heading={heading} />
+        <FoundGroups />
       </StrictMode>
     );
     const more = await screen.findByRole('button', { name: 'Show 3 more' });
@@ -305,20 +297,36 @@ describe('found groups', () => {
     await focusOn(() => button('Connect Group 6'));
   });
 
+  it('marks connected groups', () => {
+    const ski = { did: 'did:plc:ski', displayName: 'Ski trip', connected: true };
+    render(<FoundList groups={[film, band]} connected={[ski]} from="welcome-find" />);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((r) => r.querySelector('strong')!.textContent)).toEqual(['Ski trip', 'Film club', 'Band fund']);
+    expect(within(rows[0]!).getByText('Connected')).toBeTruthy();
+    expect(within(rows[0]!).queryByRole('button')).toBeNull();
+    expect(within(rows[1]!).queryByText('Connected')).toBeNull();
+    expect(button('Connect Film club')).toBeTruthy();
+  });
+
+  it('shows 5 groups to connect however many are connected', () => {
+    render(<FoundList groups={many(6)} connected={[{ did: film.did, displayName: 'Film club' }]} from="groups" />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(6);
+    expect(button('Show 1 more')).toBeTruthy();
+  });
+
   it('shows 5 groups without a button for more', async () => {
     mockApi({ [SEARCH]: search('on'), [FOUND]: found(many(5)) });
-    render(<FoundGroups heading={heading} />);
+    render(<FoundGroups />);
     await screen.findByText('Group 5');
     expect(screen.queryByRole('button', { name: /more/ })).toBeNull();
   });
 
   it.each([
     ['unavailable', search('unavailable')],
-    ['off', search('off')],
     ['a failed first load', failure]
   ])('stays out of the way: %s', async (_, answer) => {
     const calls = mockApi({ [SEARCH]: answer, [FOUND]: found([film]) });
-    const { container } = render(<FoundGroups heading={heading} />);
+    const { container } = render(<FoundGroups />);
     await settle();
     expect(container.innerHTML).toBe('');
     expect(calls.map((c) => c.key)).toEqual([SEARCH]);
@@ -343,48 +351,18 @@ describe('Home', () => {
     expect(await screen.findByText('Film club')).toBeTruthy();
   });
 
-  const yourGroups = () => screen.getByRole('heading', { name: 'Your groups' });
-  const gone = () => waitFor(() => expect(document.querySelector('.found')).toBeNull());
-  const press = async (name: string) => {
-    const b = await screen.findByRole('button', { name });
-    b.focus();
-    fireEvent.click(b);
-  };
-
-  it('moves the focus to Your groups after not now', async () => {
-    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('off') });
+  it('leaves the focus where the person moved it while saving', async () => {
+    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([film]) });
     render(<Home me="did:plc:me" />);
-    await press('Not now');
-    await gone();
-    await focusOn(yourGroups);
-  });
-
-  it.each([
-    ['saving it', search('off'), found([])],
-    ['searching', search('on'), found([], false, 'off')]
-  ])('moves the focus to Your groups when a yes comes back as off: %s', async (_, choice, result) => {
-    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: choice, [FOUND]: result });
-    render(<Home me="did:plc:me" />);
-    await press('Find my groups');
-    await gone();
-    await focusOn(yourGroups);
-  });
-
-  it.each([
-    ['Not now', search('off')],
-    ['Find my groups', search('on')]
-  ])('leaves the focus where the person moved it while saving: %s', async (name, choice) => {
-    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: choice, [FOUND]: found([film]) });
-    render(<Home me="did:plc:me" />);
-    await screen.findByText('Not now');
+    const find = await screen.findByRole('button', { name: 'Find my groups' });
     const release = hold('/api/group-search');
     const releaseFound = hold('/api/found-groups');
-    await press(name);
+    find.focus();
+    fireEvent.click(find);
     const tile = button('Start a new group');
     tile.focus();
     release();
-    if (name === 'Not now') await gone();
-    else await screen.findByText('Looking for your groups…');
+    await screen.findByText('Looking for your groups…');
     runEffects();
     expect(document.activeElement).toBe(tile);
     releaseFound();
@@ -394,11 +372,8 @@ describe('Home', () => {
 
   it('leaves the focus alone when a later visit finds nothing', async () => {
     mockApi({ [SEARCH]: search('on'), [FOUND]: found([]) });
-    const release = hold('/api/found-groups');
     render(<Home me="did:plc:me" />);
-    await screen.findByText('Looking for your groups…');
-    release();
-    await gone();
+    await screen.findByText(NONE);
     runEffects();
     expect(document.activeElement).toBe(document.body);
   });
