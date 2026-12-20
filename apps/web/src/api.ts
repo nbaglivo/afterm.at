@@ -106,6 +106,9 @@ export const api = {
   setGroupSearch: (on: boolean) => request<{ search: SearchState }>('PUT', '/api/group-search', { on }),
   foundGroups: () =>
     request<{ search: SearchState; groups: FoundGroup[]; incomplete: boolean }>('GET', '/api/found-groups'),
+  /** Whether the person has finished or closed the welcome screen. */
+  welcome: () => request<{ seen: boolean }>('GET', '/api/welcome'),
+  welcomeSeen: () => request<{ seen: boolean }>('PUT', '/api/welcome'),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/invites'),
   leave: (group: string) => request<{ ok: true }>('POST', `/api/leave/${encodeURIComponent(group)}`),
   accept: (group: string, invite?: string) =>

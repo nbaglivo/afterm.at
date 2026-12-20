@@ -694,6 +694,52 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .badge-removed { background: var(--line-2); }
 .ledger .what .btn { margin-left: 8px; }
 
+/* Welcome dialog */
+.welcome-dialog {
+  width: min(820px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 0;
+  border-radius: 32px; background: #fff; color: var(--ink); overflow: auto; box-shadow: 0 24px 60px rgba(42, 36, 56, .18);
+}
+.welcome-dialog::backdrop { background: rgba(42, 36, 56, .38); backdrop-filter: blur(2px); }
+.welcome-dialog[open] { animation: dialog-in .22s cubic-bezier(.3, .7, .3, 1); }
+[data-motion='off'] .welcome-dialog[open] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .welcome-dialog[open] { animation: none; } }
+.welcome { position: relative; display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 470px; }
+.welcome-rail { background: var(--pink); padding: 30px 22px; display: flex; flex-direction: column; gap: 24px; }
+.welcome-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.welcome-steps button {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; border: 0; border-radius: 16px;
+  background: none; color: var(--ink-2); font: 500 14px var(--sans); text-align: left; cursor: pointer;
+}
+.welcome-steps [aria-current] { background: #fff; color: var(--ink); font-weight: 600; }
+.welcome-num {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .7); font: 500 12px var(--mono);
+}
+[aria-current] > .welcome-num { background: var(--ink); color: #fff; }
+.welcome-close {
+  position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; display: grid; place-items: center;
+  border: 0; border-radius: 14px; background: none; color: var(--ink-2); cursor: pointer;
+}
+.welcome-close:hover { background: var(--side); }
+.welcome-main { display: flex; flex-direction: column; gap: 16px; padding: 30px 34px 28px; line-height: 1.5; }
+.welcome-main h3 { padding-right: 36px; }
+.welcome-main h3:focus { outline: none; }
+.welcome-main .chat-sample, .welcome-main .connector-url { margin: 0; }
+.welcome-actions { margin-top: auto; padding-top: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.welcome-skip { margin-left: -14px; padding: 0 14px; background: none; color: var(--muted); }
+.welcome-skip:hover { background: var(--side); color: var(--ink); }
+@media (max-width: 640px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .welcome-rail { padding: 18px; gap: 12px; }
+  .welcome-rail h2 { padding-right: 40px; }
+  .welcome-steps { flex-direction: row; }
+  .welcome-steps li { flex: 1; }
+  .welcome-steps button { justify-content: center; }
+  .welcome-step-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .welcome-main { padding: 22px 20px; }
+  .welcome-main h3 { padding-right: 0; }
+}
+
 /* Delete dialog */
 .delete-dialog {
   width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 0; border-radius: 32px;

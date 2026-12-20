@@ -28,10 +28,7 @@ export function Assistants() {
       <article className="card panel policy assistants">
         <h1 className="display">{a.title}</h1>
         <p>{a.lede}</p>
-        <div className="chat-sample" aria-hidden="true">
-          <p className="chat-ask">{a.exampleAsk}</p>
-          <p className="chat-answer">{a.exampleAnswer}</p>
-        </div>
+        <ChatSample />
         <p>{a.can}</p>
         <ConnectorUrl />
         <h2>{a.beforeTitle}</h2>
@@ -72,8 +69,19 @@ function Steps({ steps, note, help }: { steps: string[]; note: string; help: str
   );
 }
 
+/** An example exchange with an assistant. */
+export function ChatSample() {
+  const a = useT().assistants;
+  return (
+    <div className="chat-sample" aria-hidden="true">
+      <p className="chat-ask">{a.exampleAsk}</p>
+      <p className="chat-answer">{a.exampleAnswer}</p>
+    </div>
+  );
+}
+
 /** The URL to paste, with a Copy button; without a clipboard it asks to copy by hand. */
-function ConnectorUrl() {
+export function ConnectorUrl() {
   const t = useT();
   const url = `${location.origin}/mcp`;
   const [copied, setCopied] = useState<boolean | null>(null);

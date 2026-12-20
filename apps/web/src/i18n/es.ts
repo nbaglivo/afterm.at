@@ -105,6 +105,18 @@ export const es: Dict = {
     manage: 'Administrar grupos',
     noGroups: 'Todavía no tenés grupos. Creá uno o conectá uno en el que ya estés.'
   },
+  welcome: {
+    title: 'Te damos la bienvenida',
+    close: 'Cerrar',
+    skip: 'Omitir',
+    continue: 'Continuar',
+    done: 'Listo',
+    steps: { find: 'Encontrá tus grupos', add: 'Agregá un grupo', assistant: 'Usá un asistente' },
+    assistantTitle: 'Sumá gastos con solo decirlo',
+    assistantText: 'Conectá ChatGPT o Claude una vez y contale qué pagaste.',
+    assistantCan: 'Puede sumar gastos y consultar saldos. No puede editar ni borrar nada.',
+    showMe: 'Mostrame cómo'
+  },
   manage: {
     title: 'Administrar grupos',
     settings: 'Ajustes'

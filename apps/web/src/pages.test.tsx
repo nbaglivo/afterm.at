@@ -828,7 +828,10 @@ describe('a lighter home', () => {
       'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
       'GET /api/groups': { json: { groups } },
       [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: { json: { groups: [] } },
-      'GET /api/invites': { json: { invites: [] } }
+      'GET /api/invites': { json: { invites: [] } },
+      'GET /api/welcome': { json: { seen: true } },
+      'GET /api/group-search': { json: { search: 'ask' } },
+      'GET /api/connections': { json: { connections: [] } }
     });
   const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
@@ -841,8 +844,8 @@ describe('a lighter home', () => {
     expect(main.getByRole('link', { name: 'Manage groups' }).getAttribute('href')).toBe('/groups');
     expect(main.queryAllByRole('button')).toEqual([]);
     expect(main.queryByRole('link', { name: /How to connect/ })).toBeNull();
-    const asked = ['/api/group-search', '/api/found-groups', '/api/connections'];
-    expect(calls.filter((c) => asked.some((path) => c.key.endsWith(path)))).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.some((c) => c.key === 'GET /api/found-groups')).toBe(false);
   });
 
   it('home points people without groups to manage groups', async () => {
