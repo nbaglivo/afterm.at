@@ -444,6 +444,38 @@ describe('overview', () => {
   });
 });
 
+describe('what the tab remembers of group sign-ins', () => {
+  const keys = ['afterm.connecting', 'afterm.welcomeAdded', 'afterm.createdGroup'];
+  const left = () => keys.filter((k) => sessionStorage.getItem(k) !== null);
+  beforeEach(() => {
+    at('/groups/new');
+    for (const k of keys) sessionStorage.setItem(k, '[]');
+  });
+  const answers = { 'GET /api/me': { json: { did: alice } }, 'GET /api/groups': { json: { groups: [] } } };
+
+  it('is forgotten on sign-out, even if that fails', async () => {
+    mockApi({ ...answers, 'POST /api/logout': { status: 500, json: { error: 'Boom' } } });
+    render(<App />);
+    const signOut = await screen.findByRole('button', { name: 'Sign out' });
+    expect(left()).toEqual(keys);
+    fireEvent.click(signOut);
+    await waitFor(() => expect(left()).toEqual([]));
+  });
+
+  it('is forgotten when nobody is signed in', async () => {
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    await waitFor(() => expect(left()).toEqual([]));
+  });
+
+  it('stays when the app could not tell who is signed in', async () => {
+    mockApi({ 'GET /api/me': { status: 502, json: { error: 'UpstreamFailure' } } });
+    render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(left()).toEqual(keys);
+  });
+});
+
 describe('sidebar', () => {
   const signedIn = { 'GET /api/me': { json: { did: alice } }, 'GET /api/groups': { json: { groups: [] } } };
   const narrow = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches }));

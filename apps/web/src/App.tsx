@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Authorize } from './Authorize.tsx';
 import { AddExpense, PickGroup } from './AddExpense.tsx';
 import { Assistants } from './Assistants.tsx';
-import { type Me, api } from './api.ts';
+import { ApiError, type Me, api } from './api.ts';
+import { forgetSignIns } from './connect.ts';
 import { GroupSettings } from './GroupSettings.tsx';
 import { GroupPage } from './GroupPage.tsx';
 import { Home } from './Home.tsx';
@@ -58,7 +59,11 @@ function Root({ landing }: { landing?: Language }) {
         }
         setMe(m);
       },
-      () => setMe(null)
+      (e) => {
+        // Not when the server couldn't say: the same person may still be signed in.
+        if (e instanceof ApiError && e.status === 401) forgetSignIns();
+        setMe(null);
+      }
     );
   }, [setLanguage]);
   useEffect(load, [load]);
@@ -66,6 +71,7 @@ function Root({ landing }: { landing?: Language }) {
   const signOut = (keep?: Language) => {
     if (keep) pendingLanguage.set(keep);
     return api.logout().finally(() => {
+      forgetSignIns();
       setLanguage(keep ?? detectLanguage());
       setMe(null);
     });
