@@ -352,14 +352,14 @@ export function createApp({
     const personal = await auth.personalAgent(user);
     const listed: GroupInfo[] = personal ? await storage.myGroups({ agent: personal, user }).catch(() => []) : [];
     const sessions = new Set(await auth.groupsOf(user));
-    const groups = [];
-    for (const did of new Set([...listed.map((g) => g.did), ...sessions])) {
-      const agent = sessions.has(did) ? await auth.groupAgent(user, did) : null;
-      const info = agent
-        ? await storage.groupInfo({ agent, group: did, user }).catch(() => listed.find((g) => g.did === did) ?? { did })
-        : (listed.find((g) => g.did === did) ?? { did });
-      groups.push({ ...info, connected: Boolean(agent) });
-    }
+    const groups = await Promise.all(
+      [...new Set([...listed.map((g) => g.did), ...sessions])].map(async (did) => {
+        const agent = sessions.has(did) ? await auth.groupAgent(user, did) : null;
+        const known = listed.find((g) => g.did === did) ?? { did };
+        const info = agent ? await storage.groupInfo({ agent, group: did, user }).catch(() => known) : known;
+        return { ...info, connected: Boolean(agent) };
+      })
+    );
     return c.json({ groups });
   });
 
