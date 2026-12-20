@@ -72,12 +72,14 @@ harbor.test (password `password`).
     2. Press "Find my groups": it shows the search, then the groups found. Press
        Connect on one, approve at its host, and the dialog returns to the groups
        found with that group marked connected.
-    3. Go to step 2, "Connect a group" and enter a handle. Cancel at the host:
-       the step says which group isn't connected, with "Try again".
+    3. Go to step 2, "Add a group", open "Connect a group" there and enter a
+       handle. Cancel at the host: the step says which group isn't connected,
+       with "Try again".
     4. Press "Start a new group", give it a name and handle, and approve at the
-       host. The step says the group is ready. Go Back from the host instead: it
-       says the group was created but isn't connected, and "Try again" never
-       makes a second one.
+       host. The step says the group is ready. Go Back from the host instead, or
+       open Home again in that tab: the dialog opens at the same form, says the
+       group was created but isn't ready, and "Try again" never makes a second
+       one. "Back" there shows an empty form, and forgets that group.
     5. Finish: the dialog closes on Home with the new groups. Reload: it does
        not show again. Manage groups at `/groups` still lists them.
 

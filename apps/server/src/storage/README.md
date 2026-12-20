@@ -161,11 +161,16 @@ group: its handle, its DID, or a link that contains either.
 - In production (`PUBLIC_URL` on https) the lookup and the personal client's
   handle and DID resolution go through `safeFetchWrap` (5 s timeout, no
   private addresses). Session, token and XRPC traffic keep the default fetch.
-- Connecting is the existing group sign-in, started from Home with
-  `from: 'home'`. The callback returns to `/?connected=<did>`, drops the group
-  session and returns `/?error=notMember&group=<did>` when the person isn't a
-  member, or returns `/?error=groupSignIn&group=<did>` when the sign-in fails.
-  Nothing is written to the group or to the person's repo.
+- Connecting is the existing group sign-in, and `from` says where it started and
+  returns to: `groups` is `/groups?`, `welcome-find` is `/?welcome=find&` and
+  `welcome-add` is `/?welcome=add&`. The callback adds `connected=<did>`, or
+  `error=<code>&group=<did>`: `notMember` when the person isn't a member, which
+  also drops the group session, `groupSignIn` when the sign-in fails, and
+  `group` when the membership can't be checked. Nothing is written to the group
+  or to the person's repo.
+- With `setup: true`, connecting finishes a new group: an admin's sign-in also
+  sets the group up. Until that works the code is `groupNotReady`, and the
+  session is kept.
 - A group that never had the old `at.afterm.ledger` space opens with an empty
   ledger (`isMissingSpace` in `ledger.ts`): the host has to answer
   `SpaceNotFound` or `RecordNotFound`; any other refusal, a bare 404 included,
