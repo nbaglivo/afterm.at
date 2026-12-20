@@ -272,6 +272,19 @@ describe('groups', () => {
     expect((await res.json()).error).toBe('HandleTaken');
   });
 
+  it('answers a group it created even when its sign-in cannot start, and reports why', async () => {
+    const logs = captureLogs();
+    auth.createdGroupUrl = async () => {
+      throw new Error('host down');
+    };
+    const res = await as(alice).post('/api/groups', { name: 'Ski trip', handle: 'ski-trip', from: 'groups' });
+    expect(logs.entries()).toContainEqual(expect.objectContaining({ event: 'group.sign-in', user: alice }));
+    logs.restore();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ group: storage.created.at(-1)!.did });
+    expect(storage.created).toHaveLength(1);
+  });
+
   it('links to the host console for a group on the host, when one is configured', async () => {
     expect((await (await as(alice).get(`/api/groups/${group}`)).json()).manageUrl).toBeUndefined();
     app = createApp({

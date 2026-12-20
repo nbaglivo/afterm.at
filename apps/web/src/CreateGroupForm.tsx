@@ -53,6 +53,7 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from, 
     try {
       const { group, url } = await api.createGroup(name.trim(), handle, from);
       created.current = { did: group, displayName: name.trim() };
+      if (!url) return setUnfinished(created.current);
       connecting.set(group);
       go(url);
     } catch (err) {
