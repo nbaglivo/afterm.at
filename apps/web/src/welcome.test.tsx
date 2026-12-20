@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
@@ -18,6 +19,12 @@ const at = (address: string) => {
   const { pathname, search, href } = new URL(document.URL);
   vi.stubGlobal('location', { ...window.location, assign, pathname, search, href });
 };
+/** Goes to a page without a load, as a link or the browser's Back does. */
+const visit = (path: string) =>
+  act(() => {
+    at(path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
 /** A new person's answers, unless `extra` says otherwise. */
 const mock = (extra: Parameters<typeof mockApi>[0] = {}) =>
   mockApi({
@@ -36,6 +43,18 @@ const step = (name: string) => screen.findByRole('heading', { level: 3, name });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const marked = (calls: ReturnType<typeof mockApi>) => calls.filter((c) => c.key === 'PUT /api/welcome').length;
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+/** Holds back the answers to a path until the returned function is called. */
+function hold(path: string) {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const answer = globalThis.fetch as unknown as (input: string, init?: RequestInit) => Promise<Response>;
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const response = await answer(input, init);
+    if (input === path) await gate;
+    return response;
+  });
+  return release;
+}
 /** Home with everything answered and no dialog over it. */
 const homeAlone = async () => {
   await screen.findByRole('heading', { name: 'Your groups' });
@@ -91,16 +110,8 @@ describe('welcomeSteps', () => {
 
 describe('the welcome dialog', () => {
   it('opens over Home once everything is known', async () => {
-    let answer = () => {};
     mock();
-    const real = globalThis.fetch;
-    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
-      input === '/api/connections'
-        ? new Promise<Response>((resolve) => {
-            answer = () => resolve(new Response(JSON.stringify({ connections: [] })));
-          })
-        : real(input, init)
-    );
+    const answer = hold('/api/connections');
     render(<App />);
     await screen.findByRole('heading', { name: 'Nothing to split yet' });
     await homeAlone();
@@ -122,6 +133,44 @@ describe('the welcome dialog', () => {
       expect(marked(calls)).toBe(0);
     }
   );
+
+  it('stays closed when Home is left before everything is known', async () => {
+    const calls = mock();
+    const answer = hold('/api/connections');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Nothing to split yet' });
+    visit('/groups');
+    await screen.findByRole('heading', { level: 1, name: 'Manage groups' });
+    answer();
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(marked(calls)).toBe(0);
+    visit('/');
+    expect(await dialog()).toBeTruthy();
+    expect(marked(calls)).toBe(0);
+  });
+
+  it('opens once under StrictMode, without marking it seen', async () => {
+    // Like a browser, which tells the close later: by then the second effect has opened it again.
+    HTMLDialogElement.prototype.close = function () {
+      if (!this.open) return;
+      this.open = false;
+      setTimeout(() => act(() => void this.dispatchEvent(new Event('close'))));
+    };
+    const calls = mock();
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>
+    );
+    expect(((await dialog()) as HTMLDialogElement).open).toBe(true);
+    await settle();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(marked(calls)).toBe(0);
+    press('Close');
+    await homeAlone();
+    expect(marked(calls)).toBe(1);
+  });
 
   it('skips every step', async () => {
     const calls = mock();
@@ -238,6 +287,33 @@ describe('coming back from a group’s host', () => {
     render(<App />);
     expect((await screen.findByRole('alert')).textContent).toBe('You are not a member of this group.');
     await homeAlone();
+  });
+
+  it('stops waiting after 5 seconds, and tells the outcome on Home', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    try {
+      at(`/?welcome=find&error=groupSignIn&group=${encodeURIComponent(trip.did)}`);
+      const calls = mock();
+      const answer = hold('/api/connections');
+      render(<App />);
+      await vi.waitFor(async () => {
+        await advance(0);
+        expect(screen.getByRole('heading', { name: 'Nothing to split yet' })).toBeTruthy();
+      });
+      await advance(4900);
+      expect(screen.queryByRole('alert')).toBeNull();
+      await advance(200);
+      expect(screen.getByRole('alert').textContent).toBe(
+        'You didn’t finish signing in to the group’s host, so it isn’t connected.'
+      );
+      answer();
+      await advance(10);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(marked(calls)).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(['/?error=group', '/?welcome=elsewhere&error=group'])('tells another result on Home, with no dialog: %s', async (address) => {
