@@ -474,6 +474,30 @@ describe('groups', () => {
     expect(body.groups).toEqual([{ did: group, handle: 'trip.groups.test', displayName: 'Trip', connected: true }]);
   });
 
+  it('asks about all groups at once, keeping their order and one that fails', async () => {
+    const [second, third] = ['did:plc:second', 'did:plc:third'];
+    for (const g of [second, third]) {
+      storage.addMember(g, bob, ['member']);
+      auth.connect(bob, g);
+    }
+    const asked: string[] = [];
+    let allAsked!: () => void;
+    const all = new Promise<void>((r) => (allAsked = r));
+    storage.groupInfo = async (s) => {
+      asked.push(s.group);
+      if (asked.length === 3) allAsked();
+      await Promise.race([all, new Promise((_, no) => setTimeout(no, 500, new Error('asked in turn')))]);
+      if (s.group === second) throw new StorageError(502, 'UpstreamFailure', 'down');
+      return { did: s.group, displayName: s.group };
+    };
+    const body = await (await as(bob).get('/api/groups')).json();
+    expect(body.groups).toEqual([
+      { did: group, displayName: group, connected: true },
+      { did: second, handle: 'trip.groups.test', connected: true },
+      { did: third, displayName: third, connected: true }
+    ]);
+  });
+
   it('turns the old cookie away after signing out, and keeps the group connected for the next sign-in', async () => {
     await as(bob).post('/api/logout');
     expect((await as(bob).get('/api/groups')).status).toBe(401);
