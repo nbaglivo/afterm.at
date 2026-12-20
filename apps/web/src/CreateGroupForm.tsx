@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { type From, api, go } from './api.ts';
 import { Button } from './bits.tsx';
 import { connecting, useShownAgain } from './connect.ts';
@@ -17,9 +17,15 @@ export const labelFrom = (name: string) =>
 
 /**
  * The new-group form. `className` replaces its pink card look, as inside a tile. `from` is where the
- * group's sign-in returns to; without it, a new group opens its own page.
+ * group's sign-in returns to; without it, a new group opens its own page. `note` goes above the button, and
+ * `back` beside it.
  */
-export function CreateGroupForm({ className = 'card card-pink form-card', from }: { className?: string; from?: From } = {}) {
+export function CreateGroupForm({ className = 'card card-pink form-card', from, note, back }: {
+  className?: string;
+  from?: From;
+  note?: string;
+  back?: ReactNode;
+} = {}) {
   const t = useT();
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
@@ -81,7 +87,9 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from }
           {domain && <span className="suffix">{domain}</span>}
         </span>
       </label>
+      {note && <p className="small-note">{note}</p>}
       <div className="actions">
+        {back}
         <Button className="btn btn-dark btn-lg" busy={busy}>
           {t.newGroup.submit}
         </Button>

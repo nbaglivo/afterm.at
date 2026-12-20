@@ -2,9 +2,9 @@ import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import type { FoundGroup, From, GroupInfo } from './api.ts';
 import { Avatar, Button } from './bits.tsx';
 import { useConnect } from './connect.ts';
-import { type SearchView, useGroupSearch } from './group-search.ts';
+import { type SearchView, useGroupSearch, usePressFocus } from './group-search.ts';
 import { groupName } from './names.ts';
-import { errorText, useT } from './i18n/index.tsx';
+import { type Dict, errorText, useT } from './i18n/index.tsx';
 
 /** How many groups to connect show before the person asks for the rest. */
 const FIRST = 5;
@@ -20,22 +20,7 @@ export function FoundGroups() {
   const { view, start, retry } = useGroupSearch();
   const title = useRef<HTMLHeadingElement>(null);
   const find = useRef<HTMLButtonElement>(null);
-  const pressed = useRef(false);
-  const saving = view.kind === 'offer' && view.saving;
-
-  // The button just pressed is gone: the focus goes to the title of what replaced it, or back to the offer's
-  // button, which lost it while saving. A focus the person moved elsewhere stays.
-  useEffect(() => {
-    if (!pressed.current || saving) return;
-    pressed.current = false;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    (view.kind === 'offer' ? find : title).current?.focus();
-  }, [view.kind, saving]);
-
-  const press = (action: () => void) => () => {
-    pressed.current = true;
-    action();
-  };
+  const press = usePressFocus(view, title, find);
 
   if (view.kind === 'unavailable') return null;
   const loading = view.kind === 'loading';
@@ -77,37 +62,45 @@ export function FoundGroups() {
   );
 }
 
+/** What a search that ended found, as a title. */
+export const foundTitle = (t: Dict, count: number) => (count ? t.found.foundTitle(count) : t.found.none);
+
 /**
- * That the search is running, then how many groups it found. Goes in a live region that stays in place,
- * so both are read out.
+ * That the search is running, then how many groups it found, counting the `connected` ones. Goes in a live
+ * region that stays in place, so both are read out.
  */
-export function SearchStatus({ view }: { view: SearchView }) {
+export function SearchStatus({ view, connected = 0 }: { view: SearchView; connected?: number }) {
   const t = useT();
   if (view.kind === 'searching') {
     return (
-      <div className="search-status">
+      <span className="search-status">
         <span className="spinner" aria-hidden="true" />
         <span className="search-text">
           <strong>{t.found.searching}</strong>
           <span className="small-note">{t.found.wait}</span>
         </span>
         <span className="search-sweep" aria-hidden="true" />
-      </div>
+      </span>
     );
   }
   if (view.kind !== 'done') return null;
-  const count = view.groups.length;
+  const count = view.groups.length + connected;
   return (
-    <div className={count ? 'search-status done' : 'search-status none'}>
-      <span className="search-mark" aria-hidden="true">
-        {count ? <Check /> : '0'}
-      </span>
-      <strong>{count ? t.found.foundTitle(count) : t.found.none}</strong>
-    </div>
+    <span className={count ? 'search-status done' : 'search-status none'}>
+      <SearchMark count={count} />
+      <strong>{foundTitle(t, count)}</strong>
+    </span>
   );
 }
 
-const Check = () => (
+/** The mark of a search that ended: a check, or 0 when nothing was found. */
+export const SearchMark = ({ count }: { count: number }) => (
+  <span className={count ? 'search-mark' : 'search-mark none'} aria-hidden="true">
+    {count ? <Check /> : '0'}
+  </span>
+);
+
+export const Check = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </svg>

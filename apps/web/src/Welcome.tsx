@@ -1,8 +1,13 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type GroupInfo, type SearchState, api } from './api.ts';
 import { readSignIn, welcomeAdded } from './connect.ts';
-import { AddStep, AssistantStep, FindStep } from './WelcomeSteps.tsx';
-import { type RedirectError, useT } from './i18n/index.tsx';
+import { connectInitial } from './ConnectGroup.tsx';
+import { Check, foundTitle } from './FoundGroups.tsx';
+import { useGroupSearch } from './group-search.ts';
+import { type AddForm, AddStep, SearchCard } from './WelcomeAdd.tsx';
+import { AssistantStep } from './WelcomeAssistant.tsx';
+import { FindStep } from './WelcomeFind.tsx';
+import { type RedirectError, errorText, useT } from './i18n/index.tsx';
 
 export type Step = 'find' | 'add' | 'assistant';
 /** A group sign-in started from a step of the dialog, back with the group connected or what went wrong. */
@@ -53,10 +58,13 @@ export function welcomeSteps({
  */
 export function Welcome({
   steps,
+  search: choice,
   returned,
+  groups,
   onClose
 }: {
   steps: Step[];
+  search: SearchState;
   returned: Returned | null;
   groups: GroupInfo[];
   onClose: () => void;
@@ -65,19 +73,46 @@ export function Welcome({
   const ref = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState<Step>(returned?.step ?? steps[0]!);
+  // The form open in the add step: on the connect one if a group's sign-in went wrong there.
+  const [form, setForm] = useState<AddForm | null>(
+    returned?.step === 'add' && connectInitial(returned.error, returned.group) ? 'connect' : null
+  );
   const [guideOpened, setGuideOpened] = useState(false);
+  // Here rather than in a step, so the search goes on when the step changes. Without its step, there is none.
+  const search = useGroupSearch(steps.includes('find') ? choice : 'unavailable');
+  const { view } = search;
+  // Whether the person moved on while it ran, or was about to: then the other steps tell how it goes.
+  const [left, setLeft] = useState(false);
+  const [added] = useState(() => {
+    if (returned?.connected) welcomeAdded.add(returned.connected, returned.step);
+    return welcomeAdded.list();
+  });
+  const addedIn = (s: Returned['step']) =>
+    added.filter((a) => a.step === s).flatMap((a) => groups.find((g) => g.did === a.did && g.connected !== false) ?? []);
+  const connected = addedIn('find');
+  const addedHere = addedIn('add');
+  // Just added, though not listed yet: told without a name.
+  if (returned?.step === 'add' && returned.connected && !addedHere.some((g) => g.did === returned.connected)) {
+    addedHere.push({ did: returned.connected });
+  }
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
   // After the dialog opens, which moves the focus to its first button.
-  useEffect(() => title.current?.focus(), [step]);
+  useEffect(() => title.current?.focus(), [step, form]);
 
   const close = () => ref.current?.close();
+  const open = (s: Step) => {
+    if (s === step) return;
+    if (view.kind === 'searching' || (view.kind === 'offer' && view.saving)) setLeft(true);
+    setForm(null);
+    setStep(s);
+  };
   const next = () => {
     const following = steps[steps.indexOf(step) + 1];
-    if (following) setStep(following);
+    if (following) open(following);
     else close();
   };
   const closed = () => {
@@ -89,6 +124,14 @@ export function Welcome({
     onClose();
   };
 
+  const done = { find: view.kind === 'done', add: addedHere.length > 0, assistant: guideOpened };
+  let status = '';
+  if (left && step !== 'find') {
+    if (view.kind === 'searching') status = t.found.searching;
+    else if (view.kind === 'done') status = foundTitle(t, view.groups.length + connected.length);
+    else if (view.kind === 'failed') status = errorText(t, view.error);
+  }
+
   return (
     <dialog ref={ref} className="welcome-dialog" aria-labelledby="welcome-title" onClose={closed}>
       <div className="welcome">
@@ -96,12 +139,12 @@ export function Welcome({
           <h2 className="display sm" id="welcome-title">
             {t.welcome.title}
           </h2>
-          <ol className="welcome-steps">
+          <ol className="welcome-steps" aria-labelledby="welcome-title">
             {steps.map((s, i) => (
               <li key={s}>
-                <button type="button" aria-current={s === step ? 'step' : undefined} onClick={() => setStep(s)}>
-                  <span className="welcome-num" aria-hidden="true">
-                    {i + 1}
+                <button type="button" aria-current={s === step ? 'step' : undefined} onClick={() => open(s)}>
+                  <span className={done[s] ? 'welcome-num ok' : 'welcome-num'} aria-hidden="true">
+                    {done[s] ? <Check /> : s === 'find' && view.kind === 'searching' ? <span className="spinner" /> : i + 1}
                   </span>
                   <span className="welcome-step-name">{t.welcome.steps[s]}</span>
                 </button>
@@ -110,8 +153,43 @@ export function Welcome({
           </ol>
         </div>
         <div className="welcome-main">
-          {step === 'find' && <FindStep title={title} onNext={next} />}
-          {step === 'add' && <AddStep title={title} onNext={next} />}
+          {/* Reads out the search in the steps after its own, also where its card doesn't show. */}
+          <p className="visually-hidden" aria-live="polite">
+            {status}
+          </p>
+          {step === 'find' && (
+            <FindStep
+              title={title}
+              onNext={next}
+              search={search}
+              connected={connected}
+              returned={returned?.step === 'find' ? returned : null}
+            />
+          )}
+          {step === 'add' && (
+            <AddStep
+              title={title}
+              onNext={next}
+              last={steps.at(-1) === 'add'}
+              form={form}
+              onForm={setForm}
+              groups={groups}
+              added={addedHere}
+              returned={returned?.step === 'add' ? returned : null}
+            >
+              {left && (
+                <SearchCard
+                  view={view}
+                  connected={connected.length}
+                  onOpen={() => open('find')}
+                  onRetry={() => {
+                    title.current?.focus();
+                    search.retry();
+                  }}
+                />
+              )}
+            </AddStep>
+          )}
           {step === 'assistant' && (
             <AssistantStep title={title} onNext={next} opened={guideOpened} onOpen={() => setGuideOpened(true)} />
           )}

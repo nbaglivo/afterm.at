@@ -3,35 +3,13 @@ import { ChatSample, ConnectorUrl } from './Assistants.tsx';
 import { paths } from './router.ts';
 import { useT } from './i18n/index.tsx';
 
-/** What every step gets: `title` takes the focus when the step opens, `onNext` leaves it. */
-type StepProps = { title: Ref<HTMLHeadingElement>; onNext: () => void };
-
-export function FindStep(props: StepProps) {
-  return <Placeholder {...props} name={useT().welcome.steps.find} />;
-}
-
-export function AddStep(props: StepProps) {
-  return <Placeholder {...props} name={useT().welcome.steps.add} />;
-}
-
-function Placeholder({ title, onNext, name }: StepProps & { name: string }) {
-  const t = useT();
-  return (
-    <>
-      <h3 ref={title} tabIndex={-1} className="display md">
-        {name}
-      </h3>
-      <div className="welcome-actions">
-        <button type="button" className="btn welcome-skip" onClick={onNext}>
-          {t.welcome.skip}
-        </button>
-      </div>
-    </>
-  );
-}
-
 /** What an assistant is for, and its guide in a new tab; `opened` once the person went to see it. */
-export function AssistantStep({ title, onNext, opened, onOpen }: StepProps & { opened: boolean; onOpen: () => void }) {
+export function AssistantStep({ title, onNext, opened, onOpen }: {
+  title: Ref<HTMLHeadingElement>;
+  onNext: () => void;
+  opened: boolean;
+  onOpen: () => void;
+}) {
   const t = useT();
   return (
     <>

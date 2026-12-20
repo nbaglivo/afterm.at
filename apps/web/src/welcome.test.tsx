@@ -10,6 +10,20 @@ const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const trip = { did: 'did:plc:trip0000000000000000000', displayName: 'Trip', connected: true };
 const summaryKey = `GET /api/summary?since=${encodeURIComponent(monthStart())}`;
 const invite = { group: { did: 'did:plc:other', displayName: 'Hikers' }, createdAt: '' };
+const film = { did: 'did:plc:film', displayName: 'Film club', host: 'groups.grain.social' };
+const band = { did: 'did:plc:band', displayName: 'Band fund', host: 'grp.zeens.social' };
+const ski = { did: 'did:plc:ski', displayName: 'Ski trip', connected: true };
+const FIND = 'Find the groups you’re already in';
+const SEARCHING = 'Looking for your groups…';
+const FOUND_2 = 'We found 2 of your groups';
+const INCOMPLETE = 'Some hosts didn’t answer. You can still connect a group with its handle.';
+const WENT_WRONG = 'Something went wrong. Try again.';
+const failure = { status: 500, json: { error: 'InternalError' } };
+const found = (groups: object[], incomplete = false) => ({ json: { search: 'on', groups, incomplete } });
+const connectKey = (did: string) => `POST /api/groups/${encodeURIComponent(did)}/connect`;
+const lookup = (g: { did: string; displayName: string; host?: string }) => ({
+  [`GET /api/group-lookup?q=${encodeURIComponent(g.did)}`]: { json: { host: 'pds.test', isGroup: true, ...g, connected: false } }
+});
 const assign = vi.fn();
 const { showModal, close } = HTMLDialogElement.prototype;
 
@@ -36,6 +50,9 @@ const mock = (extra: Parameters<typeof mockApi>[0] = {}) =>
     'PUT /api/welcome': { json: { seen: true } },
     'GET /api/group-search': { json: { search: 'ask' } },
     'GET /api/connections': { json: { connections: [] } },
+    'GET /api/host': { json: { handleDomain: '.groups.example.com' } },
+    'PUT /api/group-search': { json: { search: 'on' } },
+    'GET /api/found-groups': found([film, band]),
     ...extra
   });
 const dialog = () => screen.findByRole('dialog', { name: 'Welcome' });
@@ -118,7 +135,7 @@ describe('the welcome dialog', () => {
     answer();
     const steps = within(await dialog()).getAllByRole('listitem');
     expect(steps.map((s) => s.textContent)).toEqual(['1Find your groups', '2Add a group', '3Use an assistant']);
-    expect(await step('Find your groups')).toBeTruthy();
+    expect(await step(FIND)).toBeTruthy();
   });
 
   it.each(['/api/welcome', '/api/group-search', '/api/connections', '/api/groups', '/api/invites'])(
@@ -176,7 +193,7 @@ describe('the welcome dialog', () => {
     const calls = mock();
     sessionStorage.setItem('afterm.welcomeAdded', JSON.stringify([{ did: trip.did, step: 'add' }]));
     render(<App />);
-    await step('Find your groups');
+    await step(FIND);
     press('Skip');
     await step('Add a group');
     press('Skip');
@@ -249,12 +266,429 @@ describe('the welcome dialog', () => {
   it('moves the focus to each step’s title', async () => {
     mock();
     render(<App />);
-    const first = await step('Find your groups');
+    const first = await step(FIND);
     expect(document.activeElement).toBe(first);
     press('Skip');
     expect(document.activeElement).toBe(await step('Add a group'));
     press('Use an assistant');
     expect(document.activeElement).toBe(await step('Add expenses by just saying so'));
+  });
+});
+
+/** Home as it loads after a group's host sent the browser back. */
+const comeBack = (query: string, did: string | null, added: object[] = []) => {
+  if (did) sessionStorage.setItem('afterm.connecting', did);
+  if (added.length) sessionStorage.setItem('afterm.welcomeAdded', JSON.stringify(added));
+  at(`/?${query}`);
+};
+const posts = (calls: ReturnType<typeof mock>) => calls.filter((c) => c.key.startsWith('POST'));
+const searches = (calls: ReturnType<typeof mock>) => calls.filter((c) => c.key === 'GET /api/found-groups').length;
+const railItem = (name: string) => within(screen.getByRole('list', { name: 'Welcome' })).getByText(name).closest('button')!;
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const live = (text: string) => screen.getByText(text).closest('[aria-live="polite"]');
+
+describe('finding groups in the dialog', () => {
+  it('asks no host before the press', async () => {
+    const calls = mock();
+    render(<App />);
+    await step(FIND);
+    expect(screen.getByText(/Each host will see your account’s address/)).toBeTruthy();
+    press('Skip');
+    await step('Add a group');
+    await settle();
+    expect(screen.queryByText(SEARCHING)).toBeNull();
+    press('Skip');
+    press('Skip');
+    await homeAlone();
+    expect(calls.map((c) => c.key)).not.toContain('PUT /api/group-search');
+    expect(searches(calls)).toBe(0);
+  });
+
+  it('asks no host for a step it leaves out', async () => {
+    const calls = mock({ 'GET /api/group-search': { json: { search: 'on' } } });
+    render(<App />);
+    await step('Add a group');
+    await settle();
+    expect(searches(calls)).toBe(0);
+  });
+
+  it('turns into the search, then the result', async () => {
+    const calls = mock();
+    render(<App />);
+    const region = (await step(FIND)).closest('[aria-live="polite"]');
+    expect(region).toBeTruthy();
+    const release = hold('/api/found-groups');
+    press('Find my groups');
+    const title = await step(SEARCHING);
+    expect(title.closest('[aria-live="polite"]')).toBe(region);
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(screen.getByText('We’re asking the other hosts. This can take up to 15 seconds.')).toBeTruthy();
+    expect(railItem('Find your groups').querySelector('.spinner')).toBeTruthy();
+    // The button that will say Continue keeps the focus when it does.
+    const onwards = screen.getByRole('button', { name: 'Keep going while we look' });
+    onwards.focus();
+    release();
+    expect((await step(FOUND_2)).closest('[aria-live="polite"]')).toBe(region);
+    expect(document.activeElement).toBe(onwards);
+    expect(onwards.textContent).toBe('Continue');
+    expect(railItem('Find your groups').querySelector('.spinner')).toBeNull();
+    expect(railItem('Find your groups').querySelector('svg')).toBeTruthy();
+    expect(screen.getByText('on groups.grain.social')).toBeTruthy();
+    expect(calls.find((c) => c.key === 'PUT /api/group-search')!.body).toEqual({ on: true });
+    press('Continue');
+    expect(await step('Add a group')).toBeTruthy();
+    // Nothing was missed, so the next step doesn't repeat it.
+    expect(screen.queryByText(FOUND_2)).toBeNull();
+  });
+
+  it('says when nothing was found', async () => {
+    mock({ 'GET /api/found-groups': found([]) });
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    expect(await step('No other groups found')).toBeTruthy();
+    expect(screen.getByText('You can start one, or connect one with its handle, in the next step.')).toBeTruthy();
+    expect(screen.queryByText(INCOMPLETE)).toBeNull();
+    press('Continue');
+    expect(await step('Add a group')).toBeTruthy();
+  });
+
+  it.each([
+    ['with groups', [film], 'We found 1 of your groups'],
+    ['with none', [], 'No other groups found']
+  ])('says when some hosts did not answer: %s', async (_, groups, title) => {
+    mock({ 'GET /api/found-groups': found(groups, true) });
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    expect(await step(title)).toBeTruthy();
+    expect(live(INCOMPLETE)).toBeTruthy();
+  });
+
+  it('says when the search failed', async () => {
+    let fail = true;
+    mock({ 'GET /api/found-groups': () => (fail ? failure : found([film, band])) });
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    await screen.findByText(WENT_WRONG);
+    expect(live(WENT_WRONG)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+    expect(railItem('Find your groups').textContent).toBe('1Find your groups');
+    fail = false;
+    press('Try again');
+    const title = await step(FOUND_2);
+    expect(screen.queryByText(WENT_WRONG)).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  });
+
+  it('keeps the offer when saving fails', async () => {
+    const calls = mock({ 'PUT /api/group-search': failure });
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    // Like a browser, where a disabled button loses the focus.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await screen.findByText(WENT_WRONG);
+    expect(live(WENT_WRONG)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Find my groups' })));
+    expect(searches(calls)).toBe(0);
+  });
+
+  it('keeps searching after moving on', async () => {
+    const calls = mock();
+    render(<App />);
+    await step(FIND);
+    const release = hold('/api/found-groups');
+    press('Find my groups');
+    await step(SEARCHING);
+    press('Keep going while we look');
+    const title = await step('Add a group');
+    expect(screen.getByText(SEARCHING, { selector: 'strong' })).toBeTruthy();
+    release();
+    const card = await screen.findByRole('button', { name: new RegExp(FOUND_2) });
+    expect(document.activeElement).toBe(title);
+    expect(screen.getAllByText(FOUND_2).some((e) => e.closest('[aria-live="polite"]'))).toBe(true);
+    fireEvent.click(card);
+    expect(await step(FOUND_2)).toBeTruthy();
+    expect(screen.getByText('Film club')).toBeTruthy();
+    expect(searches(calls)).toBe(1);
+  });
+
+  it('shows the search in the next step when left before the yes was saved', async () => {
+    mock();
+    render(<App />);
+    await step(FIND);
+    const release = hold('/api/group-search');
+    press('Find my groups');
+    press('Skip');
+    await step('Add a group');
+    release();
+    expect(await screen.findByRole('button', { name: new RegExp(FOUND_2) })).toBeTruthy();
+  });
+
+  it('tells a search that failed after moving on', async () => {
+    let fail = true;
+    mock({ 'GET /api/found-groups': () => (fail ? failure : found([film, band])) });
+    render(<App />);
+    await step(FIND);
+    const release = hold('/api/found-groups');
+    press('Find my groups');
+    await step(SEARCHING);
+    press('Keep going while we look');
+    release();
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getAllByText(WENT_WRONG).some((e) => e.closest('[aria-live="polite"]'))).toBe(true);
+    fail = false;
+    press('Try again');
+    expect(document.activeElement).toBe(await step('Add a group'));
+    expect(await screen.findByRole('button', { name: new RegExp(FOUND_2) })).toBeTruthy();
+  });
+
+  it('connects from the list', async () => {
+    const calls = mock({ [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } } });
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    await step(FOUND_2);
+    press('Connect Film club');
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://groups.grain.social/authorize'));
+    expect(posts(calls)).toEqual([{ key: connectKey(film.did), body: { from: 'welcome-find' } }]);
+    expect(sessionStorage.getItem('afterm.connecting')).toBe(film.did);
+    expect(marked(calls)).toBe(0);
+  });
+
+  it('marks every group connected here', async () => {
+    comeBack(`welcome=find&connected=${band.did}`, band.did, [
+      { did: film.did, step: 'find' },
+      { did: 'did:plc:gone', step: 'find' },
+      { did: ski.did, step: 'add' }
+    ]);
+    mock({
+      'GET /api/group-search': { json: { search: 'on' } },
+      'GET /api/groups': { json: { groups: [{ ...film, connected: true }, { ...band, connected: true }, ski] } },
+      'GET /api/found-groups': found([trip])
+    });
+    render(<App />);
+    expect(await step('We found 3 of your groups')).toBeTruthy();
+    const rows = within(screen.getByRole('list', { name: '' })).getAllByRole('listitem');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/Film club.*Connected$/),
+      expect.stringMatching(/Band fund.*Connected$/),
+      expect.stringMatching(/Trip.*Connect$/)
+    ]);
+    expect(JSON.parse(sessionStorage.getItem('afterm.welcomeAdded')!)).toContainEqual({ did: band.did, step: 'find' });
+  });
+});
+
+describe('adding groups in the dialog', () => {
+  const toAdd = async () => {
+    render(<App />);
+    await step(FIND);
+    press('Skip');
+    await step('Add a group');
+  };
+
+  it('shows the form in the dialog', async () => {
+    mock();
+    await toAdd();
+    const address = document.URL;
+    press('Start a new group');
+    const title = await step('Start a new group');
+    expect(document.activeElement).toBe(title);
+    expect(screen.getByLabelText('Group name')).toBeTruthy();
+    expect(screen.getByLabelText(/^Handle/)).toBeTruthy();
+    expect(screen.getByText('You’ll approve it on the group’s host, then come back here.')).toBeTruthy();
+    expect(document.URL).toBe(address);
+    press('Back');
+    expect(document.activeElement).toBe(await step('Add a group'));
+    press('Connect a group');
+    expect(await step('Connect a group')).toBeTruthy();
+    expect(screen.getByLabelText('Its handle or a link to it')).toBeTruthy();
+    press('Back');
+    expect(screen.getByRole('button', { name: 'Start a new group' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect a group' })).toBeTruthy();
+  });
+
+  it('offers no way out of the dialog for a group already connected', async () => {
+    mock({
+      'GET /api/group-lookup?q=ski.test': { json: { ...ski, host: 'pds.test', isGroup: true } }
+    });
+    await toAdd();
+    press('Connect a group');
+    type('Its handle or a link to it', 'ski.test');
+    expect(await screen.findByText('Already in your groups')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
+  });
+
+  it('starts a group and comes back', async () => {
+    const calls = mock({ 'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/authorize' } } });
+    await toAdd();
+    press('Start a new group');
+    type('Group name', 'Ski trip');
+    press('Create a group');
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
+    expect(posts(calls)[0]!.body).toEqual({ name: 'Ski trip', handle: 'ski-trip', from: 'welcome-add' });
+    expect(marked(calls)).toBe(0);
+    cleanup();
+
+    comeBack(`welcome=add&connected=${ski.did}`, null);
+    mock({ 'GET /api/groups': { json: { groups: [ski] } } });
+    render(<App />);
+    const title = await step('Add another group?');
+    expect(screen.getByText('Ski trip is ready')).toBeTruthy();
+    // Read with the title, which has the focus.
+    expect(document.getElementById(title.getAttribute('aria-describedby')!)!.textContent).toContain('Ski trip is ready');
+    expect(screen.getByRole('button', { name: 'Start a new group' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect a group' })).toBeTruthy();
+    expect(railItem('Add a group').querySelector('svg')).toBeTruthy();
+    expect(JSON.parse(sessionStorage.getItem('afterm.welcomeAdded')!)).toEqual([{ did: ski.did, step: 'add' }]);
+    press('Continue');
+    expect(await step('Add expenses by just saying so')).toBeTruthy();
+  });
+
+  it('says a group is ready without a name it doesn’t know, and Done on the last step', async () => {
+    comeBack(`welcome=add&connected=${ski.did}`, ski.did);
+    const calls = mock({ 'GET /api/connections': { json: { connections: [{ id: '1' }] } } });
+    render(<App />);
+    expect(await screen.findByText('Your group is ready')).toBeTruthy();
+    expect(document.body.textContent).not.toContain(ski.did);
+    press('Done');
+    await homeAlone();
+    expect(marked(calls)).toBe(1);
+  });
+
+  it('retries a new group that was not approved', async () => {
+    comeBack(`welcome=add&error=groupNotReady&group=${ski.did}`, ski.did);
+    const calls = mock({ ...lookup(ski), [connectKey(ski.did)]: { json: { url: 'https://pds.test/authorize' } } });
+    render(<App />);
+    expect(await step('Connect a group')).toBeTruthy();
+    expect(await screen.findByText('Ski trip was created, but it isn’t connected yet.')).toBeTruthy();
+    press('Try again');
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
+    expect(posts(calls)).toEqual([{ key: connectKey(ski.did), body: { from: 'welcome-add', setup: true } }]);
+  });
+
+  it.each([
+    ['find', 'groupSignIn', 'You didn’t finish signing in to groups.grain.social, so Film club isn’t connected.'],
+    ['find', 'notMember', 'You’re not in Film club.'],
+    ['add', 'groupSignIn', 'You didn’t finish signing in to groups.grain.social, so Film club isn’t connected.'],
+    ['add', 'notMember', 'You’re not in Film club.']
+  ])('tells a cancelled sign-in and a group you’re not in: %s %s', async (from, code, text) => {
+    comeBack(`welcome=${from}&error=${code}&group=${film.did}`, film.did);
+    const calls = mock({
+      ...lookup(film),
+      'GET /api/group-search': { json: { search: 'on' } },
+      [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } }
+    });
+    render(<App />);
+    expect(await step(from === 'find' ? FOUND_2 : 'Connect a group')).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(live(text)).toBeTruthy();
+    if (code === 'notMember') return expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    press('Try again');
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(posts(calls)).toEqual([{ key: connectKey(film.did), body: { from: `welcome-${from}` } }]);
+  });
+
+  it.each([
+    ['find', 'groupSignIn', 'You didn’t finish signing in to the group’s host, so it isn’t connected.'],
+    ['add', 'groupNotReady', 'Your new group was created, but it isn’t connected yet.'],
+    ['add', 'group', 'Setting up the group did not work. Try again.']
+  ])('names no group this tab did not send: %s %s', async (from, code, text) => {
+    comeBack(`welcome=${from}&error=${code}&group=did:web:evil.example&connected=did:web:evil.example`, trip.did);
+    const calls = mock({ 'GET /api/group-search': { json: { search: 'on' } } });
+    render(<App />);
+    expect(await screen.findByText(text)).toBeTruthy();
+    if (from === 'add') expect(await step('Add a group')).toBeTruthy();
+    await settle();
+    expect(document.body.textContent).not.toContain('evil.example');
+    expect(calls.some((c) => c.key.includes('group-lookup'))).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(sessionStorage.getItem('afterm.welcomeAdded')).toBeNull();
+  });
+
+  it('keeps what is typed when the search ends', async () => {
+    mock();
+    render(<App />);
+    await step(FIND);
+    const release = hold('/api/found-groups');
+    press('Find my groups');
+    await step(SEARCHING);
+    press('Keep going while we look');
+    await step('Add a group');
+    press('Start a new group');
+    type('Group name', 'Ski trip');
+    const name = screen.getByLabelText('Group name') as HTMLInputElement;
+    name.focus();
+    release();
+    // Told out of sight, as the form has no room for the card.
+    await screen.findByText(FOUND_2);
+    expect(live(FOUND_2)).toBeTruthy();
+    expect(screen.getByLabelText('Group name')).toBe(name);
+    expect(name.value).toBe('Ski trip');
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('works again after going back', async () => {
+    mock({ 'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/authorize' } } });
+    await toAdd();
+    press('Start a new group');
+    type('Group name', 'Ski trip');
+    press('Create a group');
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    const create = screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    expect(create.disabled).toBe(false);
+  });
+
+  it('goes through all of it', async () => {
+    const answers = {
+      [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } },
+      'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/authorize' } }
+    };
+    let calls = mock(answers);
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    await step(FOUND_2);
+    press('Connect Film club');
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(marked(calls)).toBe(0);
+    cleanup();
+
+    comeBack(`welcome=find&connected=${film.did}`, null);
+    const on = { 'GET /api/group-search': { json: { search: 'on' } } };
+    const connected = { ...film, connected: true };
+    calls = mock({ ...answers, ...on, 'GET /api/groups': { json: { groups: [connected] } }, 'GET /api/found-groups': found([band]) });
+    render(<App />);
+    await step(FOUND_2);
+    expect(screen.getByText('Connected')).toBeTruthy();
+    press('Continue');
+    await step('Add a group');
+    press('Start a new group');
+    type('Group name', 'Ski trip');
+    press('Create a group');
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(2));
+    expect(marked(calls)).toBe(0);
+    cleanup();
+
+    comeBack(`welcome=add&connected=${ski.did}`, null);
+    calls = mock({ ...on, 'GET /api/groups': { json: { groups: [connected, ski] } } });
+    render(<App />);
+    expect(await screen.findByText('Ski trip is ready')).toBeTruthy();
+    press('Continue');
+    await step('Add expenses by just saying so');
+    const guide = screen.getByRole('link', { name: 'Show me how' });
+    guide.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(guide);
+    press('Done');
+    await homeAlone();
+    expect(marked(calls)).toBe(1);
+    expect(screen.getByText('Ski trip', { selector: '.group-card-name' })).toBeTruthy();
+    expect(screen.getByText('Film club', { selector: '.group-card-name' })).toBeTruthy();
   });
 });
 
@@ -271,7 +705,8 @@ describe('coming back from a group’s host', () => {
     at(`/?welcome=find&error=groupSignIn&group=${encodeURIComponent(trip.did)}`);
     mock({ 'GET /api/group-search': { json: { search: 'on' } } });
     render(<App />);
-    expect(await step('Find your groups')).toBeTruthy();
+    expect(await step(FOUND_2)).toBeTruthy();
+    expect(screen.getByText('You didn’t finish signing in to the group’s host, so it isn’t connected.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     press('Close');
     await homeAlone();
@@ -326,20 +761,20 @@ describe('coming back from a group’s host', () => {
   });
 
   it.each([
-    ['connected', `connected=${encodeURIComponent(trip.did)}`],
-    ['error', `error=groupNotReady&group=${encodeURIComponent(trip.did)}`]
-  ])('forgets the return on reload: %s', async (_, query) => {
+    ['connected', `connected=${encodeURIComponent(trip.did)}`, 'Add another group?'],
+    ['error', `error=groupNotReady&group=${encodeURIComponent(trip.did)}`, 'Connect a group']
+  ])('forgets the return on reload: %s', async (_, query, title) => {
     sessionStorage.setItem('afterm.connecting', trip.did);
     at(`/?welcome=add&${query}`);
     mock();
     render(<App />);
-    await step('Add a group');
+    await step(title);
     expect(new URL(document.URL).search).toBe('');
     expect(sessionStorage.getItem('afterm.connecting')).toBeNull();
     cleanup();
     at(document.URL);
     render(<App />);
-    expect(await step('Find your groups')).toBeTruthy();
+    expect(await step(FIND)).toBeTruthy();
   });
 });
 

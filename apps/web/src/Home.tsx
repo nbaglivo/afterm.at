@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
+import { type GroupInfo, type GroupSummary, type Invite, type SearchState, api, go } from './api.ts';
 import { Arrow, Button, Link } from './bits.tsx';
 import { connecting } from './connect.ts';
 import { HeroBubbles } from './Flourish.tsx';
@@ -77,8 +77,9 @@ export function Home({ me }: { me: string }) {
   const { t: dict, locale } = useI18n();
   const failed = useRedirectError(BACK);
   const [returned] = useState(() => readReturned(location.search ?? '', failed));
-  // The welcome screen's steps, once known: null when it doesn't show.
+  // The welcome screen's steps, once known: null when it doesn't show. Its search choice comes with them.
   const [steps, setSteps] = useState<Step[] | null>();
+  const [search, setSearch] = useState<SearchState>('unavailable');
   const [closed, setClosed] = useState(false);
   const groupsTitle = useRef<HTMLHeadingElement>(null);
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
@@ -106,7 +107,8 @@ export function Home({ me }: { me: string }) {
     };
     const timer = setTimeout(() => decide(null), WAIT_MS);
     Promise.all([api.welcome(), api.groupSearch(), api.connections(), groups, invites]).then(
-      ([{ seen }, { search }, { connections }, g, i]) =>
+      ([{ seen }, { search }, { connections }, g, i]) => {
+        setSearch(search);
         decide(
           welcomeSteps({
             seen,
@@ -117,7 +119,8 @@ export function Home({ me }: { me: string }) {
             otherReturn: failed !== null && !returned,
             returned
           })
-        ),
+        );
+      },
       () => decide(null)
     );
     return () => {
@@ -242,7 +245,7 @@ export function Home({ me }: { me: string }) {
         )}
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}
-      {steps && !closed && <Welcome steps={steps} returned={returned} groups={groups ?? []} onClose={() => setClosed(true)} />}
+      {steps && !closed && <Welcome steps={steps} search={search} returned={returned} groups={groups ?? []} onClose={() => setClosed(true)} />}
     </div>
   );
 }
