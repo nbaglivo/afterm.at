@@ -161,13 +161,14 @@ group: its handle, its DID, or a link that contains either.
 - In production (`PUBLIC_URL` on https) the lookup and the personal client's
   handle and DID resolution go through `safeFetchWrap` (5 s timeout, no
   private addresses). Session, token and XRPC traffic keep the default fetch.
-- Connecting is the existing group sign-in, and `from` says where it started and
-  returns to: `groups` is `/groups?`, `welcome-find` is `/?welcome=find&` and
-  `welcome-add` is `/?welcome=add&`. The callback adds `connected=<did>`, or
-  `error=<code>&group=<did>`: `notMember` when the person isn't a member, which
-  also drops the group session, `groupSignIn` when the sign-in fails, and
-  `group` when the membership can't be checked. Nothing is written to the group
-  or to the person's repo.
+- Connecting is the existing group sign-in. The web app opens it in a new tab,
+  and every group sign-in returns to `/connected`, whatever started it. The
+  callback adds `connected=<did>`, or `error=<code>&group=<did>`: `notMember`
+  when the person isn't a member, which also drops the group session,
+  `groupSignIn` when the sign-in fails, and `group` when the membership can't
+  be checked. `/connected` tells the other Afterm tabs through
+  `BroadcastChannel`, and a tab trusts only `/api/groups`. Nothing is written to
+  the group or to the person's repo.
 - With `setup: true`, connecting finishes a new group: an admin's sign-in also
   sets the group up. Until that works the code is `groupNotReady`, and the
   session is kept.
