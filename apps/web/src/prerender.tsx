@@ -2,6 +2,7 @@ import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { I18nProvider, LANGUAGES, type Language } from './i18n/index.tsx';
 import { Login } from './Login.tsx';
 import { Boot } from './Skeleton.tsx';
+import { STATIC_PAGES, StaticPage, type StaticName } from './StaticPage.tsx';
 
 // Build-time only (vite.config.ts): never imported by the app itself.
 
@@ -36,3 +37,24 @@ export const landingFiles = (): { file: string; landing: Landing; language: Lang
   (Object.keys(LANDINGS) as Landing[]).flatMap((landing) =>
     LANGUAGES.map((language) => ({ file: `${landing}.${language}.html`, landing, language }))
   );
+
+const STATIC_NAMES = Object.keys(STATIC_PAGES) as StaticName[];
+
+/** The page open to anyone at this path, if any. deploy/web.Caddyfile lists the same ones. */
+export const staticFor = (path: string): StaticName | null =>
+  STATIC_NAMES.find((page) => path === `/${page}` || path === `/${page}/`) ?? null;
+
+export const staticMarkup = (page: StaticName, language: Language) =>
+  renderToString(<StaticPage page={page} language={language} />);
+
+/** page.html with the given page in it. */
+export function withStatic(html: string, page: StaticName, language: Language): string {
+  const root = '<div id="root"><!--page--></div>';
+  if (!html.includes(root)) throw new Error('page.html has no place for the page');
+  return html
+    .replace(root, () => `<div id="root" data-page="${page}" data-language="${language}">${staticMarkup(page, language)}</div>`)
+    .replace('<html lang="en">', `<html lang="${language}">`);
+}
+
+export const staticFiles = (): { file: string; page: StaticName; language: Language }[] =>
+  STATIC_NAMES.flatMap((page) => LANGUAGES.map((language) => ({ file: `${page}.${language}.html`, page, language })));

@@ -3,7 +3,7 @@ import { Link } from './bits.tsx';
 import { Footer } from './Flourish.tsx';
 import { useT } from './i18n/index.tsx';
 import type { DocBlock, DocLine, DocSection } from './i18n/en.ts';
-import { LanguageSwitch } from './Login.tsx';
+import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { paths } from './router.ts';
 import { Wordmark } from './Wordmark.tsx';
 

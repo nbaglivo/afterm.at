@@ -33,8 +33,12 @@
 		}
 		header @page Cache-Control "no-cache"
 		header @page Vary "Cookie, Accept-Language"
+		@static path_regexp static ^/(privacy|support|assistants)/?$
+		handle @static {
+			rewrite * /{re.static.1}.{landing_lang}.html
+			file_server
+		}
 		@signedOut {
-			not path_regexp ^/(privacy|support|assistants)(/|$)
 			not path_regexp \.[^/]*$
 			not header_regexp Cookie (^|;\s*)afterm_session=
 		}
