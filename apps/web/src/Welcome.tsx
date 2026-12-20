@@ -168,7 +168,8 @@ export function Welcome({
               onForm={setForm}
               groups={groups}
               added={addedHere}
-              onAdded={(g) => add(g.did)}
+              // Kept from the start: the form may be gone by the time it connects.
+              onStarted={add}
               onCreated={(g) => {
                 add(g.did);
                 // Its form has nothing left to show: back to the choices, which say it is ready.

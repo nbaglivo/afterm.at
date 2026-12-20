@@ -28,17 +28,17 @@ function PreviewSkeleton({ label }: { label: string }) {
 /**
  * Looks a group up by its handle, DID or link, shows it, and connects it in a new tab, telling how that goes
  * under it. `groups` are the person's, to tell one already connected. `offerOpen`: whether a group connected
- * can be opened, which leaves the page. `onConnected` is called once for each group connected from here: not
- * for one connected elsewhere, also when it is looked up here.
+ * can be opened, which leaves the page. `onStarted` is called each time a connect, or another try, starts here:
+ * not for one started elsewhere, also when it is looked up here, nor for Cancel.
  */
 export function ConnectGroup({
   groups,
   offerOpen = false,
-  onConnected
+  onStarted
 }: {
   groups: GroupInfo[];
   offerOpen?: boolean;
-  onConnected?: (g: GroupInfo) => void;
+  onStarted?: (did: string) => void;
 }) {
   const t = useT();
   const id = useId();
@@ -65,17 +65,6 @@ export function ConnectGroup({
   useEffect(() => {
     api.host().then((r) => setHomeDomain(r.handleDomain.replace(/^\./, '')), () => setHomeDomain(''));
   }, []);
-
-  // The groups a connect, or another try, was started for here.
-  const started = useRef(new Set<string>());
-  // Told once for each group, also when the approvals are read again.
-  const told = useRef(new Set<string>());
-  const connected = approval?.kind === 'connected' ? approval.group : null;
-  useEffect(() => {
-    if (!connected || !started.current.has(connected.did) || told.current.has(connected.did)) return;
-    told.current.add(connected.did);
-    onConnected?.(connected);
-  }, [connected]);
 
   const change = (value: string) => {
     setInput(value);
@@ -127,15 +116,7 @@ export function ConnectGroup({
         {looking && <PreviewSkeleton label={t.tiles.looking} />}
         <Fold open={found !== null}>
           {shown && (
-            <div
-              {...keep}
-              onClickCapture={(e) => {
-                keep.onClickCapture(e);
-                if (found && (e.target as Element).closest('button')) started.current.add(found.did);
-              }}
-              tabIndex={-1}
-              className="approval-place"
-            >
+            <div {...keep} tabIndex={-1} className="approval-place">
               <Preview
                 group={shown}
                 nameId={`${id}-name`}
@@ -144,11 +125,11 @@ export function ConnectGroup({
                 offerOpen={offerOpen}
                 // In the press itself, or the browser blocks the new tab.
                 onConnect={() => {
-                  started.current.add(shown.did);
                   connect(shown.did, { host: shown.host });
+                  onStarted?.(shown.did);
                 }}
               />
-              {found && <ApprovalStatus group={found} nameId={`${id}-name`} />}
+              {found && <ApprovalStatus group={found} nameId={`${id}-name`} onAgain={() => onStarted?.(found.did)} />}
             </div>
           )}
         </Fold>

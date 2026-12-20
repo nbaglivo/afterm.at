@@ -21,14 +21,18 @@ function problemText(t: Dict, problem: Problem, group: Group): string {
  * Where a group being approved on its host stands: waiting, with Open again and Cancel; the link to its host
  * when the new tab isn't open; or what went wrong, with Try again. Nothing when it isn't tracked or is
  * connected. It has no live region: the caller has one that stays in place. `nameId` is the element naming
- * the group, which the buttons add to their names.
+ * the group, which the buttons add to their names. `onAgain` is called when Open again or Try again starts
+ * another try.
  */
-export function ApprovalStatus({ group, nameId }: { group: Group; nameId?: string }) {
+export function ApprovalStatus({ group, nameId, onAgain }: { group: Group; nameId?: string; onAgain?: () => void }) {
   const t = useT();
   const { of, connect, cancel } = useApprovals();
   const approval = of(group.did);
   if (!approval || approval.kind === 'connected') return null;
-  const again = () => connect(group.did, group.host ? { host: group.host } : {});
+  const again = () => {
+    connect(group.did, group.host ? { host: group.host } : {});
+    onAgain?.();
+  };
   const named = (id: string) => ({ id, 'aria-labelledby': nameId ? `${id} ${nameId}` : undefined });
   const ids = `${nameId ?? group.did}-approval`;
 

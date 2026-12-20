@@ -680,6 +680,41 @@ describe('adding groups in the dialog', () => {
     expect(marked(calls)).toBe(1);
   });
 
+  it('says a group connected there is ready, also once its form was left', async () => {
+    const tabs = fakeTabs();
+    const { listed, route } = serve();
+    mock({ ...route, ...lookup(film), [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } } });
+    await toAdd();
+    press('Connect a group');
+    type('Its handle or a link to it', film.did);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    await screen.findByText(WAITING);
+    press('Back');
+    await step('Add a group');
+    listed.push({ ...film, connected: true });
+    await tell(tabs, { group: film.did });
+    expect(await step('Add another group?')).toBeTruthy();
+    expect(live('Film club is ready')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+  });
+
+  it('says nothing of a new group let go with Back', async () => {
+    const tabs = fakeTabs();
+    const { listed, route } = serve();
+    mock({ ...route, ...created });
+    await toAdd();
+    await startSki();
+    press('Back');
+    listed.push(ski);
+    await tell(tabs, { group: ski.did });
+    await settle();
+    expect(screen.getByRole('heading', { level: 3, name: 'Start a new group' })).toBeTruthy();
+    expect(screen.queryByText('Ski trip is ready')).toBeNull();
+    press('Back');
+    expect(await step('Add a group')).toBeTruthy();
+    expect(screen.queryByText('Ski trip is ready')).toBeNull();
+  });
+
   it('keeps what is typed when the search ends', async () => {
     mock();
     render(<App />);
@@ -826,7 +861,10 @@ describe('what Home reads from the address', () => {
     expect(marked(calls)).toBe(0);
   });
 
-  it('stops waiting for the welcome screen after 5 seconds', async () => {
+  it.each([
+    [4900, true],
+    [5100, false]
+  ])('waits 5 seconds for the welcome screen: answered after %i ms', async (ms, opens) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
     try {
@@ -837,10 +875,10 @@ describe('what Home reads from the address', () => {
         await advance(0);
         expect(screen.getByRole('heading', { name: 'Nothing to split yet' })).toBeTruthy();
       });
-      await advance(5100);
+      await advance(ms);
       answer();
       await advance(10);
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('dialog') !== null).toBe(opens);
       expect(marked(calls)).toBe(0);
     } finally {
       vi.useRealTimers();
