@@ -70,17 +70,24 @@ harbor.test (password `password`).
     1. Sign in as an account that has never seen it: the welcome screen opens
        over Home, with "Find your groups" first.
     2. Press "Find my groups": it shows the search, then the groups found. Press
-       Connect on one, approve at its host, and the dialog returns to the groups
-       found with that group marked connected.
+       Connect on one: a new tab opens on the host while the dialog stays, saying
+       it waits. Approve there: the tab says it is connected, and the row turns
+       "Connected" in Afterm, with the focus where it was.
     3. Go to step 2, "Add a group", open "Connect a group" there and enter a
-       handle. Cancel at the host: the step says which group isn't connected,
-       with "Try again".
-    4. Press "Start a new group", give it a name and handle, and approve at the
-       host. The step says the group is ready. Go Back from the host instead, or
-       open Home again in that tab: the dialog opens at the same form, says the
-       group was created but isn't ready, and "Try again" never makes a second
-       one. "Back" there shows an empty form, and forgets that group.
-    5. Finish: the dialog closes on Home with the new groups. Reload: it does
+       handle. Cancel at the host: the new tab says so, and the step says which
+       group isn't connected, with "Try again", which opens another tab.
+    4. Press Connect, then close the new tab: Afterm keeps waiting. Press "Open
+       again", or Cancel. Block pop-ups in the browser and press Connect: the row
+       shows a link to the host instead.
+    5. Connect two groups at once, in two tabs: each turns Connected on its own.
+    6. Press "Start a new group", give it a name and handle, and approve at the
+       host in the new tab. The step says the group is ready. Repeat, but reload
+       Afterm before approving: the dialog opens at the same form, says the group
+       was created but isn't ready, and "Try again" never makes a second one.
+       "Back" there shows an empty form, and forgets that group.
+    7. Finish: the dialog closes on Home with the new groups. Reload: it does
        not show again. Manage groups at `/groups` still lists them.
+    8. Open `/connected` with no parameters, and `/connecting?host=<script>`: both
+       show a plain page, with a link to Afterm.at.
 
 Also confirm the storage README's "Not yet verified live" items.

@@ -65,7 +65,9 @@ A wide dialog over Home, with its steps listed on the left (on top on phones).
 ### Approving at the group's host
 
 Starting and connecting both need the person's approval on the group host's own site.
-That can't happen inside the dialog, so the browser goes there and comes back.
+That can't happen inside the dialog, so it opens in a new tab and Afterm stays.
+(Changed by `2026-12-20-approve-in-a-new-tab-design.md`, which wins where they differ: the
+bullets below describe the first plan, with the return to the step.)
 
 - The forms say so before the person leaves.
 - Coming back opens the dialog at the step they left, with the result.
@@ -150,7 +152,7 @@ created but not finished, the Start tile opens with **Try again**.
 
 ### Going to the group's host
 
-- **Same tab, then back to the step** (picked): how sign-in works today, also on phones.
+- **Same tab, then back to the step** (first pick, replaced by a new tab: see the new-tab design): how sign-in works today, also on phones.
 - **A popup**: keeps the dialog in view, but browsers block popups and phones handle them
   badly.
 
@@ -172,7 +174,7 @@ created but not finished, the Start tile opens with **Try again**.
   wait. If it fails, the screen may show once more. Going to a group's host doesn't count as
   closing it. A plain reload midway
   shows it again, without the steps already answered.
-- **Sign-in return:** the sign-in state records where it began: `groups` for Manage groups,
+- **Sign-in return** (replaced: every group sign-in now returns to `/connected`, see the new-tab design): the sign-in state records where it began: `groups` for Manage groups,
   or `welcome` with the step. The callback returns to `/groups`, or to Home with the dialog
   at that step, with the same outcomes Home has now. Only known values are accepted.
   `home` states already under way during the deploy return to `/groups`.
@@ -182,7 +184,7 @@ created but not finished, the Start tile opens with **Try again**.
   even start, the server still answers with the new group, and the form offers to finish it.
 - **Another group approved:** if the host signs in to a different group than the one asked for,
   the sign-in fails and nothing is written or connected.
-- **What the browser keeps:** which group this tab sent to sign in, as today, so a
+- **What the browser keeps** (now only the groups created but not finished, in `sessionStorage`; see the new-tab design): which group this tab sent to sign in, as today, so a
   crafted link can't make the dialog name another group, which groups this tab
   connected from the welcome screen, and a group it created but hasn't finished. All of it is
   forgotten on sign-out.
