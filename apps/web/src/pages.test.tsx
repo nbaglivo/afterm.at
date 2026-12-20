@@ -894,7 +894,7 @@ describe('a lighter home', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
     act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
-    expect(screen.getByText('Trip was created, but it isn’t connected yet.')).toBeTruthy();
+    expect(screen.getByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(assign).toHaveBeenLastCalledWith('https://pds.test/authorize'));
     expect(calls.filter((c) => c.key.startsWith('POST'))).toEqual([

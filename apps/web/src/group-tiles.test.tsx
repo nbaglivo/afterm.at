@@ -252,7 +252,7 @@ describe('group tiles', () => {
     show(false);
     expect((screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement).disabled).toBe(true);
     show(true);
-    const text = screen.getByText('Hikers was created, but it isn’t connected yet.');
+    const text = screen.getByText('Hikers was created, but it isn’t ready yet.');
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement!.contains(text)).toBe(true);
     expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
@@ -311,13 +311,15 @@ describe('group tiles', () => {
   });
 
   it.each([
-    ['named', found(flatmates, 'Flatmates'), 'Flatmates was created, but it isn’t connected yet.'],
-    ['not found yet', { status: 404, json: { error: 'GroupNotFound' } }, 'Your new group was created, but it isn’t connected yet.']
+    ['named', found(flatmates, 'Flatmates'), 'Flatmates was created, but it isn’t ready yet.'],
+    ['not found yet', { status: 404, json: { error: 'GroupNotFound' } }, 'Your new group was created, but it isn’t ready yet.']
   ])('retries a new group without creating it again: %s', async (_, lookup, text) => {
     fakeFetch({ [lookupKey(flatmates)]: lookup, [connectKey]: { json: { url: 'https://pds.test/authorize' } } });
     render(<ConnectGroup groups={[]} from="welcome-add" initial={{ open: 'connect', error: 'GroupNotReady', group: flatmates }} />);
     await settle();
     expect(screen.getByText(text).closest('[aria-live="polite"]')).toBeTruthy();
+    // Its setup writes to the group.
+    expect(screen.queryByText(/Nothing is added to the group/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle();
     expect(posts()).toEqual([{ key: connectKey, body: { from: 'welcome-add', setup: true } }]);
@@ -342,6 +344,7 @@ describe('group tiles', () => {
     type(field, handle);
     await advance(400);
     await settle();
+    expect(screen.queryByText(/Nothing is added to the group/) === null).toBe('setup' in body);
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await settle();
     expect(posts()).toEqual([{ key, body }]);
