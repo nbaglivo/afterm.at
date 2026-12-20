@@ -330,7 +330,18 @@ td .chip.neg { background: var(--neg-bg); }
 .group-preview-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card-rise { animation: card-rise .45s cubic-bezier(.3, .7, .3, 1) both; }
 @keyframes card-rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-@media (max-width: 520px) { .add-head { white-space: normal; } }
+@media (max-width: 520px) {
+  .add-head { white-space: normal; }
+  /* One above the other: heights move instead, as a fold's do. */
+  .tiles-row { flex-direction: column; margin: -6px 0; }
+  .add-slot {
+    flex: none; padding: 6px 0; display: grid; grid-template: 1fr / minmax(0, 1fr);
+    transition: grid-template-rows .3s cubic-bezier(.3, .7, .3, 1), padding .3s cubic-bezier(.3, .7, .3, 1), opacity .2s;
+  }
+  .add-slot.gone { grid-template-rows: 0fr; }
+  .add-slot > .add-tile { min-height: 0; }
+  .add-slot.gone > .add-tile { overflow: hidden; border-width: 0; }
+}
 [data-motion='off'] .add-slot, [data-motion='off'] .add-tile, [data-motion='off'] .add-ic svg,
 [data-motion='off'] .fold, [data-motion='off'] .fold-fade, [data-motion='off'] .fold.in > div > .fold-fade { transition: none; }
 [data-motion='off'] .card-rise, [data-motion='off'] .sk { animation: none; }
