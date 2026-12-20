@@ -14,7 +14,7 @@ import { identityResolverFor } from './identity.ts';
 import { type Names, namesFor } from '../storage/names.ts';
 import type { Agent } from '../storage/types.ts';
 import { groupScope, personalScope } from './scopes.ts';
-import { type AppState, checkApprover, decodeState, encodeState } from './state.ts';
+import { type AppState, type From, checkApprover, decodeState, encodeState } from './state.ts';
 import { type Store, prefixed } from './store.ts';
 
 export type Stores = { state: Store<NodeSavedState>; sessions: Store<NodeSavedSession> };
@@ -51,11 +51,15 @@ export interface AuthService {
    */
   signupUrl(provider: string, nonce: string): Promise<string>;
   /** Signs the app in as a group the user just founded: its callback reports it as created. */
-  createdGroupUrl(user: string, group: string): Promise<string>;
-  connectGroupUrl(user: string, group: string, from?: 'home'): Promise<string>;
+  createdGroupUrl(user: string, group: string, from?: From): Promise<string>;
+  /** `setup` is for a new group whose first sign-in was not finished. */
+  connectGroupUrl(user: string, group: string, opts?: { from?: From; setup?: boolean }): Promise<string>;
   /** Fails unless the callback's state carries `nonce`, the browser's cookie. */
   finishLogin(params: URLSearchParams, nonce: string | undefined): Promise<string>;
-  finishGroup(user: string, params: URLSearchParams): Promise<{ group: string; created: boolean; from?: 'home' }>;
+  finishGroup(
+    user: string,
+    params: URLSearchParams
+  ): Promise<{ group: string; created: boolean; from?: From; setup?: true }>;
   /** Revokes and forgets the user's session for a group they turned out not to belong to. */
   dropGroup(user: string, group: string): Promise<void>;
   /** The state a failed group callback started with, when it can be read. */
@@ -238,12 +242,18 @@ export class Auth implements AuthService {
     return url.toString();
   }
 
-  createdGroupUrl(user: string, group: string) {
-    return this.groupUrl(user, group, { kind: 'create', user });
+  createdGroupUrl(user: string, group: string, from?: From) {
+    return this.groupUrl(user, group, { kind: 'create', user, group, ...(from ? { from } : {}) });
   }
 
-  connectGroupUrl(user: string, group: string, from?: 'home') {
-    return this.groupUrl(user, group, { kind: 'connect', user, group, ...(from ? { from } : {}) });
+  connectGroupUrl(user: string, group: string, { from, setup }: { from?: From; setup?: boolean } = {}) {
+    return this.groupUrl(user, group, {
+      kind: 'connect',
+      user,
+      group,
+      ...(from ? { from } : {}),
+      ...(setup ? { setup: true } : {})
+    });
   }
 
   async finishLogin(params: URLSearchParams, nonce: string | undefined) {
@@ -277,7 +287,8 @@ export class Auth implements AuthService {
     return {
       group: session.did,
       created: app.kind === 'create',
-      ...(app.kind === 'connect' && app.from ? { from: app.from } : {})
+      ...(app.from ? { from: app.from } : {}),
+      ...(app.kind === 'connect' && app.setup ? { setup: app.setup } : {})
     };
   }
 
