@@ -136,20 +136,27 @@ describe('manage groups', () => {
   });
 
   /** Trip and Flat, with /api/groups listing Trip as connected once `connected.trip` is set. */
-  const serveConnect = () => {
+  const serveConnect = (extra: Parameters<typeof mockApi>[0] = {}) => {
     const connected = { trip: false };
-    const calls = mock([], { 'GET /api/groups': () => ({ json: { groups: [flat, { ...trip, connected: connected.trip }] } }) });
+    const calls = mock([], { 'GET /api/groups': () => ({ json: { groups: [flat, { ...trip, connected: connected.trip }] } }), ...extra });
     return { calls, connected };
   };
   const tell = (outcome: { group: string; problem?: string }) => act(async () => tabs.tell(outcome));
 
   it('marks a group just connected, with its Settings link, and loads the groups again', async () => {
-    const { calls, connected } = serveConnect();
+    const { calls, connected } = serveConnect({
+      'GET /api/group-search': { json: { search: 'on' } },
+      'GET /api/found-groups': { json: { search: 'on', groups: [], incomplete: false } }
+    });
     const { container } = render(<App />);
     const listed = await row('Trip');
+    await screen.findByText('No other groups found');
+    const searches = calls.filter((c) => c.key === 'GET /api/found-groups').length;
+    expect(searches).toBe(1);
     fireEvent.click(within(listed).getByRole('button', { name: 'Connect Trip' }));
     await within(listed).findByText(WAITING);
-    const loads = calls.filter((c) => c.key === 'GET /api/groups').length;
+    // The approvals ask /api/groups themselves: only the page asks for the summary.
+    const loads = calls.filter((c) => c.key.startsWith('GET /api/summary')).length;
     const tile = screen.getByRole('button', { name: 'Start a new group' });
     tile.focus();
     connected.trip = true;
@@ -161,10 +168,31 @@ describe('manage groups', () => {
     const settings = within(listed).getByRole('link', { name: 'Settings Trip' });
     expect(settings.getAttribute('href')).toBe(`/groups/${encodeURIComponent(trip.did)}/settings`);
     expect(within(await row('Flat')).queryByText('Connected')).toBeNull();
-    await waitFor(() => expect(calls.filter((c) => c.key === 'GET /api/groups').length).toBeGreaterThan(loads));
+    await waitFor(() => expect(calls.filter((c) => c.key.startsWith('GET /api/summary')).length).toBeGreaterThan(loads));
     expect(container.querySelector('main [aria-busy]')).toBeNull();
     expect(document.activeElement).toBe(tile);
-    expect(calls.filter((c) => c.key === 'GET /api/found-groups')).toHaveLength(0);
+    expect(calls.filter((c) => c.key === 'GET /api/found-groups')).toHaveLength(searches);
+  });
+
+  it('keeps what is typed, and the focus, when a group connects', async () => {
+    const { calls, connected } = serveConnect();
+    render(<App />);
+    const listed = await row('Trip');
+    fireEvent.click(within(listed).getByRole('button', { name: 'Connect Trip' }));
+    await within(listed).findByText(WAITING);
+    fireEvent.click(tile('Connect a group'));
+    const field = screen.getByLabelText('Its handle or a link to it') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'fi' } });
+    field.focus();
+    // The approvals ask /api/groups themselves: only the page asks for the summary.
+    const loads = calls.filter((c) => c.key.startsWith('GET /api/summary')).length;
+    connected.trip = true;
+    await tell({ group: trip.did });
+    await within(listed).findByText('Connected');
+    await waitFor(() => expect(calls.filter((c) => c.key.startsWith('GET /api/summary')).length).toBeGreaterThan(loads));
+    expect(screen.getByLabelText('Its handle or a link to it')).toBe(field);
+    expect(field.value).toBe('fi');
+    expect(document.activeElement).toBe(field);
   });
 
   it('goes to the Settings link when Open again is gone', async () => {

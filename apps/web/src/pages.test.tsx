@@ -411,6 +411,68 @@ describe('overview', () => {
     await waitFor(() => expect(new URL(document.URL).pathname).toBe('/groups/did%3Aplc%3Aother'));
   });
 
+  it('an invite turned away can be dismissed', async () => {
+    const tabs = fakeTabs();
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups: [] } },
+      'GET /api/invites': { json: { invites: [{ group: { did: 'did:plc:other', displayName: 'Hikers' }, createdAt: '' }] } },
+      'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /accept/i }));
+    await screen.findByText('Waiting for you to approve it in the other tab');
+    await act(async () => tabs.tell({ group: 'did:plc:other', problem: 'NotAMember' }));
+    expect(await screen.findByText('You’re not in Hikers.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('You’re not in Hikers.')).toBeNull();
+    expect(screen.getByRole('button', { name: /accept/i })).toBeTruthy();
+  });
+
+  it('loads Home’s groups again when one connects, without deciding on the welcome screen again', async () => {
+    const tabs = fakeTabs();
+    let accepted = false;
+    const invite = { group: { did: 'did:plc:other', displayName: 'Hikers' }, createdAt: '' };
+    const calls = mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': () => ({
+        json: { groups: [{ did: group, displayName: 'Trip' }, ...(accepted ? [{ did: 'did:plc:other', displayName: 'Hikers', connected: true }] : [])] }
+      }),
+      [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: { json: { groups: [] } },
+      'GET /api/invites': () => ({ json: { invites: accepted ? [] : [invite] } }),
+      'GET /api/welcome': { json: { seen: true } },
+      'GET /api/group-search': { json: { search: 'ask' } },
+      'GET /api/connections': { json: { connections: [] } },
+      'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } }
+    });
+    const { container } = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /accept/i }));
+    await screen.findByText('Waiting for you to approve it in the other tab');
+    // Away and back: Home no longer opens the group, and only loads its groups again.
+    at('/settings');
+    act(() => window.dispatchEvent(new PopStateEvent('popstate')));
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    at('/');
+    act(() => window.dispatchEvent(new PopStateEvent('popstate')));
+    await screen.findByText('Trip', { selector: '.group-card-name' });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    const count = (key: string) => calls.filter((c) => c.key === key).length;
+    const summary = () => calls.filter((c) => c.key.startsWith('GET /api/summary')).length;
+    const before = { summary: summary(), groups: count('GET /api/groups'), welcome: count('GET /api/welcome'), search: count('GET /api/group-search') };
+    accepted = true;
+    await act(async () => tabs.tell({ group: 'did:plc:other' }));
+    expect(await screen.findByText('Hikers', { selector: '.group-card-name' })).toBeTruthy();
+    expect(count('GET /api/groups')).toBeGreaterThan(before.groups);
+    // The approvals ask /api/groups themselves: only Home asks for the summary.
+    expect(summary()).toBeGreaterThan(before.summary);
+    expect(count('GET /api/welcome')).toBe(before.welcome);
+    expect(count('GET /api/group-search')).toBe(before.search);
+    expect(container.querySelector('main [aria-busy]')).toBeNull();
+    expect(container.querySelector('main .sk')).toBeNull();
+    expect(screen.queryByRole('button', { name: /accept/i })).toBeNull();
+    expect(new URL(document.URL).pathname).toBe('/');
+  });
+
   it('accepting opens the group’s page only if the person is still on Home', async () => {
     const tabs = fakeTabs();
     let accepted = false;
