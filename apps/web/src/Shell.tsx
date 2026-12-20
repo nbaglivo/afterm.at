@@ -93,7 +93,7 @@ export function Shell({ me, route, onSignOut, children }: Props) {
                   to={paths.groups}
                   className="side-link quiet"
                   title={t.manage.title}
-                  aria-current={route.page === 'groups' ? 'page' : undefined}
+                  aria-current={route.page === 'groups' || route.page === 'newGroup' ? 'page' : undefined}
                 >
                   <span className="side-plus" aria-hidden="true">+</span>
                   <span className="label">{t.manage.title}</span>
