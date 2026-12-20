@@ -14,7 +14,9 @@ How the search works, its limits and its privacy rules stay.
 - Everyone, new or existing, sees the welcome screen once per account.
 - Every step can be skipped, and the whole screen can be closed at any point.
 - It is plain that a search is running, and plain when it has ended.
-- Finding, connecting and starting groups happen on one page, Manage groups.
+- The welcome screen is linear: groups are found, connected and started inside it, without
+  opening another Afterm page.
+- After that, the same things live on one page, Manage groups.
 
 ## Non-goals
 
@@ -42,6 +44,8 @@ A wide dialog over Home, with its steps listed on the left (on top on phones).
 - When it ends, the title changes to "We found 2 of your groups", a check mark pops
   in, the groups appear one by one, and **Continue** shows. The step list gets a
   check mark.
+- Each group found has its own **Connect**. Once connected, its row says so, and the
+  person can connect the next one or continue.
 - Other endings, each as clear as that one:
   - Nothing found: "No other groups found", and that step 2 can start or connect one.
   - Some hosts didn't answer: says so, under whatever was found.
@@ -50,9 +54,26 @@ A wide dialog over Home, with its steps listed on the left (on top on phones).
 
 ### 2. Add a group
 
-- Three choices: connect the groups found (only if there are any), start a new group,
-  or connect one by handle. While the search runs, the first is the search card.
-- Picking one remembers it and moves on. It opens on Manage groups at the end.
+- Two choices: start a new group, or connect one by handle. Someone who left step 1 during
+  the search also gets the search card, which leads back to the groups found.
+- Picking one shows its form right there, in the dialog, with **Back**:
+  - **Start:** name and handle, then **Create a group**.
+  - **Connect:** the handle or link, a preview of the group, then **Connect**.
+- Afterwards the step says "Ski trip is ready" and offers to add another or continue.
+- **Skip** becomes **Continue** once a group was added.
+
+### Approving at the group's host
+
+Starting and connecting both need the person's approval on the group host's own site.
+That can't happen inside the dialog, so the browser goes there and comes back.
+
+- The forms say so before the person leaves.
+- Coming back opens the dialog at the step they left, with the result.
+- Cancelled or failed: the same step says which group isn't connected, with **Try again**.
+- Not a member: the step says so, as the Connect tile does today.
+- A new group already exists on its host when approval is asked for. If that is cancelled,
+  the step says it was created but isn't connected, and **Try again** connects that group
+  instead of creating a second one.
 
 ### 3. Use an assistant
 
@@ -61,16 +82,14 @@ A wide dialog over Home, with its steps listed on the left (on top on phones).
 
 ### Ending
 
-- With a pick in step 2, Manage groups opens with that choice ready.
-- Without one, Manage groups opens if groups were found or the search still runs.
-  Otherwise the person stays on Home.
+- Finishing closes the dialog on Home, with the new groups among the others.
 - Closing early (the close button or Escape) leaves them on Home.
 
 ### When it shows
 
 - Only on Home, and only if the account hasn't finished or closed it before.
-- Not on a visit that returns from a group's sign-in or has an error to tell, nor
-  while an invite waits. It shows on a later visit.
+- Not on a visit that returns from a sign-in started elsewhere or has an error to tell,
+  nor while an invite waits. It shows on a later visit.
 - Step 1 is left out if the search was already answered or isn't available; step 3 if
   an assistant is connected. If only step 2 is left and the person has groups, nothing
   shows.
@@ -87,8 +106,8 @@ A new page at `/groups`, in one column:
 3. **Your groups**: name, number of people, and a link to its settings, or Connect if
    it isn't connected yet.
 
-Connecting from here, or from the welcome screen's pick, returns here: the group is
-marked in the list, or the Connect tile opens and says what went wrong.
+Connecting from here returns here: the group is marked in the list, or the Connect tile
+opens and says what went wrong. A group started from here opens its own page, as today.
 
 `/groups/new` keeps working, for links people already have.
 
@@ -116,11 +135,18 @@ marked in the list, or the Connect tile opens and says what went wrong.
 - **Status strip** over every step: always visible, but repeats the result in step 2.
 - **Card in step 2** only: compact, but missed by anyone already on step 3.
 
-### Keeping the assistant step last
+### Adding groups
 
-- **Remember the pick** (picked): Manage groups opens once, at the end.
-- **Open Manage groups at step 2** and return later: connecting leaves the site, so many
-  people would never reach step 3.
+- **Forms inside the dialog** (picked): linear, and each result shows where it was asked for.
+- **Remember a pick and open Manage groups at the end**: splits the choice from doing it.
+- **Open Manage groups at step 2**: leaves the dialog, so many people would never reach
+  step 3.
+
+### Going to the group's host
+
+- **Same tab, then back to the step** (picked): how sign-in works today, also on phones.
+- **A popup**: keeps the dialog in view, but browsers block popups and phones handle them
+  badly.
 
 ### Remembering it was seen
 
@@ -136,16 +162,21 @@ marked in the list, or the Connect tile opens and says what went wrong.
   - `GET /api/welcome` returns `{ seen: boolean }`.
   - `PUT /api/welcome` marks it seen. Repeating it changes nothing.
 - **Marking:** sent when the screen is finished or closed, without making the person
-  wait. If it fails, the screen may show once more. A reload midway also shows it again,
-  without the steps already answered.
-- **Sign-in return:** connects started here say `from: 'groups'`, and the callback returns
-  to `/groups` with the same outcomes Home has now. `home` states already under way
-  during the deploy are still accepted and also return to `/groups`.
+  wait. If it fails, the screen may show once more. Going to a group's host doesn't count as
+  closing it. A reload midway shows it again, without the steps already answered.
+- **Sign-in return:** the sign-in state records where it began: `groups` for Manage groups,
+  or `welcome` with the step. The callback returns to `/groups`, or to Home with the dialog
+  at that step, with the same outcomes Home has now. Only known values are accepted.
+  `home` states already under way during the deploy return to `/groups`.
+- **New groups:** the `create` state also records the group, so a cancelled approval can be
+  retried. The group's first-time setup runs as today.
+- **What the browser keeps:** only which group this tab sent to sign in, as today, so a
+  crafted link can't make the dialog name another group.
+- **Reused parts:** the create form, the connect form and the found list are the same
+  components in the dialog and on Manage groups.
 - **Search state:** one shared piece of web code runs the search for both the dialog and
   Manage groups. The server already joins searches that run at the same time, so moving
   between them doesn't ask the hosts twice.
-- **The pick** is passed to Manage groups in the address (`/groups?open=start`), limited
-  to the known choices, then removed from it.
 - **The dialog** is a native `<dialog>`, like the delete one. Focus goes to each step's
   title.
 - **Accessibility:** the start and the end of the search are announced. With animations
@@ -164,7 +195,8 @@ screen still shows, without step 1.
 
 - Motion details, file and function names, and the exact Spanish wording.
 - Tests, covering at least: shown once, each reason not to show, each step skipped, each
-  ending of the search, leaving during the search, the pick opening at the end, both
-  sign-in outcomes on Manage groups, and no host asked without the press.
+  ending of the search, leaving during the search, starting and connecting from the dialog
+  with each sign-in outcome, retrying a created group without making a second one, the same
+  outcomes on Manage groups, and no host asked without the press.
 
 Mockup: clickable HTML, made on 2026-12-20 and not kept in the repo.
