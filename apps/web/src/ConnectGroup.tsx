@@ -26,6 +26,12 @@ function PreviewSkeleton({ label }: { label: string }) {
 /** What a redirect left to tell: the connect form, with what went wrong for which group. */
 export type TilesInitial = { open: 'connect'; error?: RedirectError; group?: string };
 
+/** The connect form for a sign-in that went wrong, if it is known for which group. */
+export const connectInitial = (error: RedirectError | null | undefined, group: string | undefined): TilesInitial | undefined =>
+  group && (error === 'NotAMember' || error === 'GroupSignIn' || error === 'GroupNotReady')
+    ? { open: 'connect', error, group }
+    : undefined;
+
 /**
  * How to connect a group: one that was created but not ready is also set up, however it is picked, and
  * never created again.

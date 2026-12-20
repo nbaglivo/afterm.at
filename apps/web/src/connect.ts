@@ -31,6 +31,20 @@ export const connecting = {
   }
 };
 
+/**
+ * What the address says about a group sign-in that came back: the group it connected, or the one it didn't.
+ * Each is there only if this tab sent that group to sign in.
+ */
+export function readSignIn(search: string): { connected?: string; group?: string } {
+  const query = new URLSearchParams(search);
+  const tried = connecting.get();
+  if (!tried) return {};
+  return {
+    ...(query.get('connected') === tried ? { connected: tried } : {}),
+    ...(query.get('group') === tried ? { group: tried } : {})
+  };
+}
+
 const WELCOME_ADDED = 'afterm.welcomeAdded';
 
 type Added = { did: string; step: 'find' | 'add' };
