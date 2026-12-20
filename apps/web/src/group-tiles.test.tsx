@@ -287,6 +287,48 @@ describe('group tiles', () => {
     expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
   });
 
+  it('goes back from a group that was not finished to an empty form', async () => {
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers } } });
+    const { unmount } = render(<CreateGroupForm />);
+    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const name = screen.getByLabelText('Group name') as HTMLInputElement;
+    expect(name.value).toBe('');
+    expect((screen.getByLabelText(/^Handle/) as HTMLInputElement).value).toBe('');
+    expect((screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(name);
+    // Gone for good, also from the page cache or after a reload.
+    show(true);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    unmount();
+    render(<CreateGroupForm />);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('never creates it twice without storage either', async () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
+    render(<CreateGroupForm from="groups" />);
+    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+    show(true);
+    expect(screen.getByText('Hikers was created, but it isn’t ready yet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
+  });
+
+  it('shows an empty form once the group it created turns out to be connected', async () => {
+    sessionStorage.setItem('afterm.createdGroup', JSON.stringify({ did: hikers, name: 'Hikers' }));
+    fakeFetch({ 'GET /api/groups': { json: { groups: [{ did: hikers, connected: true }] } } });
+    render(<CreateGroupForm />);
+    expect(screen.getByText('Hikers was created, but it isn’t ready yet.')).toBeTruthy();
+    await settle();
+    expect(document.activeElement).toBe(screen.getByLabelText('Group name'));
+    expect(sessionStorage.getItem('afterm.createdGroup')).toBeNull();
+  });
+
   it('tells when the group it created can’t be connected', async () => {
     fakeFetch({
       'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },

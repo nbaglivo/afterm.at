@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { type From, api, go } from './api.ts';
+import { type From, type GroupInfo, api, go } from './api.ts';
 
 const CONNECTING = 'afterm.connecting';
 
@@ -33,17 +33,60 @@ export const connecting = {
 
 /**
  * What the address says about a group sign-in that came back: the group it connected, or the one it didn't.
- * Each is there only if this tab sent that group to sign in.
+ * Each is there only if this tab sent that group to sign in. A group named here is no longer one to finish.
  */
 export function readSignIn(search: string): { connected?: string; group?: string } {
   const query = new URLSearchParams(search);
   const tried = connecting.get();
   if (!tried) return {};
+  if (query.get('connected') === tried || query.get('group') === tried) createdGroup.clear(tried);
   return {
     ...(query.get('connected') === tried ? { connected: tried } : {}),
     ...(query.get('group') === tried ? { group: tried } : {})
   };
 }
+
+const CREATED = 'afterm.createdGroup';
+
+type Created = { did: string; name: string; from?: From };
+const isCreated = (v: Partial<Created> | null): v is Created =>
+  typeof v?.did === 'string' &&
+  typeof v.name === 'string' &&
+  (v.from === undefined || v.from === 'groups' || v.from === 'welcome-add');
+
+function readCreated(): Created | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CREATED) ?? 'null');
+    return isCreated(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The group this tab created but hasn't finished connecting, so a reload never leads to a second one. */
+export const createdGroup = {
+  /** The group, if it was created at that place: without `from`, on the new group page. */
+  get(from?: From): GroupInfo | null {
+    const created = readCreated();
+    return created && created.from === from ? { did: created.did, displayName: created.name } : null;
+  },
+  set(group: GroupInfo, from?: From) {
+    try {
+      sessionStorage.setItem(CREATED, JSON.stringify({ did: group.did, name: group.displayName, from }));
+    } catch {
+      // No storage: the form remembers it until the page is loaded again.
+    }
+  },
+  /** Forgets the group, or only if it is `did`. */
+  clear(did?: string) {
+    if (did !== undefined && readCreated()?.did !== did) return;
+    try {
+      sessionStorage.removeItem(CREATED);
+    } catch {
+      // Nothing kept.
+    }
+  }
+};
 
 const WELCOME_ADDED = 'afterm.welcomeAdded';
 

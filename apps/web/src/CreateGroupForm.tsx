@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { type From, type GroupInfo, api, go } from './api.ts';
 import { Button } from './bits.tsx';
-import { connecting, useConnect, useShownAgain } from './connect.ts';
+import { connecting, createdGroup, useConnect, useShownAgain } from './connect.ts';
 import { SignInProblem } from './ConnectGroup.tsx';
 import { errorText, useT } from './i18n/index.tsx';
 
@@ -19,7 +19,8 @@ export const labelFrom = (name: string) =>
 /**
  * The new-group form. `className` replaces its pink card look, as inside a tile. `from` is where the
  * group's sign-in returns to; without it, a new group opens its own page. `note` goes above the button, and
- * `back` beside it. Back from the host, a group that was already created is connected, never created again.
+ * `back` beside it. Back from the host or after a reload, a group that was already created is connected,
+ * never created again.
  */
 export function CreateGroupForm({ className = 'card card-pink form-card', from, note, back }: {
   className?: string;
@@ -34,13 +35,24 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from, 
   const [domain, setDomain] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  // The group the server created, and then what to connect once the page is shown again.
+  // The group the server created, also kept here for when there is no storage.
   const created = useRef<GroupInfo | null>(null);
-  const [unfinished, setUnfinished] = useState<GroupInfo | null>(null);
+  const [unfinished, setUnfinished] = useState(() => createdGroup.get(from));
+  const [focusName, setFocusName] = useState(false);
   useShownAgain(() => {
     setBusy(false);
-    setUnfinished(created.current);
+    setUnfinished(createdGroup.get(from) ?? created.current);
   });
+  const startOver = (focus: boolean) => {
+    if (unfinished) createdGroup.clear(unfinished.did);
+    created.current = null;
+    setName('');
+    setHandle('');
+    setEdited(false);
+    setBusy(false);
+    setFocusName(focus);
+    setUnfinished(null);
+  };
 
   useEffect(() => {
     api.host().then((r) => setDomain(r.handleDomain), () => setDomain(''));
@@ -53,6 +65,7 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from, 
     try {
       const { group, url } = await api.createGroup(name.trim(), handle, from);
       created.current = { did: group, displayName: name.trim() };
+      createdGroup.set(created.current, from);
       if (!url) return setUnfinished(created.current);
       connecting.set(group);
       go(url);
@@ -62,7 +75,7 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from, 
     }
   }
 
-  if (unfinished) return <Unfinished group={unfinished} className={className} from={from} back={back} />;
+  if (unfinished) return <Unfinished group={unfinished} className={className} from={from} onLeave={startOver} />;
   return (
     <form onSubmit={submit} className={className} aria-label={t.common.newGroup}>
       <label className="field">
@@ -76,6 +89,7 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from, 
           }}
           placeholder={t.newGroup.namePlaceholder}
           maxLength={64}
+          autoFocus={focusName}
           required
         />
       </label>
@@ -111,12 +125,39 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from, 
   );
 }
 
-/** A group that was created but whose sign-in the person left: takes the form's place, and its focus. */
-function Unfinished({ group, className, from, back }: { group: GroupInfo; className: string; from?: From; back?: ReactNode }) {
+/**
+ * A group that was created but whose sign-in the person left: takes the form's place, and its focus.
+ * `onLeave` brings the form back, empty, and says whether to focus it.
+ */
+function Unfinished({
+  group,
+  className,
+  from,
+  onLeave
+}: {
+  group: GroupInfo;
+  className: string;
+  from?: From;
+  onLeave: (focus: boolean) => void;
+}) {
   const t = useT();
   const told = useRef<HTMLDivElement>(null);
   const { busy, error, connect } = useConnect(from);
   useEffect(() => told.current?.focus(), []);
+  // It may have been connected since, as from another tab: then there is nothing to finish.
+  useEffect(() => {
+    let gone = false;
+    api.groups().then(
+      ({ groups }) => {
+        if (gone || !groups.some((g) => g.did === group.did && g.connected)) return;
+        onLeave(told.current?.contains(document.activeElement) ?? false);
+      },
+      () => {}
+    );
+    return () => {
+      gone = true;
+    };
+  }, [group.did]);
   return (
     <div className={className}>
       <div ref={told} tabIndex={-1} className="add-live unfinished" aria-live="polite">
@@ -128,7 +169,11 @@ function Unfinished({ group, className, from, back }: { group: GroupInfo; classN
         />
         {error !== null && <p className="error">{errorText(t, error)}</p>}
       </div>
-      {back && <div className="actions">{back}</div>}
+      <div className="actions">
+        <button type="button" className="btn btn-soft" onClick={() => onLeave(true)}>
+          {t.welcome.back}
+        </button>
+      </div>
     </div>
   );
 }
