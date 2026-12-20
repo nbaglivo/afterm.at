@@ -14,7 +14,7 @@ import { identityResolverFor } from './identity.ts';
 import { type Names, namesFor } from '../storage/names.ts';
 import type { Agent } from '../storage/types.ts';
 import { groupScope, personalScope } from './scopes.ts';
-import { type AppState, type From, checkApprover, decodeState, encodeState } from './state.ts';
+import { type AppState, checkApprover, decodeState, encodeState } from './state.ts';
 import { type Store, prefixed } from './store.ts';
 
 export type Stores = { state: Store<NodeSavedState>; sessions: Store<NodeSavedSession> };
@@ -39,6 +39,22 @@ function providerOrigin(provider: string, allowHttp: boolean) {
   return url.origin;
 }
 
+/** A new group, or the retry of one, still needs its first setup. */
+const isNewGroup = (app: Exclude<AppState, { kind: 'login' }>) => app.kind === 'create' || app.setup === true;
+
+/** `finishGroup` refused a sign-in that was for `group`. */
+export class GroupSignInError extends Error {
+  readonly user: string;
+  readonly group: string;
+  readonly isNew: boolean;
+  constructor(message: string, started: { user: string; group: string; isNew: boolean }) {
+    super(message);
+    this.user = started.user;
+    this.group = started.group;
+    this.isNew = started.isNew;
+  }
+}
+
 /** What routes need from auth; faked in route tests. */
 export interface AuthService {
   readonly clientMetadata: object;
@@ -51,20 +67,20 @@ export interface AuthService {
    */
   signupUrl(provider: string, nonce: string): Promise<string>;
   /** Signs the app in as a group the user just founded: its callback reports it as created. */
-  createdGroupUrl(user: string, group: string, from?: From): Promise<string>;
+  createdGroupUrl(user: string, group: string): Promise<string>;
   /** `setup` is for a new group whose first sign-in was not finished. */
-  connectGroupUrl(user: string, group: string, opts?: { from?: From; setup?: boolean }): Promise<string>;
+  connectGroupUrl(user: string, group: string, opts?: { setup?: boolean }): Promise<string>;
   /** Fails unless the callback's state carries `nonce`, the browser's cookie. */
   finishLogin(params: URLSearchParams, nonce: string | undefined): Promise<string>;
   /** Fails when the host signed in to another group than the one asked for. */
   finishGroup(
     user: string,
     params: URLSearchParams
-  ): Promise<{ group: string; created: boolean; from?: From; setup?: true }>;
+  ): Promise<{ group: string; created: boolean; setup?: true }>;
   /** Revokes and forgets the user's session for a group they turned out not to belong to. */
   dropGroup(user: string, group: string): Promise<void>;
-  /** The state a failed group callback started with, when it can be read. */
-  failedGroupState(e: unknown): AppState | null;
+  /** The group a failed callback of `user` was for, and whether it is new (still to be set up), when it can be read. */
+  failedGroup(e: unknown, user: string): { group: string; isNew: boolean } | null;
   personalAgent(user: string): Promise<Agent | null>;
   groupAgent(user: string, group: string): Promise<Agent | null>;
   groupsOf(user: string): Promise<string[]>;
@@ -243,18 +259,12 @@ export class Auth implements AuthService {
     return url.toString();
   }
 
-  createdGroupUrl(user: string, group: string, from?: From) {
-    return this.groupUrl(user, group, { kind: 'create', user, group, ...(from ? { from } : {}) });
+  createdGroupUrl(user: string, group: string) {
+    return this.groupUrl(user, group, { kind: 'create', user, group });
   }
 
-  connectGroupUrl(user: string, group: string, { from, setup }: { from?: From; setup?: boolean } = {}) {
-    return this.groupUrl(user, group, {
-      kind: 'connect',
-      user,
-      group,
-      ...(from ? { from } : {}),
-      ...(setup ? { setup: true } : {})
-    });
+  connectGroupUrl(user: string, group: string, { setup }: { setup?: boolean } = {}) {
+    return this.groupUrl(user, group, { kind: 'connect', user, group, ...(setup ? { setup: true } : {}) });
   }
 
   async finishLogin(params: URLSearchParams, nonce: string | undefined) {
@@ -292,12 +302,15 @@ export class Auth implements AuthService {
       }
     } catch (e) {
       if (!keep) await session.signOut().catch(() => {});
+      // The routes need the group that was asked for, to answer for it.
+      if (e instanceof Error && app.kind !== 'login' && app.user === user && app.group) {
+        throw new GroupSignInError(e.message, { user, group: app.group, isNew: isNewGroup(app) });
+      }
       throw e;
     }
     return {
       group: session.did,
       created: app.kind === 'create',
-      ...(app.from ? { from: app.from } : {}),
       ...(app.kind === 'connect' && app.setup ? { setup: app.setup } : {})
     };
   }
@@ -307,10 +320,13 @@ export class Auth implements AuthService {
     await prefixed(this.stores.sessions, `group:${user}:`).del(group);
   }
 
-  failedGroupState(e: unknown) {
+  failedGroup(e: unknown, user: string) {
+    if (e instanceof GroupSignInError) return e.user === user ? { group: e.group, isNew: e.isNew } : null;
     if (!(e instanceof OAuthCallbackError) || !e.state) return null;
     try {
-      return decodeState(e.state);
+      const app = decodeState(e.state);
+      if (app.kind === 'login' || app.user !== user || !app.group) return null;
+      return { group: app.group, isNew: isNewGroup(app) };
     } catch {
       return null;
     }
