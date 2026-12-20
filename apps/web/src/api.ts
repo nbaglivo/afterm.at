@@ -99,7 +99,7 @@ export const api = {
     request<{ group: string; url: string }>('POST', '/api/groups', { name, handle, ...(from ? { from } : {}) }),
   lookupGroup: (q: string) => request<GroupLookup>('GET', `/api/group-lookup?q=${encodeURIComponent(q)}`),
   /** `setup` finishes a new group whose first sign-in or setup was not. Without `opts`, the group's page opens after. */
-  connect: (group: string, opts?: { from: From; setup?: true }) =>
+  connect: (group: string, opts?: { from?: From; setup?: true }) =>
     request<{ url: string }>('POST', `${g(group)}/connect`, opts),
   /** Only reads the choice: no host is asked. */
   groupSearch: () => request<{ search: SearchState }>('GET', '/api/group-search'),

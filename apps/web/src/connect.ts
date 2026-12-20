@@ -91,11 +91,12 @@ export function useShownAgain(again: () => void) {
 }
 
 /**
- * Sends the browser to a group's host to sign in, and back after to where `from` says. `busy` is the
+ * Sends the browser to a group's host to sign in, and back after to where `from` says, or to the group's
+ * page without it. `busy` is the
  * group on its way; it stays set once the browser is leaving, until the page is shown again from the
  * page cache (Back).
  */
-export function useConnect(from: From): {
+export function useConnect(from?: From): {
   busy: string | null;
   error: unknown;
   /** `setup` is for a new group that exists on its host but isn't connected yet. */
