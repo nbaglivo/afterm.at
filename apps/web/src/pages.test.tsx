@@ -951,11 +951,12 @@ describe('a lighter home', () => {
     expect(sessionStorage.getItem('afterm.createdGroup')).toBeNull();
   });
 
-  it('/groups/new still opens the new group page', async () => {
+  it('/groups/new still opens the new group page, under manage groups in the sidebar', async () => {
     at('/groups/new');
     home([]);
     render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Start a group' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Manage groups' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('adding an expense without groups leads to manage groups', async () => {
