@@ -70,6 +70,8 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
 
 /** What a sign-in started from the welcome screen adds to the address, besides `?error=`. */
 const BACK = ['welcome', 'connected', 'group'] as const;
+/** How long the welcome screen may wait for its answers: past it, Home tells what a sign-in left to tell. */
+const WAIT_MS = 5000;
 
 export function Home({ me }: { me: string }) {
   const { t: dict, locale } = useI18n();
@@ -93,12 +95,19 @@ export function Home({ me }: { me: string }) {
     groups.then((r) => setGroups(r.groups), setError);
     api.summary(monthStart()).then((r) => setSummary(r.groups), () => setSummary([]));
     invites.then((r) => setInvites(r.invites), () => setInvites([]));
-    // Decided once, beside the rest: if any of it fails, the welcome screen waits for another visit.
-    let gone = false;
+    // Decided once, beside the rest: if any of it fails or takes too long, the welcome screen waits for
+    // another visit.
+    let decided = false;
+    const decide = (steps: Step[] | null) => {
+      if (decided) return;
+      decided = true;
+      clearTimeout(timer);
+      setSteps(steps);
+    };
+    const timer = setTimeout(() => decide(null), WAIT_MS);
     Promise.all([api.welcome(), api.groupSearch(), api.connections(), groups, invites]).then(
-      ([{ seen }, { search }, { connections }, g, i]) => {
-        if (gone) return;
-        setSteps(
+      ([{ seen }, { search }, { connections }, g, i]) =>
+        decide(
           welcomeSteps({
             seen,
             search,
@@ -108,14 +117,12 @@ export function Home({ me }: { me: string }) {
             otherReturn: failed !== null && !returned,
             returned
           })
-        );
-      },
-      () => {
-        if (!gone) setSteps(null);
-      }
+        ),
+      () => decide(null)
     );
     return () => {
-      gone = true;
+      decided = true;
+      clearTimeout(timer);
     };
   }, [failed, returned]);
 
