@@ -653,9 +653,94 @@ describe('adding groups in the dialog', () => {
     ]);
     // Leaving it is the way to start another one on purpose.
     press('Back');
+    await step('Start a new group');
+    expect((screen.getByLabelText('Group name') as HTMLInputElement).value).toBe('');
+    press('Back');
     await step('Add a group');
     press('Start a new group');
     expect((screen.getByLabelText('Group name') as HTMLInputElement).value).toBe('');
+  });
+
+  const CREATED = 'afterm.createdGroup';
+  const created = (from = 'welcome-add') =>
+    sessionStorage.setItem(CREATED, JSON.stringify({ did: ski.did, name: 'Ski trip', from }));
+  const notReady = 'Ski trip was created, but it isn’t ready yet.';
+
+  it('offers to finish a group it created after a reload, without creating it twice', async () => {
+    const answers = {
+      'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/create' } },
+      [connectKey(ski.did)]: { json: { url: 'https://pds.test/authorize' } }
+    };
+    mock(answers);
+    await toAdd();
+    press('Start a new group');
+    type('Group name', 'Ski trip');
+    press('Create a group');
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
+    cleanup();
+
+    // All that is left is the add step, and the new group is listed by now.
+    const calls = mock({
+      ...answers,
+      'GET /api/group-search': { json: { search: 'on' } },
+      'GET /api/connections': { json: { connections: [{ id: '1' }] } },
+      'GET /api/invites': { json: { invites: [invite] } },
+      'GET /api/groups': { json: { groups: [{ ...ski, connected: false }] } }
+    });
+    render(<App />);
+    await step('Start a new group');
+    expect(screen.getByText(notReady)).toBeTruthy();
+    press('Try again');
+    await waitFor(() => expect(assign).toHaveBeenLastCalledWith('https://pds.test/authorize'));
+    expect(posts(calls)).toEqual([{ key: connectKey(ski.did), body: { from: 'welcome-add', setup: true } }]);
+    cleanup();
+
+    comeBack(`welcome=add&connected=${ski.did}`, null);
+    mock({ 'GET /api/groups': { json: { groups: [ski] } } });
+    render(<App />);
+    expect(await screen.findByText('Ski trip is ready')).toBeTruthy();
+    expect(sessionStorage.getItem(CREATED)).toBeNull();
+  });
+
+  it('opens there after an error that names no group, which Home tells', async () => {
+    created();
+    at('/?error=group');
+    mock();
+    render(<App />);
+    await step('Start a new group');
+    expect(screen.getByText(notReady)).toBeTruthy();
+    expect(screen.getByText('Setting up the group did not work. Try again.')).toBeTruthy();
+  });
+
+  it.each([
+    ['started elsewhere', 'groups', { ...ski, connected: false }],
+    ['already connected', 'welcome-add', ski]
+  ])('opens as usual for a group %s', async (_, from, group) => {
+    created(from);
+    mock({ 'GET /api/groups': { json: { groups: [group] } } });
+    render(<App />);
+    await step(FIND);
+    expect(sessionStorage.getItem(CREATED) === null).toBe(group.connected);
+  });
+
+  it('stays closed for a group it created once seen', async () => {
+    created();
+    mock({ 'GET /api/welcome': { json: { seen: true } } });
+    render(<App />);
+    await homeAlone();
+  });
+
+  it.each([
+    ['welcome-add', null],
+    ['groups', ski.did]
+  ])('forgets a group it created when closed, not one started elsewhere: %s', async (from, left) => {
+    created(from);
+    mock();
+    render(<App />);
+    await dialog();
+    press('Close');
+    await homeAlone();
+    expect(JSON.parse(sessionStorage.getItem(CREATED) ?? 'null')?.did ?? null).toBe(left);
   });
 
   it('goes through all of it', async () => {

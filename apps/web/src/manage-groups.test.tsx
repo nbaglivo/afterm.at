@@ -167,6 +167,41 @@ describe('manage groups', () => {
     expect(calls.filter((c) => c.key.startsWith('POST'))).toEqual([{ key: connectKey(trip.did), body: retry }]);
   });
 
+  it('offers to finish a group created here after a reload, without creating it twice', async () => {
+    const calls = mock([], { 'POST /api/groups': { json: { group: trip.did, url: 'https://pds.test/create' } } });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a new group' }));
+    fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Trip' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
+    cleanup();
+
+    const again = mock([trip]);
+    render(<App />);
+    expect(await screen.findByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
+    expect(tile('Start a new group').getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
+    expect([...calls, ...again].filter((c) => c.key.startsWith('POST'))).toEqual([
+      { key: 'POST /api/groups', body: { name: 'Trip', handle: 'trip', from: 'groups' } },
+      { key: connectKey(trip.did), body: { from: 'groups', setup: true } }
+    ]);
+  });
+
+  it.each([`connected=${trip.did}`, `error=groupNotReady&group=${trip.did}`])(
+    'leaves the start tile closed once a sign-in named the group created: %s',
+    async (query) => {
+      sessionStorage.setItem('afterm.connecting', trip.did);
+      sessionStorage.setItem('afterm.createdGroup', JSON.stringify({ did: trip.did, name: 'Trip', from: 'groups' }));
+      at(`/groups?${query}`);
+      mock([trip]);
+      render(<App />);
+      await row('Trip');
+      expect(tile('Start a new group').getAttribute('aria-expanded')).toBe('false');
+      expect(sessionStorage.getItem('afterm.createdGroup')).toBeNull();
+    }
+  );
+
   it('sets up a new group that was not ready when it is connected from the list', async () => {
     sessionStorage.setItem('afterm.connecting', trip.did);
     at(`/groups?error=groupNotReady&group=${encodeURIComponent(trip.did)}`);

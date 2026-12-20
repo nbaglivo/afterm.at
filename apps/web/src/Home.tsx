@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, type SearchState, api, go } from './api.ts';
 import { Arrow, Button, Link } from './bits.tsx';
-import { connecting } from './connect.ts';
+import { connecting, createdGroup } from './connect.ts';
 import { HeroBubbles } from './Flourish.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { Bone, GroupCardsSkeleton } from './Skeleton.tsx';
-import { type Step, Welcome, readReturned, welcomeSteps } from './Welcome.tsx';
+import { type Returned, type Step, Welcome, readReturned, welcomeSteps } from './Welcome.tsx';
 import { type Dict, errorText, useI18n, useRedirectError } from './i18n/index.tsx';
 
 type Totals = { owed: Record<string, number>; owe: Record<string, number>; spent: Record<string, number> };
@@ -80,6 +80,8 @@ export function Home({ me }: { me: string }) {
   // The welcome screen's steps, once known: null when it doesn't show. Its search choice comes with them.
   const [steps, setSteps] = useState<Step[] | null>();
   const [search, setSearch] = useState<SearchState>('unavailable');
+  // Where the welcome screen opens, if not at its first step.
+  const [resumed, setResumed] = useState<Returned | null>(returned);
   const [closed, setClosed] = useState(false);
   const groupsTitle = useRef<HTMLHeadingElement>(null);
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
@@ -109,6 +111,10 @@ export function Home({ me }: { me: string }) {
     Promise.all([api.welcome(), api.groupSearch(), api.connections(), groups, invites]).then(
       ([{ seen }, { search }, { connections }, g, i]) => {
         setSearch(search);
+        for (const group of g.groups) if (group.connected) createdGroup.clear(group.did);
+        // A group created there but not finished: like coming back to that step.
+        const back = returned ?? (createdGroup.get('welcome-add') ? { step: 'add' as const, unfinished: true as const } : null);
+        setResumed(back);
         decide(
           welcomeSteps({
             seen,
@@ -117,7 +123,7 @@ export function Home({ me }: { me: string }) {
             groups: g.groups.length,
             invites: i.invites.length,
             otherReturn: failed !== null && !returned,
-            returned
+            returned: back
           })
         );
       },
@@ -245,7 +251,7 @@ export function Home({ me }: { me: string }) {
         )}
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}
-      {steps && !closed && <Welcome steps={steps} search={search} returned={returned} groups={groups ?? []} onClose={() => setClosed(true)} />}
+      {steps && !closed && <Welcome steps={steps} search={search} returned={resumed} groups={groups ?? []} onClose={() => setClosed(true)} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type GroupInfo, type SearchState, api } from './api.ts';
-import { readSignIn, welcomeAdded } from './connect.ts';
+import { createdGroup, readSignIn, welcomeAdded } from './connect.ts';
 import { connectInitial } from './ConnectGroup.tsx';
 import { Check, foundTitle } from './FoundGroups.tsx';
 import { useGroupSearch } from './group-search.ts';
@@ -10,8 +10,17 @@ import { FindStep } from './WelcomeFind.tsx';
 import { type RedirectError, errorText, useT } from './i18n/index.tsx';
 
 export type Step = 'find' | 'add' | 'assistant';
-/** A group sign-in started from a step of the dialog, back with the group connected or what went wrong. */
-export type Returned = { step: 'find' | 'add'; connected?: string; error?: RedirectError; group?: string };
+/**
+ * A group sign-in started from a step of the dialog, back with the group connected or what went wrong, or
+ * `unfinished`: the page was loaded again after a group was created, without coming back from its host.
+ */
+export type Returned = {
+  step: 'find' | 'add';
+  connected?: string;
+  error?: RedirectError;
+  group?: string;
+  unfinished?: true;
+};
 
 /**
  * What the address says about a sign-in started from the dialog; `error` is its `?error=`. It names a
@@ -73,10 +82,12 @@ export function Welcome({
   const ref = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState<Step>(returned?.step ?? steps[0]!);
-  // The form open in the add step: on the connect one if a group's sign-in went wrong there.
-  const [form, setForm] = useState<AddForm | null>(
-    returned?.step === 'add' && connectInitial(returned.error, returned.group) ? 'connect' : null
-  );
+  // The form open in the add step: on the connect one if a group's sign-in went wrong there, or on the start
+  // one if a group was created but not finished.
+  const [form, setForm] = useState<AddForm | null>(() => {
+    if (returned?.unfinished) return 'start';
+    return returned?.step === 'add' && connectInitial(returned.error, returned.group) ? 'connect' : null;
+  });
   const [guideOpened, setGuideOpened] = useState(false);
   // Here rather than in a step, so the search goes on when the step changes. Without its step, there is none.
   const search = useGroupSearch(steps.includes('find') ? choice : 'unavailable');
@@ -121,6 +132,8 @@ export function Welcome({
     // If this fails, the dialog may show once more.
     api.welcomeSeen().catch(() => {});
     welcomeAdded.clear();
+    const created = createdGroup.get('welcome-add');
+    if (created) createdGroup.clear(created.did);
     onClose();
   };
 

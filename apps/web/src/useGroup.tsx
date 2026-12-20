@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiError, type GroupView, api, go } from './api.ts';
 import { Button } from './bits.tsx';
+import { createdGroup } from './connect.ts';
 import { PageSkeleton } from './Skeleton.tsx';
 import { errorText, useT } from './i18n/index.tsx';
 
@@ -9,7 +10,12 @@ export function useGroup(group: string) {
   const [error, setError] = useState<ApiError | null>(null);
   const reload = useCallback(() => {
     api.group(group).then(
-      (v) => (setView(v), setError(null)),
+      (v) => {
+        // It opens, so there is nothing left to finish.
+        createdGroup.clear(group);
+        setView(v);
+        setError(null);
+      },
       (e) => setError(e instanceof ApiError ? e : new ApiError(0, { message: String(e) }))
     );
   }, [group]);

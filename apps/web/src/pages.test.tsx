@@ -901,6 +901,22 @@ describe('a lighter home', () => {
       { key: 'POST /api/groups', body: { name: 'Trip', handle: 'trip' } },
       { key: connect, body: { setup: true } }
     ]);
+    cleanup();
+
+    // A reload says the same, until the group's page opens.
+    render(<App />);
+    expect(await screen.findByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create a group' })).toBeNull();
+    cleanup();
+    at(`/groups/${encodeURIComponent(group)}`);
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups: [] } },
+      [`GET /api/groups/${encodeURIComponent(group)}`]: { json: view(true) }
+    });
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'Trip' });
+    expect(sessionStorage.getItem('afterm.createdGroup')).toBeNull();
   });
 
   it('/groups/new still opens the new group page', async () => {
