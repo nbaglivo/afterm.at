@@ -380,11 +380,11 @@ describe('groups', () => {
       });
 
       it.each([{ created: true }, { created: false, setup: true as const }])(
-        'keeps the group session when the setup fails: %o',
+        'says the group still needs its setup when that fails, and keeps the session: %o',
         async (how) => {
           auth.nextGroup = { group, from, ...how };
           storage.setupGroup = down;
-          expect(await callback(alice)).toBe(`${base}error=group&group=${did}`);
+          expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
           expect(await auth.groupsOf(alice)).toContain(group);
         }
       );
@@ -417,6 +417,23 @@ describe('groups', () => {
       auth.nextGroup = { group, created: true, from };
       expect(await callback(alice)).toBe(`http://web.test/?welcome=${step}&connected=${did}`);
       expect(storage.setUp).toEqual([group]);
+    });
+
+    it.each([
+      ['welcome-find', 'find'],
+      ['welcome-add', 'add']
+    ] as const)('says a new group still needs its setup when its session is not restored: %s', async (from, step) => {
+      auth.nextGroup = { group, created: true, from };
+      auth.groupAgent = async () => null;
+      expect(await callback(alice)).toBe(`http://web.test/?welcome=${step}&error=groupNotReady&group=${did}`);
+      expect(storage.setUp).toEqual([]);
+      expect(await auth.groupsOf(alice)).toContain(group);
+    });
+
+    it("still opens a new group's page from groups when its session is not restored", async () => {
+      auth.nextGroup = { group, created: true, from: 'groups' };
+      auth.groupAgent = async () => null;
+      expect(await callback(alice)).toBe(`http://web.test/groups/${did}`);
     });
 
     it("opens a new group's page when started from groups", async () => {

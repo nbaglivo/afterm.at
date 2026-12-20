@@ -270,7 +270,9 @@ export function createApp({
           await storage.setupGroup(session);
         }
       }
-      if (from && from !== 'groups') return c.redirect(returnUrl(from, { connected: group }));
+      if (from && from !== 'groups') {
+        return c.redirect(returnUrl(from, agent ? { connected: group } : { error: 'groupNotReady', group }));
+      }
       return c.redirect(`${config.webUrl}/groups/${encodeURIComponent(group)}`);
     } catch (e) {
       reportError('group.setup', e, { user });
@@ -279,7 +281,8 @@ export function createApp({
         if (unconfirmed) {
           await auth.dropGroup(user, group).catch((err) => reportError('group.drop', err, { user }, 'warn'));
         }
-        return c.redirect(returnUrl(from, { error: 'group', group }));
+        // Past the membership check only the setup is left to fail: the group still needs it.
+        return c.redirect(returnUrl(from, { error: unconfirmed ? 'group' : 'groupNotReady', group }));
       }
       const failed = auth.failedGroupState(e);
       if (failed && failed.kind !== 'login' && failed.user === user && failed.from && failed.group) {
