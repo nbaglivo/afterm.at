@@ -175,7 +175,7 @@ export const en = {
     waiting: 'Waiting for you to approve it in the other tab',
     openAgain: 'Open again',
     cancel: 'Cancel',
-    blocked: 'Your browser blocked the new tab.',
+    blocked: 'The new tab isn’t open.',
     openHost: 'Open the group’s host'
   },
   found: {

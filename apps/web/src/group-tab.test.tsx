@@ -95,6 +95,7 @@ describe('/connected', () => {
 
   it.each([
     ['not in the list', groups({ did: 'did:plc:other', displayName: 'Other', connected: true })],
+    ['no name', groups({ did: film, connected: true })],
     ['no list', me]
   ])('names the group only from the person’s list: %s', async (_name, routes) => {
     at('/connected', `?connected=${encodeURIComponent(film)}&name=Film`);

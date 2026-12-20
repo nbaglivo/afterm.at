@@ -4,55 +4,59 @@ const CREATED = 'afterm.createdGroup';
 
 /** Where a group was created: the welcome screen, Manage groups, or the new group page. */
 export type Place = 'welcome' | 'groups' | 'new';
-export type CreatedGroup = GroupInfo & { place: Place };
+export type CreatedGroup = GroupInfo & {
+  place: Place;
+  /** When it was created: later ones are greater. */
+  at: number;
+  /** Its first-time setup failed, which /api/groups can't tell. */
+  unready?: true;
+};
 
-type Stored = { did: string; name?: string; place: Place };
-const isStored = (v: Partial<Stored> | null): v is Stored =>
+const isCreated = (v: Partial<CreatedGroup> | null): v is CreatedGroup =>
   typeof v?.did === 'string' &&
-  (v.name === undefined || typeof v.name === 'string') &&
+  typeof v.at === 'number' &&
   (v.place === 'welcome' || v.place === 'groups' || v.place === 'new');
 
 // For when the browser keeps no storage: remembered until the page is loaded again.
-let kept: Stored | null = null;
+let kept: CreatedGroup[] | null = null;
+let last = 0;
 
-function read(): Stored | null {
+function read(): CreatedGroup[] {
+  if (kept) return kept;
   try {
-    const v = JSON.parse(sessionStorage.getItem(CREATED) ?? 'null');
-    return isStored(v) ? v : kept;
+    const v = JSON.parse(sessionStorage.getItem(CREATED) ?? '[]');
+    return Array.isArray(v) ? v.filter(isCreated) : [];
   } catch {
-    return kept;
+    return [];
   }
 }
 
-/** The group this tab created but hasn't finished connecting, so a reload never leads to a second one. */
+function write(groups: CreatedGroup[]) {
+  kept = null;
+  try {
+    if (groups.length) sessionStorage.setItem(CREATED, JSON.stringify(groups));
+    else sessionStorage.removeItem(CREATED);
+  } catch {
+    if (groups.length) kept = groups;
+  }
+}
+
+/** The groups this tab created but hasn't finished connecting, so a reload never leads to creating one again. */
 export const createdGroup = {
-  /** The group, if it was created at that place. */
-  get(place: Place): GroupInfo | null {
-    const created = read();
-    return created?.place === place ? { did: created.did, displayName: created.name } : null;
+  /** All of them, the oldest first. */
+  list: (): CreatedGroup[] => read(),
+  find: (did: string): CreatedGroup | undefined => read().find((g) => g.did === did),
+  /** The latest one created at that place. */
+  get: (place: Place): GroupInfo | null => read().findLast((g) => g.place === place) ?? null,
+  /** Adds the group, or replaces what is known of it. One that was cleared goes back to its turn. */
+  set(group: GroupInfo & Partial<CreatedGroup>, place: Place) {
+    const at = group.at ?? (last = Math.max(Date.now(), last + 1));
+    const others = read().filter((g) => g.did !== group.did);
+    write([...others, { ...group, place, at }].sort((a, b) => a.at - b.at));
   },
-  /** The group, wherever it was created. */
-  any(): CreatedGroup | null {
-    const created = read();
-    return created && { did: created.did, displayName: created.name, place: created.place };
-  },
-  set(group: GroupInfo, place: Place) {
-    const created = { did: group.did, name: group.displayName, place };
-    kept = null;
-    try {
-      sessionStorage.setItem(CREATED, JSON.stringify(created));
-    } catch {
-      kept = created;
-    }
-  },
-  /** Forgets the group, or only if it is `did`. */
+  /** Forgets them all, or only `did`. */
   clear(did?: string) {
-    if (did !== undefined && read()?.did !== did) return;
-    kept = null;
-    try {
-      sessionStorage.removeItem(CREATED);
-    } catch {
-      // Nothing kept.
-    }
+    if (did === undefined) write([]);
+    else if (createdGroup.find(did)) write(read().filter((g) => g.did !== did));
   }
 };

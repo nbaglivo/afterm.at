@@ -170,7 +170,7 @@ export const es: Dict = {
     waiting: 'Esperando que lo apruebes en la otra pestaña',
     openAgain: 'Abrir de nuevo',
     cancel: 'Cancelar',
-    blocked: 'Tu navegador bloqueó la pestaña nueva.',
+    blocked: 'La pestaña nueva no está abierta.',
     openHost: 'Abrir el servidor del grupo'
   },
   found: {

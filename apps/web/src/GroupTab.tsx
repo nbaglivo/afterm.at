@@ -86,6 +86,8 @@ export function Connected() {
   }, [group, problem]);
 
   const listed = groups?.find((g) => g.did === group);
+  // Never its bare DID.
+  const named = listed && (listed.displayName || listed.handle) ? groupName(listed) : null;
   if (!group || problem || listed?.connected === false) {
     return (
       <Frame>
@@ -107,7 +109,7 @@ export function Connected() {
           </span>
         ) : (
           <>
-            <h1 className="display sm">{listed ? t.approval.connected(groupName(listed)) : t.approval.connectedUnnamed}</h1>
+            <h1 className="display sm">{named ? t.approval.connected(named) : t.approval.connectedUnnamed}</h1>
             <p className="muted">{t.approval.closeTab}</p>
           </>
         )}

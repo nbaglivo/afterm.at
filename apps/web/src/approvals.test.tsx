@@ -166,7 +166,7 @@ describe('opening', () => {
     });
     expect(tabs[1]!.closed).toBe(true);
     expect(approvals.of(trip)).toBeUndefined();
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
     await focus();
     expect(calls.some((c) => c.key === 'GET /api/groups')).toBe(false);
   });
@@ -188,6 +188,36 @@ describe('opening', () => {
     tabs[0]!.closed = true;
     await waitFor(() => expect(approvals.of(film)).toEqual({ kind: 'waiting', link: HOST }));
     expect(log).toEqual(['open /connecting']);
+  });
+
+  describe('an invite accepted again, as when the first answer was lost', () => {
+    const invite: Invite = { group: { did: film }, createdAt: '2026-12-20T00:00:00Z', uri: 'at://invite' };
+    const key = `POST /api/invites/${encodeURIComponent(film)}/accept`;
+    const refused = { status: 400, json: { error: 'InviteUsed' } };
+
+    it.each([
+      ['Try again', () => approvals.connect(film)],
+      ['Cancel and Accept', () => (approvals.cancel(film), approvals.accept(invite))]
+    ])('goes on to sign in when refused: %s', async (_name, again) => {
+      const calls = serve({ [key]: refused });
+      start();
+      await act(async () => approvals.accept(invite));
+      expect(approvals.of(film)).toMatchObject({ kind: 'error', error: { error: 'InviteUsed' } });
+      expect(calls.map((c) => c.key)).toEqual([key]);
+      await act(async () => void again());
+      expect(approvals.of(film)).toEqual({ kind: 'waiting' });
+      expect(calls.map((c) => c.key)).toEqual([key, key, `POST ${path(film)}`]);
+      expect(tabs.map((t) => t.closed)).toEqual([true, false]);
+    });
+
+    it('tells why it was refused when signing in fails too', async () => {
+      serve({ [key]: refused, [`POST ${path(film)}`]: { status: 500, json: { error: 'InternalError' } } });
+      start();
+      await act(async () => approvals.accept(invite));
+      await connect(film);
+      expect(approvals.of(film)).toMatchObject({ kind: 'error', error: { error: 'InviteUsed' } });
+      expect(tabs.map((t) => t.closed)).toEqual([true, true]);
+    });
   });
 
   it('accepts an invite, and after that only signs in again', async () => {
@@ -262,7 +292,7 @@ describe('outcomes', () => {
     connected = [trip];
     await focus();
     expect(approvals.of(trip)).toMatchObject({ kind: 'connected' });
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
     await tell({ group: trip, problem: 'GroupNotReady' });
     expect(approvals.of(trip)).toEqual(notReady);
     // Still there to finish after a reload.
@@ -274,7 +304,7 @@ describe('outcomes', () => {
     expect(calls.at(-1)).toEqual({ key: `POST ${path(trip)}`, body: { setup: true } });
     await tell({ group: trip });
     expect(approvals.of(trip)).toMatchObject({ kind: 'connected' });
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
   });
 
   it('checks when the page is shown again', async () => {
@@ -287,14 +317,36 @@ describe('outcomes', () => {
     expect(approvals.of(film)).toEqual({ kind: 'waiting' });
     connected = [film];
     const before = calls.length;
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'));
-      window.dispatchEvent(new Event('focus'));
-    });
+    await focus();
     expect(calls.length).toBe(before + 1);
     expect(approvals.of(film)).toMatchObject({ kind: 'connected' });
     await focus();
     expect(calls.length).toBe(before + 1);
+  });
+
+  it('checks when the page is visible again', async () => {
+    serve();
+    start();
+    await connect(film);
+    connected = [film];
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(approvals.of(film)).toMatchObject({ kind: 'connected' });
+  });
+
+  it('checks once more when shown again during a check', async () => {
+    const calls = serve();
+    start();
+    await connect(film);
+    const answer = hold('GET /api/groups');
+    await focus();
+    connected = [film];
+    await focus();
+    await focus();
+    expect(approvals.of(film)).toEqual({ kind: 'waiting' });
+    // What the first check heard was from before the approval.
+    await answer({ groups: [{ did: film, connected: false }] });
+    expect(approvals.of(film)).toMatchObject({ kind: 'connected' });
+    expect(calls.filter((c) => c.key === 'GET /api/groups')).toHaveLength(1);
   });
 
   it('works without BroadcastChannel', async () => {
@@ -329,6 +381,89 @@ describe('a new group', () => {
     ]);
   });
 
+  it('stays unready when the person comes back before approving it again', async () => {
+    const calls = serve();
+    start();
+    await create();
+    await tell({ group: trip, problem: 'GroupNotReady' });
+    // The server kept the session, though the setup failed.
+    connected = [trip];
+    await connect(trip);
+    await focus();
+    expect(approvals.of(trip)).toEqual({ kind: 'waiting' });
+    act(() => approvals.cancel(trip));
+    await focus();
+    expect(approvals.of(trip)).toEqual(notReady);
+    await connect(trip);
+    expect(calls.at(-1)).toEqual({ key: `POST ${path(trip)}`, body: { setup: true } });
+    await tell({ group: trip });
+    expect(approvals.of(trip)).toMatchObject({ kind: 'connected' });
+    expect(createdGroup.list()).toEqual([]);
+  });
+
+  it('stays unready after a reload', async () => {
+    const calls = serve();
+    start();
+    await create();
+    await tell({ group: trip, problem: 'GroupNotReady' });
+    connected = [trip];
+    cleanup();
+    start();
+    await focus();
+    expect(approvals.of(trip)).toEqual(notReady);
+    await connect(trip);
+    expect(calls.at(-1)).toEqual({ key: `POST ${path(trip)}`, body: { setup: true } });
+    await tell({ group: trip });
+    expect(approvals.of(trip)).toMatchObject({ kind: 'connected' });
+  });
+
+  describe('and a second one', () => {
+    /** Creates Trip, then Film club, in the same place. */
+    const both = async (between = async () => {}) => {
+      const made = [trip, film];
+      const calls = serve({ 'POST /api/groups': () => ({ json: { group: made.shift(), url: HOST } }) });
+      start();
+      await create();
+      await between();
+      await act(async () => void (await approvals.create('Film club', 'film', 'groups')));
+      return calls;
+    };
+
+    it('cancelling the first keeps its setup', async () => {
+      const calls = await both();
+      act(() => approvals.cancel(trip));
+      expect(approvals.of(trip)).toEqual(notReady);
+      await connect(trip);
+      expect(calls.at(-1)).toEqual({ key: `POST ${path(trip)}`, body: { setup: true } });
+      expect(createdGroup.get('groups')?.did).toBe(film);
+    });
+
+    it('a late problem with the first keeps both', async () => {
+      await both(async () => {
+        connected = [trip];
+        await focus();
+        expect(approvals.of(trip)).toMatchObject({ kind: 'connected' });
+      });
+      await tell({ group: trip, problem: 'GroupNotReady' });
+      expect(createdGroup.list().map((g) => g.did)).toEqual([trip, film]);
+      expect(createdGroup.get('groups')?.did).toBe(film);
+      expect(createdGroup.get('new')).toBeNull();
+    });
+
+    it('both are tracked after a reload', async () => {
+      const calls = await both();
+      cleanup();
+      start();
+      for (const group of [trip, film]) {
+        expect(approvals.of(group)).toEqual(notReady);
+        await connect(group);
+        expect(calls.at(-1)).toEqual({ key: `POST ${path(group)}`, body: { setup: true } });
+      }
+      createdGroup.clear(film);
+      expect(createdGroup.get('groups')?.did).toBe(trip);
+    });
+  });
+
   it('a created group without a url is not ready', async () => {
     serve({ 'POST /api/groups': { json: { group: trip } } });
     start();
@@ -343,14 +478,14 @@ describe('a new group', () => {
     connected = [trip];
     start();
     await waitFor(() => expect(approvals.of(trip)).toMatchObject({ kind: 'connected' }));
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
   });
 
   it('ignores a group stored by the version before', () => {
     sessionStorage.setItem('afterm.createdGroup', JSON.stringify({ did: trip, name: 'Trip', from: 'groups' }));
     serve();
     start();
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
     expect(approvals.of(trip)).toBeUndefined();
   });
 
@@ -363,9 +498,9 @@ describe('a new group', () => {
     expect(createdGroup.get('new')?.did).toBe(trip);
     expect(createdGroup.get('groups')).toBeNull();
     createdGroup.clear(film);
-    expect(createdGroup.any()?.did).toBe(trip);
+    expect(createdGroup.find(trip)?.did).toBe(trip);
     createdGroup.clear(trip);
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
   });
 });
 
@@ -472,7 +607,7 @@ describe('in the app', () => {
     await screen.findByRole('button', { name: 'Sign out' });
     await create();
     await connect(film);
-    expect(createdGroup.any()).not.toBeNull();
+    expect(createdGroup.list()).toHaveLength(1);
     // Still being created when the person signs out: the next one must not find it.
     const answerCreate = hold('POST /api/groups');
     let pending!: Promise<string>;
@@ -481,12 +616,12 @@ describe('in the app', () => {
     await connect(film);
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await screen.findByRole('button', { name: /sign in/i });
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
     expect(FakeChannel.all.size).toBe(0);
     await answerCreate({ group: trip, url: HOST });
     await answerConnect({ url: HOST });
     await pending;
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
     expect(tabs.slice(-2).map((t) => t.closed)).toEqual([true, true]);
   });
 
@@ -495,6 +630,6 @@ describe('in the app', () => {
     app({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
     render(<App />);
     await screen.findByRole('button', { name: /sign in/i });
-    expect(createdGroup.any()).toBeNull();
+    expect(createdGroup.list()).toEqual([]);
   });
 });
