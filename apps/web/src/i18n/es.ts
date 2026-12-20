@@ -158,6 +158,21 @@ export const es: Dict = {
     footnote: 'Conectar te lleva al servidor del grupo para ingresar, y después te trae de vuelta.',
     nothingAdded: 'No se agrega nada al grupo.'
   },
+  approval: {
+    taking: (host: string) => `Te estamos llevando a ${host}…`,
+    takingUnnamed: 'Te estamos llevando al servidor del grupo…',
+    connected: (name: string) => `${name} quedó conectado`,
+    connectedUnnamed: 'Tu grupo quedó conectado',
+    notConnected: 'El grupo no quedó conectado',
+    closeTab: 'Podés cerrar esta pestaña.',
+    seeAfterm: 'Volvé a Afterm.at para probar de nuevo.',
+    goTo: 'Ir a Afterm.at',
+    waiting: 'Esperando que lo apruebes en la otra pestaña',
+    openAgain: 'Abrir de nuevo',
+    cancel: 'Cancelar',
+    blocked: 'Tu navegador bloqueó la pestaña nueva.',
+    openHost: 'Abrir el servidor del grupo'
+  },
   found: {
     offerTitle: 'Encontrá tus grupos en otros servidores',
     offerText:
