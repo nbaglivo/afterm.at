@@ -36,6 +36,8 @@ This replaces the "Listing groups automatically" non-goal of
 
 ## What people see
 
+Superseded by `2026-12-20-welcome-and-manage-groups-design.md`: the offer and results now live in the welcome screen and on Manage groups. What follows is how they first looked.
+
 ### The offer
 
 Under the group cards on Home, until the person answers:

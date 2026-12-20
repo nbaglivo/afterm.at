@@ -65,5 +65,20 @@ harbor.test (password `password`).
     6. Optional: the browser-based MCP Inspector sends an `Origin` header, and
        `/mcp` refuses any Origin other than the app's own. Use the Inspector's
        proxy mode, which works because the proxy sends no `Origin` header, or rely on claude.ai and ChatGPT.
+11. **The welcome screen finds, connects and starts groups.** Needs a
+    `DIRECTORY_URL` and a group on another host.
+    1. Sign in as an account that has never seen it: the welcome screen opens
+       over Home, with "Find your groups" first.
+    2. Press "Find my groups": it shows the search, then the groups found. Press
+       Connect on one, approve at its host, and the dialog returns to the groups
+       found with that group marked connected.
+    3. Go to step 2, "Connect a group" and enter a handle. Cancel at the host:
+       the step says which group isn't connected, with "Try again".
+    4. Press "Start a new group", give it a name and handle, and approve at the
+       host. The step says the group is ready. Go Back from the host instead: it
+       says the group was created but isn't connected, and "Try again" never
+       makes a second one.
+    5. Finish: the dialog closes on Home with the new groups. Reload: it does
+       not show again. Manage groups at `/groups` still lists them.
 
 Also confirm the storage README's "Not yet verified live" items.

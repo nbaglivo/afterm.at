@@ -1030,6 +1030,19 @@ describe('privacy policy', () => {
     expect((await screen.findByRole('link', { name: 'Privacy' })).getAttribute('href')).toBe('/privacy');
   });
 
+  it('the privacy page covers the welcome screen', async () => {
+    browserLanguages(['en-US']);
+    at('/privacy');
+    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Privacy policy' })).toBeTruthy();
+    expect(document.body.textContent).toContain('in the welcome screen, on Manage groups or in Settings.');
+    expect(document.body.textContent).toContain('That you have seen the welcome screen, and when.');
+    fireEvent.click(screen.getByRole('button', { name: 'Español' }));
+    expect(document.body.textContent).toContain('en la pantalla de bienvenida, en Administrar grupos o en Ajustes.');
+    expect(document.body.textContent).toContain('Que viste la pantalla de bienvenida, y cuándo.');
+  });
+
   it('privacy policy mentions servers and traces', async () => {
     browserLanguages(['es-AR']);
     at('/privacy');
