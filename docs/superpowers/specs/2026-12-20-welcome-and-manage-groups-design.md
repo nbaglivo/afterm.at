@@ -93,6 +93,8 @@ That can't happen inside the dialog, so the browser goes there and comes back.
 - Step 1 is left out if the search was already answered or isn't available; step 3 if
   an assistant is connected. If only step 2 is left and the person has groups, nothing
   shows.
+- Coming back from a group's host always keeps the step the person left, so connecting a
+  group in step 1 returns to the groups found, though the search is answered by then.
 - If what it needs to know can't be loaded, it stays closed for that visit.
 
 ## Manage groups
@@ -163,7 +165,8 @@ opens and says what went wrong. A group started from here opens its own page, as
   - `PUT /api/welcome` marks it seen. Repeating it changes nothing.
 - **Marking:** sent when the screen is finished or closed, without making the person
   wait. If it fails, the screen may show once more. Going to a group's host doesn't count as
-  closing it. A reload midway shows it again, without the steps already answered.
+  closing it. A plain reload midway
+  shows it again, without the steps already answered.
 - **Sign-in return:** the sign-in state records where it began: `groups` for Manage groups,
   or `welcome` with the step. The callback returns to `/groups`, or to Home with the dialog
   at that step, with the same outcomes Home has now. Only known values are accepted.
