@@ -564,7 +564,7 @@ describe('adding groups in the dialog', () => {
     const calls = mock({ ...lookup(ski), [connectKey(ski.did)]: { json: { url: 'https://pds.test/authorize' } } });
     render(<App />);
     expect(await step('Connect a group')).toBeTruthy();
-    expect(await screen.findByText('Ski trip was created, but it isn’t connected yet.')).toBeTruthy();
+    expect(await screen.findByText('Ski trip was created, but it isn’t ready yet.')).toBeTruthy();
     press('Try again');
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
     expect(posts(calls)).toEqual([{ key: connectKey(ski.did), body: { from: 'welcome-add', setup: true } }]);
@@ -594,7 +594,7 @@ describe('adding groups in the dialog', () => {
 
   it.each([
     ['find', 'groupSignIn', 'You didn’t finish signing in to the group’s host, so it isn’t connected.'],
-    ['add', 'groupNotReady', 'Your new group was created, but it isn’t connected yet.'],
+    ['add', 'groupNotReady', 'Your new group was created, but it isn’t ready yet.'],
     ['add', 'group', 'Setting up the group did not work. Try again.']
   ])('names no group this tab did not send: %s %s', async (from, code, text) => {
     comeBack(`welcome=${from}&error=${code}&group=did:web:evil.example&connected=did:web:evil.example`, trip.did);
@@ -642,7 +642,7 @@ describe('adding groups in the dialog', () => {
     press('Create a group');
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
     act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
-    const text = screen.getByText('Ski trip was created, but it isn’t connected yet.');
+    const text = screen.getByText('Ski trip was created, but it isn’t ready yet.');
     expect(document.activeElement!.contains(text)).toBe(true);
     expect(document.activeElement).not.toBe(document.body);
     press('Try again');

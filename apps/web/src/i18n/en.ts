@@ -159,8 +159,9 @@ export const en = {
     unfinished: (host: string, name: string) => `You didn’t finish signing in to ${host}, so ${name} isn’t connected.`,
     tryAgain: 'Try again',
     notMember: (name: string) => `You’re not in ${name}.`,
-    notReady: (name: string) => `${name} was created, but it isn’t connected yet.`,
-    footnote: 'Connect takes you to the group’s host to sign in, then back here. Nothing is added to the group.'
+    notReady: (name: string) => `${name} was created, but it isn’t ready yet.`,
+    footnote: 'Connect takes you to the group’s host to sign in, then back here.',
+    nothingAdded: 'Nothing is added to the group.'
   },
   found: {
     offerTitle: 'Find your groups on other hosts',
@@ -606,7 +607,7 @@ export const en = {
     LoginFailed: 'Signing in did not work. Try again.',
     GroupFailed: 'Setting up the group did not work. Try again.',
     GroupSignIn: 'You didn’t finish signing in to the group’s host, so it isn’t connected.',
-    GroupNotReady: 'Your new group was created, but it isn’t connected yet.',
+    GroupNotReady: 'Your new group was created, but it isn’t ready yet.',
     InternalError: 'Something went wrong. Try again.',
     AuthRequired: 'Your session ended. Sign in again.',
     InvalidName: 'Give the group a name of up to 64 characters',

@@ -150,7 +150,7 @@ describe('manage groups', () => {
   it.each([
     ['notMember', 'You’re not in Trip.', null],
     ['groupSignIn', 'You didn’t finish signing in to pds.test, so Trip isn’t connected.', { from: 'groups' }],
-    ['groupNotReady', 'Trip was created, but it isn’t connected yet.', { from: 'groups', setup: true }]
+    ['groupNotReady', 'Trip was created, but it isn’t ready yet.', { from: 'groups', setup: true }]
   ])('opens the connect tile with what went wrong: %s', async (code, text, retry) => {
     sessionStorage.setItem('afterm.connecting', trip.did);
     at(`/groups?error=${code}&group=${encodeURIComponent(trip.did)}`);
@@ -180,7 +180,7 @@ describe('manage groups', () => {
   it.each([
     ['notMember', 'You are not a member of this group.', null],
     ['groupSignIn', 'You didn’t finish signing in to the group’s host, so it isn’t connected.', null],
-    ['groupNotReady', 'Your new group was created, but it isn’t connected yet.', null],
+    ['groupNotReady', 'Your new group was created, but it isn’t ready yet.', null],
     ['groupSignIn', 'You didn’t finish signing in to the group’s host, so it isn’t connected.', trip.did]
   ])('names no group this tab did not try to connect: %s', async (code, banner, tried) => {
     if (tried) sessionStorage.setItem('afterm.connecting', tried);

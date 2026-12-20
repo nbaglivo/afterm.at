@@ -154,8 +154,9 @@ export const es: Dict = {
     unfinished: (host: string, name: string) => `No terminaste de ingresar en ${host}, así que ${name} no quedó conectado.`,
     tryAgain: 'Probá de nuevo',
     notMember: (name: string) => `No estás en ${name}.`,
-    notReady: (name: string) => `${name} se creó, pero todavía no está conectado.`,
-    footnote: 'Conectar te lleva al servidor del grupo para ingresar, y después te trae de vuelta. No se agrega nada al grupo.'
+    notReady: (name: string) => `${name} se creó, pero todavía no está listo.`,
+    footnote: 'Conectar te lleva al servidor del grupo para ingresar, y después te trae de vuelta.',
+    nothingAdded: 'No se agrega nada al grupo.'
   },
   found: {
     offerTitle: 'Encontrá tus grupos en otros servidores',
@@ -611,7 +612,7 @@ export const es: Dict = {
     LoginFailed: 'No se pudo ingresar. Probá de nuevo.',
     GroupFailed: 'No se pudo preparar el grupo. Probá de nuevo.',
     GroupSignIn: 'No terminaste de ingresar en el servidor del grupo, así que no quedó conectado.',
-    GroupNotReady: 'Tu grupo nuevo se creó, pero todavía no está conectado.',
+    GroupNotReady: 'Tu grupo nuevo se creó, pero todavía no está listo.',
     InternalError: 'Algo salió mal. Probá de nuevo.',
     AuthRequired: 'Tu sesión terminó. Volvé a ingresar.',
     InvalidName: 'Ponele al grupo un nombre de hasta 64 caracteres',

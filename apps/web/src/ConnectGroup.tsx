@@ -127,6 +127,10 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
 
   const known = redirect && (found?.did === redirect.group ? found : groups.find((g) => g.did === redirect.group));
 
+  // Finishing a new group writes its first setup to it.
+  const target = redirect?.group ?? found?.did;
+  const settingUp = target !== undefined && connectOptions(target, initial).setup === true;
+
   return (
     <>
       {homeDomain && <p className="small-note">{t.tiles.automatic(homeDomain)}</p>}
@@ -160,7 +164,10 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
         )}
         {connectError !== null && <p className="error">{errorText(t, connectError)}</p>}
       </div>
-      <p className="small-note">{t.tiles.footnote}</p>
+      <p className="small-note">
+        {t.tiles.footnote}
+        {!settingUp && ` ${t.tiles.nothingAdded}`}
+      </p>
     </>
   );
 }
