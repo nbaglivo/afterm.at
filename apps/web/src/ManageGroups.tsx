@@ -1,51 +1,42 @@
 import { useEffect, useId, useState } from 'react';
 import { type GroupInfo, type GroupSummary, api } from './api.ts';
+import { useApprovals } from './approvals.tsx';
+import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Button, Link, PageHead } from './bits.tsx';
-import { connecting, readSignIn, useConnect } from './connect.ts';
-import { type TilesInitial, connectInitial, connectOptions } from './ConnectGroup.tsx';
 import { FoundGroups } from './FoundGroups.tsx';
 import { GroupTiles } from './GroupTiles.tsx';
 import { DOT, monthStart, pick } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { Bone } from './Skeleton.tsx';
-import { errorText, useRedirectError, useT } from './i18n/index.tsx';
-
-/** Where a group sign-in left the browser: `?connected=` or `?group=`. */
-const BACK = ['connected', 'group'] as const;
+import { errorText, useT } from './i18n/index.tsx';
 
 /** Finding, starting and connecting groups, then the person's groups with their settings. */
 export function ManageGroups() {
   const t = useT();
-  const failed = useRedirectError(BACK);
-  const [back] = useState(() => readSignIn(location.search ?? ''));
-  useEffect(connecting.clear, []);
-  // A group sign-in that went wrong is told in the connect tile, not in a banner, when this tab started
-  // it for that group; otherwise the banner names no group.
-  const initial = connectInitial(failed, back.group);
+  const { revision } = useApprovals();
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [summary, setSummary] = useState<GroupSummary[]>([]);
   const [error, setError] = useState<unknown>(null);
 
+  // Again when a group connects, keeping what shows until the answer comes.
   useEffect(() => {
-    api.groups().then((r) => setGroups(r.groups), setError);
+    api.groups().then((r) => {
+      setGroups(r.groups);
+      setError(null);
+    }, setError);
     // Only for the number of people: without it, the rows leave that out.
     api.summary(monthStart()).then((r) => setSummary(r.groups), () => {});
-  }, []);
+  }, [revision]);
 
   return (
     <div className="narrow stack">
       <PageHead crumbs={<><Link to={paths.home}>{t.common.overview}</Link> / {t.manage.title}</>} title={t.manage.title} />
-      {failed && !initial && (
-        <p className="card banner error" role="alert">
-          {t.errors[failed]}
-        </p>
-      )}
       <FoundGroups />
-      <GroupTiles groups={groups ?? []} initial={initial} />
+      <GroupTiles groups={groups ?? []} />
       <section className="stack-sm">
         <h2 className="display md">{t.home.yourGroups}</h2>
-        {error !== null ? (
+        {error !== null && groups === null ? (
           <p className="error" role="alert">
             {errorText(t, error)}
           </p>
@@ -54,69 +45,56 @@ export function ManageGroups() {
         ) : groups.length === 0 ? (
           <p className="muted">{t.home.noGroups}</p>
         ) : (
-          <GroupRows groups={groups} summary={summary} connected={back.connected} initial={initial} />
+          <ul className="card manage-list">
+            {groups.map((g, i) => (
+              <GroupRow key={g.did} group={g} index={i} people={summary.find((s) => s.did === g.did)?.members} />
+            ))}
+          </ul>
         )}
       </section>
     </div>
   );
 }
 
-/** A row per group; `connected` is the one that was just connected. */
-function GroupRows({
-  groups,
-  summary,
-  connected,
-  initial
-}: {
-  groups: GroupInfo[];
-  summary: GroupSummary[];
-  connected?: string;
-  initial?: TilesInitial;
-}) {
+/** A group with its settings, or Connect and how its approval goes. One connected here is marked in place. */
+function GroupRow({ group: g, index, people }: { group: GroupInfo; index: number; people?: number }) {
   const t = useT();
   const id = useId();
-  const { busy, error, connect } = useConnect('groups');
+  const { of, connect } = useApprovals();
+  const approval = of(g.did)?.kind;
+  const keep = useKeptFocus<HTMLLIElement>(approval);
+  const isNew = approval === 'connected';
+  const action = { id: `${id}-action`, 'aria-labelledby': `${id}-action ${id}-name` };
   return (
-    <>
-      <ul className="card manage-list">
-        {groups.map((g, i) => {
-          const people = summary.find((s) => s.did === g.did)?.members;
-          const isNew = g.did === connected && g.connected !== false;
-          const action = { id: `${id}-action-${i}`, 'aria-labelledby': `${id}-action-${i} ${id}-name-${i}` };
-          return (
-            <li key={g.did} className={isNew ? 'manage-row new card-rise' : 'manage-row'}>
-              <span className="manage-swatch" style={{ background: pick(DOT, i) }} />
-              <span className="group-preview-text">
-                <strong id={`${id}-name-${i}`}>{groupName(g)}</strong>
-                {people !== undefined && <span className="small-note">{t.home.people(people)}</span>}
-                {isNew && <span className="small-note ok">{t.found.connected}</span>}
-              </span>
-              {g.connected === false ? (
-                <Button
-                  type="button"
-                  {...action}
-                  className="btn btn-dark btn-sm"
-                  busy={busy === g.did}
-                  disabled={busy !== null}
-                  onClick={() => connect(g.did, connectOptions(g.did, initial))}
-                >
-                  {t.tiles.connectButton}
-                </Button>
-              ) : (
-                <Link {...action} to={paths.groupSettings(g.did)} className="btn btn-soft btn-sm">
-                  {t.manage.settings}
-                </Link>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {error !== null && (
-        <p className="error" role="alert">
-          {errorText(t, error)}
-        </p>
+    <li {...keep} tabIndex={-1} className={isNew ? 'manage-row approval-row new' : 'manage-row approval-row'}>
+      <span className="manage-swatch" style={{ background: pick(DOT, index) }} />
+      <span className="group-preview-text">
+        <strong id={`${id}-name`}>{groupName(g)}</strong>
+        {people !== undefined && <span className="small-note">{t.home.people(people)}</span>}
+      </span>
+      {isNew || (g.connected !== false && !approval) ? (
+        <Link {...action} to={paths.groupSettings(g.did)} className="btn btn-soft btn-sm">
+          {t.manage.settings}
+        </Link>
+      ) : (
+        !approval && (
+          <Button
+            type="button"
+            {...action}
+            className="btn btn-dark btn-sm"
+            // In the press itself, or the browser blocks the new tab.
+            onClick={() => connect(g.did)}
+          >
+            {t.tiles.connectButton}
+          </Button>
+        )
       )}
-    </>
+      {/* Read out as it changes: how its approval goes, and that it connected. */}
+      <div className="approval-slot" aria-live="polite">
+        {isNew && <span className="small-note ok">{t.found.connected}</span>}
+        <ApprovalStatus group={g} nameId={`${id}-name`} />
+      </div>
+    </li>
   );
 }
 

@@ -2,7 +2,7 @@ import { type ReactNode, useId, useState } from 'react';
 import type { GroupInfo } from './api.ts';
 import { Fold } from './bits.tsx';
 import { createdGroup } from './connect.ts';
-import { ConnectGroup, type TilesInitial } from './ConnectGroup.tsx';
+import { ConnectGroup } from './ConnectGroup.tsx';
 import { CreateGroupForm } from './CreateGroupForm.tsx';
 import { useT } from './i18n/index.tsx';
 
@@ -12,9 +12,9 @@ type Kind = 'create' | 'connect';
  * Two tiles side by side: start a new group, or connect one. Opening one folds the other away. A group
  * created here but not finished opens the first.
  */
-export function GroupTiles({ groups, initial }: { groups: GroupInfo[]; initial?: TilesInitial }) {
+export function GroupTiles({ groups }: { groups: GroupInfo[] }) {
   const t = useT();
-  const [open, setOpen] = useState<Kind | null>(() => initial?.open ?? (createdGroup.get('groups') ? 'create' : null));
+  const [open, setOpen] = useState<Kind | null>(() => (createdGroup.get('groups') ? 'create' : null));
   const toggle = (kind: Kind) => setOpen((o) => (o === kind ? null : kind));
   return (
     <div className="tiles-row">
@@ -22,7 +22,7 @@ export function GroupTiles({ groups, initial }: { groups: GroupInfo[]; initial?:
         <CreateGroupForm className="add-form" from="groups" />
       </Tile>
       <Tile label={t.tiles.connect} hint={t.tiles.connectHint} tone="var(--lav)" open={open === 'connect'} gone={open === 'create'} onToggle={() => toggle('connect')}>
-        <ConnectGroup groups={groups} from="groups" initial={initial} />
+        <ConnectGroup groups={groups} offerOpen />
       </Tile>
     </div>
   );

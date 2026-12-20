@@ -1,7 +1,10 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { ApiError, type GroupView, api, go } from './api.ts';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, type GroupView, api } from './api.ts';
+import { useApprovals } from './approvals.tsx';
+import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Button } from './bits.tsx';
-import { createdGroup } from './connect.ts';
+import { createdGroup as createdBefore } from './connect.ts';
+import { createdGroup } from './created-group.ts';
 import { PageSkeleton } from './Skeleton.tsx';
 import { errorText, useT } from './i18n/index.tsx';
 
@@ -11,8 +14,9 @@ export function useGroup(group: string) {
   const reload = useCallback(() => {
     api.group(group).then(
       (v) => {
-        // It opens, so there is nothing left to finish.
-        createdGroup.clear(group);
+        // It opens, so there is nothing left to finish, unless its setup isn't done, which only the new tab can tell.
+        createdBefore.clear(group);
+        if (!createdGroup.find(group)?.unready) createdGroup.clear(group);
         setView(v);
         setError(null);
       },
@@ -20,27 +24,36 @@ export function useGroup(group: string) {
     );
   }, [group]);
   useEffect(reload, [reload]);
+  // Loads again once it is connected here.
+  const connected = useApprovals().of(group)?.kind === 'connected';
+  const was = useRef(connected);
+  useEffect(() => {
+    if (connected && !was.current) reload();
+    was.current = connected;
+  }, [connected, reload]);
   return { view, error, reload };
 }
 
-/** Renders the group's page once it loads, or what stands in the way. */
+/** Connects the group in a new tab, and tells how that goes in place. */
 function ConnectButton({ group }: { group: string }) {
   const t = useT();
-  const [busy, setBusy] = useState(false);
+  const { of, connect } = useApprovals();
+  const approval = of(group)?.kind;
+  const keep = useKeptFocus<HTMLDivElement>(approval);
   return (
-    <Button
-      className="btn btn-dark"
-      busy={busy}
-      onClick={() => {
-        setBusy(true);
-        api.connect(group).then((r) => go(r.url), () => setBusy(false));
-      }}
-    >
-      {t.group.connect}
-    </Button>
+    <div {...keep} tabIndex={-1} className="approval-place" aria-live="polite">
+      {!approval && (
+        // In the press itself, or the browser blocks the new tab.
+        <Button className="btn btn-dark" onClick={() => connect(group)}>
+          {t.group.connect}
+        </Button>
+      )}
+      <ApprovalStatus group={{ did: group }} />
+    </div>
   );
 }
 
+/** Renders the group's page once it loads, or what stands in the way. */
 export function GroupGate({
   group,
   state,

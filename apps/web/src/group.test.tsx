@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
-import { mockApi } from './test-util.ts';
+import { fakeTabs, mockApi } from './test-util.ts';
 
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -106,6 +106,34 @@ describe('group page', () => {
     const balances = await screen.findByRole('complementary', { name: /balances/i });
     expect(within(balances).getByText('All square')).toBeTruthy();
     expect(within(balances).getByText('carol pays bob')).toBeTruthy();
+  });
+});
+
+describe('a group not connected yet', () => {
+  it('loads when it connects', async () => {
+    const tabs = fakeTabs();
+    let connected = false;
+    const calls = mockApi(
+      routes({
+        'GET /api/groups': () => ({ json: { groups: [{ did: group, displayName: 'Trip', connected }] } }),
+        [`GET ${G}`]: () => (connected ? { json: view } : { status: 403, json: { error: 'NotConnected' } }),
+        [`POST ${G}/connect`]: { json: { url: 'https://pds.test/auth' } }
+      })
+    );
+    render(<App />);
+    const connect = await screen.findByRole('button', { name: 'Connect' });
+    connect.focus();
+    fireEvent.click(connect);
+    expect(await screen.findByText('Waiting for you to approve it in the other tab')).toBeTruthy();
+    expect(screen.getByText('Waiting for you to approve it in the other tab').closest('[aria-live="polite"]')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open again' })));
+    expect(tabs.tabs.sent).toEqual(['https://pds.test/auth']);
+    expect(calls.find((c) => c.key === `POST ${G}/connect`)!.body).toEqual({});
+    expect(assign).not.toHaveBeenCalled();
+    connected = true;
+    await act(async () => tabs.tell({ group }));
+    expect(await screen.findByRole('complementary', { name: /balances/i })).toBeTruthy();
+    expect(calls.filter((c) => c.key === `GET ${G}`)).toHaveLength(2);
   });
 });
 

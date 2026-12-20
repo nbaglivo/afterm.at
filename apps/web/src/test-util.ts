@@ -29,3 +29,48 @@ export function mockApi(routes: Record<string, Route>) {
   vi.stubGlobal('fetch', fetch);
   return calls;
 }
+
+type Tab = { opener: unknown; closed: boolean; close: () => void; location: { replace: (url: string) => void } };
+
+/**
+ * The browser around the app: `window.open`, which a test can make return nothing as a blocker does, and
+ * the channel the new tab tells the other tabs on. `opened` and `sent` are what the tabs were asked.
+ */
+export function fakeTabs() {
+  const tabs = { blocked: false, opened: [] as string[], sent: [] as string[] };
+  vi.stubGlobal(
+    'open',
+    vi.fn((url: string) => {
+      tabs.opened.push(url);
+      if (tabs.blocked) return null;
+      const tab: Tab = {
+        opener: window,
+        closed: false,
+        close: () => void (tab.closed = true),
+        location: { replace: (to) => void tabs.sent.push(to) }
+      };
+      return tab;
+    })
+  );
+  const channels = new Set<{ name: string; onmessage: ((e: { data: unknown }) => void) | null }>();
+  vi.stubGlobal(
+    'BroadcastChannel',
+    class {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      readonly name: string;
+      constructor(name: string) {
+        this.name = name;
+        channels.add(this);
+      }
+      postMessage() {}
+      close() {
+        channels.delete(this);
+      }
+    }
+  );
+  /** What the new tab tells, as `/connected` does. */
+  const tell = (outcome: { group: string; problem?: string }) => {
+    for (const c of channels) if (c.name === 'afterm.groups') c.onmessage?.({ data: outcome });
+  };
+  return { tabs, tell };
+}

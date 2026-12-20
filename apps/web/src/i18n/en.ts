@@ -125,7 +125,7 @@ export const en = {
     findText: 'Groups can live on different hosts. We can look for yours and bring them here.',
     asking: 'We’re asking the other hosts. This can take up to 15 seconds.',
     keepGoing: 'Keep going while we look',
-    foundText: 'Connect the ones you want here. Each opens its host to sign in, then brings you back.',
+    foundText: 'Connect the ones you want here. Each opens its host in a new tab, for you to approve.',
     noneText: 'You can start one, or connect one with its handle, in the next step.',
     addTitle: 'Add a group',
     addAgainTitle: 'Add another group?',
@@ -160,7 +160,7 @@ export const en = {
     tryAgain: 'Try again',
     notMember: (name: string) => `You’re not in ${name}.`,
     notReady: (name: string) => `${name} was created, but it isn’t ready yet.`,
-    footnote: 'Connect takes you to the group’s host to sign in, then back here.',
+    footnote: 'Connect opens the group’s host in a new tab, for you to approve.',
     nothingAdded: 'Nothing is added to the group.'
   },
   approval: {

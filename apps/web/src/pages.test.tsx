@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
-import { memoryStorage, mockApi } from './test-util.ts';
+import { fakeTabs, memoryStorage, mockApi } from './test-util.ts';
 
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -362,9 +362,19 @@ describe('handle suggestions', () => {
 
 describe('overview', () => {
   it('adds up my balances across groups, shows each group, and accepts an invite', async () => {
-    mockApi({
+    const tabs = fakeTabs();
+    let accepted = false;
+    const calls = mockApi({
       'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
-      'GET /api/groups': { json: { groups: [{ did: group, displayName: 'Trip' }, { did: 'did:plc:flat', displayName: 'Flat' }] } },
+      'GET /api/groups': () => ({
+        json: {
+          groups: [
+            { did: group, displayName: 'Trip' },
+            { did: 'did:plc:flat', displayName: 'Flat' },
+            ...(accepted ? [{ did: 'did:plc:other', handle: 'hikers.groups.test', connected: true }] : [])
+          ]
+        }
+      }),
       [`GET /api/summary?since=${encodeURIComponent(monthStart())}`]: {
         json: {
           groups: [
@@ -389,7 +399,38 @@ describe('overview', () => {
     expect(screen.getByRole('link', { name: /settle up/i }).getAttribute('href')).toBe(`/groups/${encodeURIComponent(group)}/settle`);
     expect(await screen.findByText(/Come!/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /accept/i }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/connect'));
+    const invite = screen.getByText(/Come!/).closest('li')!;
+    expect(await within(invite).findByText('Waiting for you to approve it in the other tab')).toBeTruthy();
+    expect(within(invite).getByText('Waiting for you to approve it in the other tab').closest('[aria-live="polite"]')).toBeTruthy();
+    expect(within(invite).queryByRole('button', { name: /accept/i })).toBeNull();
+    expect(tabs.tabs.sent).toEqual(['https://host.test/connect']);
+    expect(calls.filter((c) => c.key.startsWith('POST'))).toEqual([{ key: 'POST /api/invites/did%3Aplc%3Aother/accept', body: {} }]);
+    expect(assign).not.toHaveBeenCalled();
+    accepted = true;
+    await act(async () => tabs.tell({ group: 'did:plc:other' }));
+    await waitFor(() => expect(new URL(document.URL).pathname).toBe('/groups/did%3Aplc%3Aother'));
+  });
+
+  it('accepting opens the group’s page only if the person is still on Home', async () => {
+    const tabs = fakeTabs();
+    let accepted = false;
+    const invite = { group: { did: 'did:plc:other', displayName: 'Hikers' }, createdAt: '' };
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': () => ({ json: { groups: accepted ? [{ did: 'did:plc:other', connected: true }] : [] } }),
+      'GET /api/invites': { json: { invites: [invite] } },
+      'POST /api/invites/did%3Aplc%3Aother/accept': { json: { url: 'https://host.test/connect' } }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /accept/i }));
+    await screen.findByText('Waiting for you to approve it in the other tab');
+    at('/settings');
+    act(() => window.dispatchEvent(new PopStateEvent('popstate')));
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    accepted = true;
+    await act(async () => tabs.tell({ group: 'did:plc:other' }));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(new URL(document.URL).pathname).toBe('/settings');
   });
 
   it('shows placeholders, not an empty overview, while the summary loads', async () => {
@@ -576,6 +617,7 @@ describe('group page', () => {
 
   it('offers to connect when the user has no group session yet', async () => {
     here();
+    const tabs = fakeTabs();
     mockApi({
       ...base,
       [`GET /api/groups/${encodeURIComponent(group)}`]: { status: 403, json: { error: 'NotConnected' } },
@@ -583,7 +625,9 @@ describe('group page', () => {
     });
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /^connect$/i }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://host.test/c'));
+    expect(await screen.findByText('Waiting for you to approve it in the other tab')).toBeTruthy();
+    expect(tabs.tabs.sent).toEqual(['https://host.test/c']);
+    expect(assign).not.toHaveBeenCalled();
   });
 });
 

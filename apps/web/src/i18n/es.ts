@@ -120,7 +120,7 @@ export const es: Dict = {
     findText: 'Los grupos pueden estar en distintos servidores. Podemos buscar los tuyos y traerlos acá.',
     asking: 'Les estamos preguntando a los otros servidores. Puede tardar hasta 15 segundos.',
     keepGoing: 'Seguir mientras buscamos',
-    foundText: 'Conectá los que quieras tener acá. Cada uno abre su servidor para que ingreses, y después te trae de vuelta.',
+    foundText: 'Conectá los que quieras tener acá. Cada uno abre su servidor en una pestaña nueva, para que lo apruebes.',
     noneText: 'Podés crear uno, o conectar uno con su handle, en el próximo paso.',
     addTitle: 'Agregá un grupo',
     addAgainTitle: '¿Querés agregar otro grupo?',
@@ -155,7 +155,7 @@ export const es: Dict = {
     tryAgain: 'Probá de nuevo',
     notMember: (name: string) => `No estás en ${name}.`,
     notReady: (name: string) => `${name} se creó, pero todavía no está listo.`,
-    footnote: 'Conectar te lleva al servidor del grupo para ingresar, y después te trae de vuelta.',
+    footnote: 'Conectar abre el servidor del grupo en una pestaña nueva, para que lo apruebes.',
     nothingAdded: 'No se agrega nada al grupo.'
   },
   approval: {
