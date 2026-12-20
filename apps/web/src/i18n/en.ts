@@ -163,6 +163,21 @@ export const en = {
     footnote: 'Connect takes you to the group’s host to sign in, then back here.',
     nothingAdded: 'Nothing is added to the group.'
   },
+  approval: {
+    taking: (host: string) => `Taking you to ${host}…`,
+    takingUnnamed: 'Taking you to the group’s host…',
+    connected: (name: string) => `${name} is connected`,
+    connectedUnnamed: 'Your group is connected',
+    notConnected: 'The group isn’t connected',
+    closeTab: 'You can close this tab.',
+    seeAfterm: 'Go back to Afterm.at to try again.',
+    goTo: 'Go to Afterm.at',
+    waiting: 'Waiting for you to approve it in the other tab',
+    openAgain: 'Open again',
+    cancel: 'Cancel',
+    blocked: 'Your browser blocked the new tab.',
+    openHost: 'Open the group’s host'
+  },
   found: {
     offerTitle: 'Find your groups on other hosts',
     offerText:

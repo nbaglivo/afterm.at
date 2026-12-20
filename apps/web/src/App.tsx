@@ -3,9 +3,11 @@ import { Authorize } from './Authorize.tsx';
 import { AddExpense, PickGroup } from './AddExpense.tsx';
 import { Assistants } from './Assistants.tsx';
 import { ApiError, type Me, api } from './api.ts';
+import { ApprovalsProvider, forgetApprovals } from './approvals.tsx';
 import { forgetSignIns } from './connect.ts';
 import { GroupSettings } from './GroupSettings.tsx';
 import { GroupPage } from './GroupPage.tsx';
+import { Connected, Connecting, Frame } from './GroupTab.tsx';
 import { Home } from './Home.tsx';
 import { I18nProvider, type Language, detectLanguage, pendingLanguage, useI18n } from './i18n/index.tsx';
 import { ItemPage } from './ItemPage.tsx';
@@ -27,6 +29,12 @@ export function App({ landing }: { landing?: Language }) {
       <Root landing={landing} />
     </I18nProvider>
   );
+}
+
+/** Nothing of who was signed in is left for the next person. */
+function forgetPerson() {
+  forgetSignIns();
+  forgetApprovals();
 }
 
 /** Signed in, the saved language wins over the browser's; signed out, the browser's. */
@@ -61,7 +69,7 @@ function Root({ landing }: { landing?: Language }) {
       },
       (e) => {
         // Not when the server couldn't say: the same person may still be signed in.
-        if (e instanceof ApiError && e.status === 401) forgetSignIns();
+        if (e instanceof ApiError && e.status === 401) forgetPerson();
         setMe(null);
       }
     );
@@ -71,14 +79,18 @@ function Root({ landing }: { landing?: Language }) {
   const signOut = (keep?: Language) => {
     if (keep) pendingLanguage.set(keep);
     return api.logout().finally(() => {
-      forgetSignIns();
+      forgetPerson();
       setLanguage(keep ?? detectLanguage());
       setMe(null);
     });
   };
 
-  if (me === undefined) return <Boot />;
   const route = routeOf(path, location.search);
+  if (me === undefined) {
+    // It needs no one's data, and may leave for the host before there is an answer.
+    if (route.page === 'connecting') return <Connecting />;
+    return route.page === 'connected' ? <Frame /> : <Boot />;
+  }
   if (route.page === 'privacy') return <Privacy />;
   if (route.page === 'support') return <Support />;
   if (route.page === 'assistants') return <Assistants />;
@@ -88,18 +100,22 @@ function Root({ landing }: { landing?: Language }) {
     return <Login signup={path === paths.signup} returnTo={returnTo} />;
   }
   if (route.page === 'authorize') return <Authorize request={route.request} />;
+  if (route.page === 'connecting') return <Connecting />;
+  if (route.page === 'connected') return <Connected />;
   return (
-    <Shell me={me} route={route} onSignOut={() => signOut()}>
-      {route.page === 'home' && <Home me={me.did} />}
-      {route.page === 'groups' && <ManageGroups />}
-      {route.page === 'newGroup' && <NewGroup />}
-      {route.page === 'settings' && <Settings me={me} onSignOut={signOut} />}
-      {route.page === 'addExpense' &&
-        (route.group ? <AddExpense key={route.group} group={route.group} me={me.did} /> : <PickGroup />)}
-      {route.page === 'group' && <GroupPage key={route.group} group={route.group} me={me.did} />}
-      {route.page === 'groupSettings' && <GroupSettings key={route.group} group={route.group} />}
-      {route.page === 'settle' && <SettleUp key={route.group} group={route.group} me={me.did} />}
-      {route.page === 'item' && <ItemPage key={route.uri} group={route.group} uri={route.uri} me={me.did} />}
-    </Shell>
+    <ApprovalsProvider>
+      <Shell me={me} route={route} onSignOut={() => signOut()}>
+        {route.page === 'home' && <Home me={me.did} />}
+        {route.page === 'groups' && <ManageGroups />}
+        {route.page === 'newGroup' && <NewGroup />}
+        {route.page === 'settings' && <Settings me={me} onSignOut={signOut} />}
+        {route.page === 'addExpense' &&
+          (route.group ? <AddExpense key={route.group} group={route.group} me={me.did} /> : <PickGroup />)}
+        {route.page === 'group' && <GroupPage key={route.group} group={route.group} me={me.did} />}
+        {route.page === 'groupSettings' && <GroupSettings key={route.group} group={route.group} />}
+        {route.page === 'settle' && <SettleUp key={route.group} group={route.group} me={me.did} />}
+        {route.page === 'item' && <ItemPage key={route.uri} group={route.group} uri={route.uri} me={me.did} />}
+      </Shell>
+    </ApprovalsProvider>
   );
 }

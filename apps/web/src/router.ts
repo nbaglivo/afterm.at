@@ -26,6 +26,9 @@ export const paths = {
   settings: '/settings',
   groups: '/groups',
   newGroup: '/groups/new',
+  /** The new tab, before a group's host and after it. */
+  connecting: '/connecting',
+  connected: '/connected',
   addExpense: (group?: string) => (group ? `${g(group)}/expenses/new` : '/expenses/new'),
   group: g,
   settle: (group: string) => `${g(group)}/settle`,
@@ -37,6 +40,8 @@ export type Route =
   | { page: 'home' }
   | { page: 'groups' }
   | { page: 'newGroup' }
+  | { page: 'connecting' }
+  | { page: 'connected' }
   | { page: 'settings' }
   | { page: 'addExpense'; group?: string }
   | { page: 'group'; group: string }
@@ -55,6 +60,8 @@ export function route(path: string, search = ''): Route {
   if (path === '/assistants' || path === '/assistants/') return { page: 'assistants' };
   if (path === '/groups' || path === '/groups/') return { page: 'groups' };
   if (path === '/groups/new') return { page: 'newGroup' };
+  if (path === '/connecting' || path === '/connecting/') return { page: 'connecting' };
+  if (path === '/connected' || path === '/connected/') return { page: 'connected' };
   if (path === '/settings' || path === '/settings/') return { page: 'settings' };
   if (path === '/expenses/new') return { page: 'addExpense' };
   const m = /^\/groups\/([^/]+)(?:\/(expenses\/new|settle|settings|items\/([^/]+)))?\/?$/.exec(path);

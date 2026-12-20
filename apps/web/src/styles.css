@@ -634,6 +634,10 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .landing .footer { margin-top: 4px; padding-top: 14px; }
 .promise-title { font: 600 20px var(--display); }
 .promise .muted { font-size: 15px; line-height: 1.5; }
+/* The tab that goes to a group's host and back */
+.group-tab > .panel { width: 100%; max-width: 520px; margin: 0 auto; align-items: flex-start; gap: 22px; overflow-wrap: anywhere; }
+.group-tab-wait { display: flex; align-items: center; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .group-tab .spinner { animation: none; } }
 @media (max-width: 640px) { .landing-hero { padding: 32px 24px; min-height: 0; } .landing-hero .hero-sky { display: none; } .landing .brand { font-size: 24px; } }
 
 /* Settings */
