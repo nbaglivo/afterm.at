@@ -101,12 +101,13 @@ export function errorText(t: Dict, err: unknown, overrides: Partial<Record<strin
 }
 
 /** Codes the backend's redirects put in `?error=`. */
-export type RedirectError = 'LoginFailed' | 'GroupFailed' | 'NotAMember' | 'GroupSignIn' | 'Error';
+export type RedirectError = 'LoginFailed' | 'GroupFailed' | 'NotAMember' | 'GroupSignIn' | 'GroupNotReady' | 'Error';
 const REDIRECT_ERRORS: Record<string, RedirectError> = {
   login: 'LoginFailed',
   group: 'GroupFailed',
   notMember: 'NotAMember',
-  groupSignIn: 'GroupSignIn'
+  groupSignIn: 'GroupSignIn',
+  groupNotReady: 'GroupNotReady'
 };
 
 /**

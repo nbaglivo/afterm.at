@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConnectGroup } from './ConnectGroup.tsx';
+import { CreateGroupForm } from './CreateGroupForm.tsx';
 import { GroupTiles } from './GroupTiles.tsx';
 import { memoryStorage } from './test-util.ts';
 
@@ -188,7 +190,7 @@ describe('group tiles', () => {
     expect(screen.getByText('The group host did not answer. Try again.')).toBeTruthy();
   });
 
-  it('connects from home', async () => {
+  it('connects from the tiles', async () => {
     fakeFetch({
       [lookupKey('flatmates.groups.example.com')]: found(flatmates, 'Flatmates'),
       [`POST /api/groups/${encodeURIComponent(flatmates)}/connect`]: { json: { url: 'https://pds.test/authorize' } }
@@ -200,8 +202,60 @@ describe('group tiles', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await settle();
     const post = calls.find((c) => c.key.startsWith('POST'))!;
-    expect(post).toEqual({ key: `POST /api/groups/${encodeURIComponent(flatmates)}/connect`, body: { from: 'home' } });
+    expect(post).toEqual({ key: `POST /api/groups/${encodeURIComponent(flatmates)}/connect`, body: { from: 'groups' } });
     expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
     expect(sessionStorage.getItem('afterm.connecting')).toBe(flatmates);
+  });
+
+  const connectKey = `POST /api/groups/${encodeURIComponent(flatmates)}/connect`;
+  const posts = () => calls.filter((c) => c.key.startsWith('POST'));
+
+  it('sends where it started', async () => {
+    fakeFetch({
+      [lookupKey('flatmates.groups.example.com')]: found(flatmates, 'Flatmates'),
+      [connectKey]: { json: { url: 'https://pds.test/authorize' } },
+      'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } }
+    });
+    const { unmount } = render(<ConnectGroup groups={[]} from="welcome-add" />);
+    type(screen.getByLabelText('Its handle or a link to it') as HTMLInputElement, 'flatmates.groups.example.com');
+    await advance(400);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await settle();
+    expect(posts()).toEqual([{ key: connectKey, body: { from: 'welcome-add' } }]);
+    expect(sessionStorage.getItem('afterm.connecting')).toBe(flatmates);
+    unmount();
+
+    render(<CreateGroupForm from="welcome-add" />);
+    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+    expect(posts().at(-1)).toEqual({ key: 'POST /api/groups', body: { name: 'Hikers', handle: 'hikers', from: 'welcome-add' } });
+    expect(assign).toHaveBeenLastCalledWith('https://pds.test/create');
+    expect(sessionStorage.getItem('afterm.connecting')).toBe(hikers);
+  });
+
+  it('starts a group from the tiles', async () => {
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
+    render(<GroupTiles groups={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new group' }));
+    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await settle();
+    expect(posts().map((c) => c.body)).toEqual([{ name: 'Hikers', handle: 'hikers', from: 'groups' }]);
+  });
+
+  it.each([
+    ['named', found(flatmates, 'Flatmates'), 'Flatmates was created, but it isn’t connected yet.'],
+    ['not found yet', { status: 404, json: { error: 'GroupNotFound' } }, 'Your new group was created, but it isn’t connected yet.']
+  ])('retries a new group without creating it again: %s', async (_, lookup, text) => {
+    fakeFetch({ [lookupKey(flatmates)]: lookup, [connectKey]: { json: { url: 'https://pds.test/authorize' } } });
+    render(<ConnectGroup groups={[]} from="welcome-add" initial={{ open: 'connect', error: 'GroupNotReady', group: flatmates }} />);
+    await settle();
+    expect(screen.getByText(text).closest('[aria-live="polite"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(posts()).toEqual([{ key: connectKey, body: { from: 'welcome-add', setup: true } }]);
+    expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
   });
 });

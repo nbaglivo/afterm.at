@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, go } from './api.ts';
+import { type From, api, go } from './api.ts';
 import { Button } from './bits.tsx';
+import { connecting } from './connect.ts';
 import { errorText, useT } from './i18n/index.tsx';
 
 /** A handle label from a name: lowercase ASCII letters and digits, joined by single hyphens. */
@@ -14,8 +15,11 @@ export const labelFrom = (name: string) =>
     .slice(0, 63)
     .replace(/-+$/, '');
 
-/** The new-group form; `className` replaces its pink card look, as inside the Home tile. */
-export function CreateGroupForm({ className = 'card card-pink form-card' }: { className?: string } = {}) {
+/**
+ * The new-group form. `className` replaces its pink card look, as inside a tile. `from` is where the
+ * group's sign-in returns to; without it, a new group opens its own page.
+ */
+export function CreateGroupForm({ className = 'card card-pink form-card', from }: { className?: string; from?: From } = {}) {
   const t = useT();
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
@@ -33,7 +37,9 @@ export function CreateGroupForm({ className = 'card card-pink form-card' }: { cl
     setBusy(true);
     setError(null);
     try {
-      go((await api.createGroup(name.trim(), handle)).url);
+      const { group, url } = await api.createGroup(name.trim(), handle, from);
+      connecting.set(group);
+      go(url);
     } catch (err) {
       setError(err);
       setBusy(false);
