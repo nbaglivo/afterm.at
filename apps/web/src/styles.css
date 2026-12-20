@@ -30,6 +30,8 @@ body { margin: 0; }
 a { color: var(--ink); text-decoration: none; }
 a:hover { color: var(--rose); }
 :focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+/* Headings only get the focus by code, to be read out. */
+:is(h1, h2, h3)[tabindex='-1']:focus { outline: none; }
 h1, h2, h3, p { margin: 0; }
 
 .display { font-family: var(--display); font-weight: 600; line-height: 1; }
@@ -725,7 +727,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .welcome-close:hover { background: var(--side); }
 .welcome-main { display: flex; flex-direction: column; gap: 16px; padding: 30px 34px 28px; line-height: 1.5; }
 .welcome-main h3 { padding-right: 36px; }
-.welcome-main h3:focus { outline: none; }
 .welcome-main .chat-sample, .welcome-main .connector-url { margin: 0; }
 .welcome-actions { margin-top: auto; padding-top: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .welcome-skip { margin-left: -14px; padding: 0 14px; background: none; color: var(--muted); }
