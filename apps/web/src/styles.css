@@ -68,7 +68,7 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 .narrow { width: 100%; max-width: 920px; margin: 0 auto; padding-top: 16px; }
 
 /* Shell */
-.shell { container-type: inline-size; min-height: 100vh; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; padding: 16px; }
+.shell { container-type: inline-size; min-height: 100vh; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 16px; padding: 16px; }
 .sidebar {
   flex: 1 1 240px; align-self: stretch; background: var(--side); border-radius: 28px;
   padding: 28px 18px; display: flex; flex-direction: column; gap: 28px;
