@@ -42,9 +42,9 @@ export function FoundGroups() {
   return (
     <section className={loading ? 'visually-hidden' : 'card found'} aria-labelledby={loading ? undefined : `${id}-title`}>
       {!loading && (
-        <h3 id={`${id}-title`} ref={title} tabIndex={-1} className="setting-title">
+        <h2 id={`${id}-title`} ref={title} tabIndex={-1} className="setting-title">
           {view.kind === 'offer' ? t.found.offerTitle : t.found.title}
-        </h3>
+        </h2>
       )}
       {view.kind === 'offer' && (
         <>

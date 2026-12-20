@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FoundGroups, FoundList } from './FoundGroups.tsx';
 import { GroupTiles } from './GroupTiles.tsx';
-import { Home } from './Home.tsx';
+import { ManageGroups } from './ManageGroups.tsx';
 import { memoryStorage, mockApi } from './test-util.ts';
 
 const film = { did: 'did:plc:film', handle: 'film.groups.grain.social', displayName: 'Film club', host: 'groups.grain.social' };
@@ -363,7 +363,7 @@ describe('found groups', () => {
   });
 });
 
-describe('Home', () => {
+describe('on Manage groups', () => {
   it('shows groups while the search is still running', async () => {
     mockApi({
       'GET /api/groups': { json: { groups: [{ did: 'did:plc:flat', displayName: 'Flatmates', connected: true }] } },
@@ -371,19 +371,17 @@ describe('Home', () => {
       [FOUND]: found([film])
     });
     const release = hold('/api/found-groups');
-    const { container } = render(<Home me="did:plc:me" />);
-    const card = await screen.findByText('Flatmates');
+    render(<ManageGroups />);
+    const row = await screen.findByText('Flatmates');
     const looking = await screen.findByText('Looking for your groups…');
-    const tiles = container.querySelector('.tiles-row')!;
-    expect(card.compareDocumentPosition(looking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(looking.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(looking.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     release();
     expect(await screen.findByText('Film club')).toBeTruthy();
   });
 
   it('leaves the focus where the person moved it while saving', async () => {
     mockApi({ [SEARCH]: search('ask'), [CHOOSE]: search('on'), [FOUND]: found([film]) });
-    render(<Home me="did:plc:me" />);
+    render(<ManageGroups />);
     const find = await screen.findByRole('button', { name: 'Find my groups' });
     const release = hold('/api/group-search');
     const releaseFound = hold('/api/found-groups');
@@ -402,7 +400,7 @@ describe('Home', () => {
 
   it('leaves the focus alone when a later visit finds nothing', async () => {
     mockApi({ [SEARCH]: search('on'), [FOUND]: found([]) });
-    render(<Home me="did:plc:me" />);
+    render(<ManageGroups />);
     await screen.findByText(NONE);
     runEffects();
     expect(document.activeElement).toBe(document.body);

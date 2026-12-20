@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
-import { AssistantsCard } from './AssistantsCard.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
-import { connecting } from './connect.ts';
-import type { TilesInitial } from './ConnectGroup.tsx';
 import { HeroBubbles } from './Flourish.tsx';
-import { FoundGroups } from './FoundGroups.tsx';
-import { GroupTiles } from './GroupTiles.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
@@ -44,15 +39,11 @@ function headline(t: Dict, net: number, currency: string, anyActivity: boolean) 
   return anyActivity ? t.home.square : t.home.nothing;
 }
 
-function GroupCard({ info, summary, index, fresh }: { info: GroupInfo; summary?: GroupSummary; index: number; fresh?: boolean }) {
+function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupSummary; index: number }) {
   const { t } = useI18n();
   const chips = summary ? byMagnitude(summary.balance) : [];
   return (
-    <Link
-      to={paths.group(info.did)}
-      className={fresh ? 'group-card card-new card-rise' : 'group-card'}
-      style={{ background: pick(CARD, index) }}
-    >
+    <Link to={paths.group(info.did)} className="group-card" style={{ background: pick(CARD, index) }}>
       <div className="group-card-top">
         <span className="group-card-name">{groupName(info)}</span>
         {summary && <span className="small-note">{t.home.people(summary.members)}</span>}
@@ -75,24 +66,9 @@ function GroupCard({ info, summary, index, fresh }: { info: GroupInfo; summary?:
   );
 }
 
-/** Where a group sign-in from Home left the browser: `?connected=` or `?group=`. */
-const BACK = ['connected', 'group'] as const;
-
 export function Home({ me }: { me: string }) {
   const { t: dict, locale } = useI18n();
-  const failed = useRedirectError(BACK);
-  const [back] = useState(() => {
-    const query = new URLSearchParams(location.search ?? '');
-    return { connected: query.get('connected'), group: query.get('group'), tried: connecting.get() };
-  });
-  useEffect(connecting.clear, []);
-  // A group sign-in that went wrong is told in the connect tile, not in a banner, when this tab started
-  // it for that group; otherwise the banner names no group.
-  const initial: TilesInitial | undefined =
-    (failed === 'NotAMember' || failed === 'GroupSignIn' || failed === 'GroupNotReady') && back.group && back.group === back.tried
-      ? { open: 'connect', error: failed, group: back.group }
-      : undefined;
-  const inTile = initial !== undefined;
+  const failed = useRedirectError();
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [loaded, setSummary] = useState<GroupSummary[] | null>(null);
   const summary = loaded ?? [];
@@ -126,7 +102,7 @@ export function Home({ me }: { me: string }) {
 
   return (
     <div className="stack">
-      {failed && !inTile && (
+      {failed && (
         <p className="card banner error" role="alert">
           {dict.errors[failed]}
         </p>
@@ -170,8 +146,6 @@ export function Home({ me }: { me: string }) {
         </div>
       </div>
 
-      <AssistantsCard />
-
       {invites.length > 0 && (
         <section className="stack-sm" aria-label={dict.home.invites}>
           <h2 className="display md">{dict.home.invites}</h2>
@@ -197,7 +171,12 @@ export function Home({ me }: { me: string }) {
       )}
 
       <section className="stack-sm">
-        <h2 className="display md">{dict.home.yourGroups}</h2>
+        <div className="section-head">
+          <h2 className="display md">{dict.home.yourGroups}</h2>
+          <Link to={paths.groups} className={groups?.length === 0 ? 'btn btn-dark' : 'btn btn-soft btn-sm'}>
+            {dict.home.manage}
+          </Link>
+        </div>
         {groups === null ? (
           <GroupCardsSkeleton />
         ) : groups.length === 0 ? (
@@ -205,18 +184,10 @@ export function Home({ me }: { me: string }) {
         ) : (
           <div className="group-grid">
             {groups.map((g, i) => (
-              <GroupCard
-                key={g.did}
-                info={g}
-                summary={summary.find((s) => s.did === g.did)}
-                index={i}
-                fresh={g.did === back.connected}
-              />
+              <GroupCard key={g.did} info={g} summary={summary.find((s) => s.did === g.did)} index={i} />
             ))}
           </div>
         )}
-        <FoundGroups />
-        <GroupTiles groups={groups ?? []} initial={initial} />
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}
     </div>
