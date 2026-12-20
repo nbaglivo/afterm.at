@@ -110,7 +110,7 @@ export type Outcome = { group: string; problem?: Problem };
 export function announce(outcome: Outcome): void;   // for /connected
 ```
 
-- Produces, in `created-group.ts`: `Place = 'welcome' | 'groups' | 'new'`; `createdGroup.get(place)`, `.any()`, `.set(group, place)`, `.clear(did?)`
+- Produces, in `created-group.ts`: `Place = 'welcome' | 'groups' | 'new'`; `createdGroup.list()`, `.find(did)`, `.get(place)`, `.set(group, place)`, `.clear(did?)`; a list keyed by DID, as two new groups can wait at once
 - Produces: `paths.connecting = '/connecting'`, `paths.connected = '/connected'`, routes `{ page: 'connecting' }`, `{ page: 'connected' }`
 
 How it behaves:
@@ -138,7 +138,7 @@ English copy, under `approval`:
 - `waiting`: Waiting for you to approve it in the other tab
 - `openAgain`: Open again
 - `cancel`: Cancel
-- `blocked`: Your browser blocked the new tab.
+- `blocked`: The new tab isn’t open. (It also shows when the person closed the tab.)
 - `openHost`: Open the group’s host
 
 - [ ] **Step 1: Write the failing tests**
