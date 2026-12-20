@@ -122,6 +122,13 @@ export const welcomeAdded = {
   }
 };
 
+/** Forgets everything above: the next person to sign in here must not find it. */
+export function forgetSignIns() {
+  connecting.clear();
+  createdGroup.clear();
+  welcomeAdded.clear();
+}
+
 /** Runs `again` when the page is shown from the page cache (Back). It only sets state, so the first one stays. */
 export function useShownAgain(again: () => void) {
   useEffect(() => {
