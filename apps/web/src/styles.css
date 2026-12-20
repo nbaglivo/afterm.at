@@ -358,7 +358,7 @@ td .chip.neg { background: var(--neg-bg); }
   flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
   background: var(--pos); color: #fff; font: 500 16px var(--mono); animation: search-pop .5s cubic-bezier(.34, 1.56, .64, 1) both;
 }
-.search-status.none .search-mark { background: var(--side); color: var(--ink-2); }
+.search-status.none .search-mark { background: #fff; color: var(--ink-2); }
 .search-mark path { stroke-dasharray: 24; animation: search-draw .35s .2s ease-out both; }
 @keyframes search-sweep { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 @keyframes search-pop { from { opacity: 0; transform: scale(.3); } }

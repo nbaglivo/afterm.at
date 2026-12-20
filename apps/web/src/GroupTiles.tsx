@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from 'react';
 import type { GroupInfo } from './api.ts';
-import { ConnectGroup, Fold, type TilesInitial } from './ConnectGroup.tsx';
+import { Fold } from './bits.tsx';
+import { ConnectGroup, type TilesInitial } from './ConnectGroup.tsx';
 import { CreateGroupForm } from './CreateGroupForm.tsx';
 import { useT } from './i18n/index.tsx';
 

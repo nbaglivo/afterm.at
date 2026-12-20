@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, type From, type GroupInfo, type GroupLookup, api } from './api.ts';
-import { Avatar, Button, Link } from './bits.tsx';
+import { Avatar, Button, Fold, Link } from './bits.tsx';
 import { useConnect } from './connect.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
@@ -8,17 +8,6 @@ import { type RedirectError, errorText, useT } from './i18n/index.tsx';
 
 const WAIT_MS = 400;
 const MIN_LENGTH = 3;
-
-/** Unfolds its content: rows from 0fr to 1fr, the content fading in a little after. */
-export function Fold({ id, open, children }: { id?: string; open: boolean; children: ReactNode }) {
-  return (
-    <div id={id} className={open ? 'fold in' : 'fold'} inert={!open}>
-      <div>
-        <div className="fold-fade">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 /** A group's row while it is looked for. */
 function PreviewSkeleton({ label }: { label: string }) {
@@ -37,6 +26,13 @@ function PreviewSkeleton({ label }: { label: string }) {
 /** What a redirect left to tell: the connect form, with what went wrong for which group. */
 export type TilesInitial = { open: 'connect'; error?: RedirectError; group?: string };
 
+/**
+ * How to connect a group: one that was created but not ready is also set up, however it is picked, and
+ * never created again.
+ */
+export const connectOptions = (group: string, initial?: TilesInitial): { setup?: true } =>
+  initial?.error === 'GroupNotReady' && initial.group === group ? { setup: true } : {};
+
 type Redirect = { error: 'NotAMember' | 'GroupSignIn' | 'GroupNotReady'; group: string; ready: boolean };
 
 /** Looks a group up by its handle, DID or link, shows it, and connects it. */
@@ -53,7 +49,8 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
       ? { error: initial.error, group: initial.group, ready: false }
       : null
   );
-  const { busy: connectingTo, error: connectError, connect, clearError } = useConnect(from);
+  const { busy: connectingTo, error: connectError, connect: signIn, clearError } = useConnect(from);
+  const connect = (group: string) => signIn(group, connectOptions(group, initial));
   const busy = connectingTo !== null;
   const [homeDomain, setHomeDomain] = useState('');
   // Only the latest lookup's answer counts.
@@ -161,8 +158,7 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
         {redirect?.ready && redirect.error === 'GroupNotReady' && (
           <div className="add-retry">
             <p className="error">{known ? t.tiles.notReady(groupName(known)) : t.errors.GroupNotReady}</p>
-            {/* The group exists: it is connected and set up, never created again. */}
-            <Button type="button" className="btn btn-dark btn-sm" busy={busy} onClick={() => connect(redirect.group, { setup: true })}>
+            <Button type="button" className="btn btn-dark btn-sm" busy={busy} onClick={() => connect(redirect.group)}>
               {t.tiles.tryAgain}
             </Button>
           </div>
