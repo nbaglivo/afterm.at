@@ -56,6 +56,7 @@ export interface AuthService {
   connectGroupUrl(user: string, group: string, opts?: { from?: From; setup?: boolean }): Promise<string>;
   /** Fails unless the callback's state carries `nonce`, the browser's cookie. */
   finishLogin(params: URLSearchParams, nonce: string | undefined): Promise<string>;
+  /** Fails when the host signed in to another group than the one asked for. */
   finishGroup(
     user: string,
     params: URLSearchParams
@@ -273,15 +274,24 @@ export class Auth implements AuthService {
 
   async finishGroup(user: string, params: URLSearchParams) {
     const { client, approvers } = this.groupClient(user);
+    const before = await this.groupsOf(user);
     const { session, state } = await client.callback(params, {
       redirect_uri: this.redirect(GROUP_CALLBACK_PATH) as never
     });
     const app = decodeState(state);
+    let keep = false;
     try {
       if (app.kind === 'login' || app.user !== user) throw new Error('OAuth state is for another user');
       checkApprover(user, approvers.get(session.did));
+      // A sign-in can also start from a handle, which the host's answer gives the DID of.
+      if (app.group?.startsWith('did:') && app.group !== session.did) {
+        // The callback already replaced a session they had for that other group, so signing out would
+        // disconnect it: they keep this one, which they approved too.
+        keep = before.includes(session.did);
+        throw new Error('The host signed in to another group');
+      }
     } catch (e) {
-      await session.signOut().catch(() => {});
+      if (!keep) await session.signOut().catch(() => {});
       throw e;
     }
     return {
