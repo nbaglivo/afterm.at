@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { type GroupInfo, type GroupSummary, type Invite, type SearchState, api, go } from './api.ts';
+import { type GroupInfo, type GroupSummary, type Invite, type SearchState, api } from './api.ts';
+import { useApprovals } from './approvals.tsx';
+import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Arrow, Button, Link } from './bits.tsx';
 import { connecting, createdGroup } from './connect.ts';
 import { HeroBubbles } from './Flourish.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
-import { paths } from './router.ts';
+import { navigate, paths } from './router.ts';
 import { Bone, GroupCardsSkeleton } from './Skeleton.tsx';
 import { type Returned, type Step, Welcome, readReturned, welcomeSteps } from './Welcome.tsx';
 import { type Dict, errorText, useI18n, useRedirectError } from './i18n/index.tsx';
@@ -140,17 +142,23 @@ export function Home({ me }: { me: string }) {
     if (closed && document.activeElement === document.body) groupsTitle.current?.focus({ preventScroll: true });
   }, [closed]);
 
-  const [accepting, setAccepting] = useState<string | null>(null);
-  const accept = (i: Invite) => {
-    setAccepting(i.group.did);
-    api.accept(i.group.did, i.uri).then(
-      (r) => go(r.url),
-      (e) => {
-        setError(e);
-        setAccepting(null);
-      }
-    );
-  };
+  const { of, revision } = useApprovals();
+  // Again when a group connects, keeping what shows, and without deciding on the welcome screen again.
+  const known = useRef(revision);
+  useEffect(() => {
+    if (revision === known.current) return;
+    known.current = revision;
+    api.groups().then((r) => setGroups(r.groups), () => {});
+    api.summary(monthStart()).then((r) => setSummary(r.groups), () => {});
+    api.invites().then((r) => setInvites(r.invites), () => {});
+  }, [revision]);
+
+  // An invite accepted here opens its group once connected, while the person is still here.
+  const [accepted, setAccepted] = useState<string[]>([]);
+  const opened = accepted.find((did) => of(did)?.kind === 'connected');
+  useEffect(() => {
+    if (opened) navigate(paths.group(opened));
+  }, [opened]);
   const t = totals(summary);
   const main = mainCurrency(t);
   const net = (t.owed[main] ?? 0) - (t.owe[main] ?? 0);
@@ -210,20 +218,7 @@ export function Home({ me }: { me: string }) {
           <h2 className="display md">{dict.home.invites}</h2>
           <ul className="invite-list">
             {invites.map((i) => (
-              <li key={i.group.did} className="card invite">
-                <div>
-                  <strong>{groupName(i.group)}</strong> {dict.home.invitedYou}
-                  {i.message && <span className="muted"> — “{i.message}”</span>}
-                </div>
-                <Button
-                  className="btn btn-dark"
-                  busy={accepting === i.group.did}
-                  disabled={accepting !== null}
-                  onClick={() => accept(i)}
-                >
-                  {dict.home.accept}
-                </Button>
-              </li>
+              <InviteRow key={i.group.did} invite={i} onAccept={() => setAccepted((a) => [...a, i.group.did])} />
             ))}
           </ul>
         </section>
@@ -253,5 +248,37 @@ export function Home({ me }: { me: string }) {
       {error !== null && <p className="error">{errorText(dict, error)}</p>}
       {steps && !closed && <Welcome steps={steps} search={search} returned={resumed} groups={groups ?? []} onClose={() => setClosed(true)} />}
     </div>
+  );
+}
+
+/** An invite: Accept, then how the group's approval goes, in place. */
+function InviteRow({ invite: i, onAccept }: { invite: Invite; onAccept: () => void }) {
+  const { t } = useI18n();
+  const { of, accept } = useApprovals();
+  const approval = of(i.group.did)?.kind;
+  const keep = useKeptFocus<HTMLLIElement>(approval);
+  return (
+    <li {...keep} tabIndex={-1} className="card invite">
+      <div>
+        <strong>{groupName(i.group)}</strong> {t.home.invitedYou}
+        {i.message && <span className="muted"> — “{i.message}”</span>}
+      </div>
+      {/* Read out as it changes: how the group's approval goes. */}
+      <div className="approval-place" aria-live="polite">
+        {!approval && (
+          <Button
+            className="btn btn-dark"
+            onClick={() => {
+              // In the press itself, or the browser blocks the new tab.
+              accept(i);
+              onAccept();
+            }}
+          >
+            {t.home.accept}
+          </Button>
+        )}
+        <ApprovalStatus group={i.group} />
+      </div>
+    </li>
   );
 }

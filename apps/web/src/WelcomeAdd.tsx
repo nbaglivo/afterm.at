@@ -57,7 +57,7 @@ export function AddStep({
           <CreateGroupForm className="add-form" from="welcome-add" note={t.welcome.approve} back={back} />
         ) : (
           <>
-            <ConnectGroup groups={groups} from="welcome-add" initial={initial} />
+            <ConnectGroup groups={groups} />
             <div className="welcome-actions">{back}</div>
           </>
         )}

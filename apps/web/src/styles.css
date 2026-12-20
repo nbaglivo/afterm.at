@@ -384,6 +384,27 @@ td .chip.neg { background: var(--neg-bg); }
   .search-sweep::after { inset: 0; opacity: .35; animation: none; }
 }
 
+/* A group being approved on its host, in its row: the status takes a line of its own under it. */
+.approval-row { flex-wrap: wrap; }
+.approval-row:focus, .approval-place:focus { outline: none; }
+.approval-slot { flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.approval-slot:empty { margin-top: -12px; }
+.manage-row > .approval-slot { padding-left: 54px; }
+.manage-row > .approval-slot:empty { margin-top: -14px; }
+.group-preview > .approval-slot { padding-left: 52px; }
+.approval-place { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.approval { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.approval.add-retry { flex-direction: row; }
+.approval-wait { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.approval-wait .spinner { color: var(--rose); }
+.approval-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.invite > .approval-place { align-items: flex-start; }
+@media (max-width: 640px) {
+  .manage-row > .approval-slot, .group-preview > .approval-slot { padding-left: 0; }
+}
+[data-motion='off'] .approval-wait .spinner { animation: none; }
+@media (prefers-reduced-motion: reduce) { .approval-wait .spinner { animation: none; } }
+
 /* Manage groups: your groups */
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .manage-list { list-style: none; margin: 0; padding: 6px 22px; }

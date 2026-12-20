@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { type ReactNode, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApprovalsProvider } from './approvals.tsx';
 import { FoundGroups, FoundList } from './FoundGroups.tsx';
 import { GroupTiles } from './GroupTiles.tsx';
 import { ManageGroups } from './ManageGroups.tsx';
-import { memoryStorage, mockApi } from './test-util.ts';
+import { fakeTabs, memoryStorage, mockApi } from './test-util.ts';
 
 const film = { did: 'did:plc:film', handle: 'film.groups.grain.social', displayName: 'Film club', host: 'groups.grain.social' };
 const band = { did: 'did:plc:band', handle: 'band.grp.zeens.social', displayName: 'Band fund', host: 'grp.zeens.social' };
@@ -23,13 +24,16 @@ const NONE = 'No other groups found';
 const WENT_WRONG = 'Something went wrong. Try again.';
 
 const assign = vi.fn();
+let tabs: ReturnType<typeof fakeTabs>;
+/** Renders inside the approvals, as the app does. */
+const render = (ui: ReactNode) => rtlRender(<ApprovalsProvider>{ui}</ApprovalsProvider>);
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 /** Lets every answer already given arrive. */
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 /** Waits for the focus: an effect moves it, which may run after the DOM has changed. */
 const focusOn = (element: () => Element) => waitFor(() => expect(document.activeElement).toBe(element()));
 /** Runs the effects of what already shows: React runs those still pending before it renders anything else. */
-const runEffects = () => void render(<></>);
+const runEffects = () => void rtlRender(<></>);
 const sayYes = async () => fireEvent.click(await screen.findByRole('button', { name: 'Find my groups' }));
 
 /** Holds back the answers to a path until the returned function is called. */
@@ -49,6 +53,7 @@ beforeEach(() => {
   memoryStorage();
   memoryStorage('sessionStorage');
   vi.stubGlobal('location', { ...window.location, assign });
+  tabs = fakeTabs();
 });
 afterEach(() => {
   cleanup();
@@ -234,66 +239,173 @@ describe('found groups', () => {
     expect(calls.map((c) => c.key)).toEqual([SEARCH]);
   });
 
-  it('connects a found group', async () => {
+  const HOST = 'https://groups.grain.social/authorize';
+  const WAITING = 'Waiting for you to approve it in the other tab';
+  /** Groups found, Film club's connect answered unless `routes` says otherwise, and /api/groups listing `connected`. */
+  const serve = (routes: Parameters<typeof mockApi>[0] = {}) => {
+    const listed = { connected: [] as string[] };
     const calls = mockApi({
       [SEARCH]: search('on'),
       [FOUND]: found([film, band]),
-      [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } }
+      [connectKey(film.did)]: { json: { url: HOST } },
+      [connectKey(band.did)]: { json: { url: HOST } },
+      'GET /api/groups': () => ({
+        json: { groups: [film, band].map((g) => ({ did: g.did, displayName: g.displayName, connected: listed.connected.includes(g.did) })) }
+      }),
+      ...routes
     });
+    return { calls, listed };
+  };
+  const rowOf = (name: string) => screen.getByText(name, { selector: 'strong' }).closest('li')!;
+  const connectFilm = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
+    await within(rowOf('Film club')).findByText(WAITING);
+  };
+
+  it('waits in its own row', async () => {
+    const { calls } = serve();
+    render(<FoundGroups />);
+    await connectFilm();
+    expect(tabs.tabs.opened).toEqual(['/connecting?host=groups.grain.social']);
+    expect(tabs.tabs.sent).toEqual([HOST]);
+    expect(calls.at(-1)).toEqual({ key: connectKey(film.did), body: {} });
+    const row = rowOf('Film club');
+    expect(within(row).getByRole('button', { name: 'Open again Film club' })).toBeTruthy();
+    expect(within(row).getByRole('button', { name: 'Cancel Film club' })).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: 'Connect Film club' })).toBeNull();
+    expect(row.closest('[aria-live="polite"]')).toBeTruthy();
+    // The others still connect.
+    expect(button('Connect Band fund').disabled).toBe(false);
+    fireEvent.click(button('Connect Band fund'));
+    await within(rowOf('Band fund')).findByText(WAITING);
+    expect(within(rowOf('Film club')).getByText(WAITING)).toBeTruthy();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('opens the host again from the row', async () => {
+    serve();
+    render(<FoundGroups />);
+    await connectFilm();
+    fireEvent.click(button('Open again Film club'));
+    await waitFor(() => expect(tabs.tabs.sent).toEqual([HOST, HOST]));
+    expect(tabs.tabs.opened).toHaveLength(2);
+  });
+
+  it('offers a link to the host when the new tab was blocked', async () => {
+    serve();
+    tabs.tabs.blocked = true;
     render(<FoundGroups />);
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
-    expect(button('Connect Film club').getAttribute('aria-busy')).toBe('true');
-    expect(button('Connect Band fund').disabled).toBe(true);
-    expect(button('Connect Band fund').getAttribute('aria-busy')).toBeNull();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://groups.grain.social/authorize'));
-    expect(calls.at(-1)).toEqual({ key: connectKey(film.did), body: { from: 'groups' } });
-    expect(sessionStorage.getItem('afterm.connecting')).toBe(film.did);
+    const link = await within(rowOf('Film club')).findByRole('link', { name: 'Open the group’s host' });
+    expect(link.getAttribute('href')).toBe(HOST);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener');
+    expect(within(rowOf('Film club')).getByText(/The new tab isn’t open./)).toBeTruthy();
   });
 
-  it('lets the person connect again after coming back from the page cache', async () => {
-    mockApi({
-      [SEARCH]: search('on'),
-      [FOUND]: found([film, band]),
-      [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } }
-    });
-    const add = vi.spyOn(window, 'addEventListener');
-    const remove = vi.spyOn(window, 'removeEventListener');
-    const { unmount } = render(
-      <StrictMode>
-        <FoundGroups />
-      </StrictMode>
-    );
-    const show = (persisted: boolean) =>
-      act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
-    await waitFor(() => expect(assign).toHaveBeenCalled());
-    show(false);
-    expect(button('Connect Band fund').disabled).toBe(true);
-    show(true);
-    expect(button('Connect Film club').disabled).toBe(false);
-    expect(button('Connect Film club').getAttribute('aria-busy')).toBeNull();
+  it('turns to Connected in place', async () => {
+    const { listed } = serve();
+    render(<FoundGroups />);
+    await connectFilm();
+    const row = rowOf('Film club');
+    const live = row.closest('[aria-live="polite"]');
+    listed.connected = [film.did];
+    await act(async () => tabs.tell({ group: film.did }));
+    await within(row).findByText('Connected');
+    expect(row.isConnected).toBe(true);
+    expect(within(row).queryByRole('button')).toBeNull();
+    expect(row.closest('[aria-live="polite"]')).toBe(live);
+    expect(screen.getAllByRole('listitem').map((r) => r.querySelector('strong')!.textContent)).toEqual(['Film club', 'Band fund']);
+    expect(screen.getByText('We found 2 of your groups')).toBeTruthy();
+  });
+
+  it('stays waiting when the server doesn’t list it as connected', async () => {
+    serve();
+    render(<FoundGroups />);
+    await connectFilm();
+    await act(async () => tabs.tell({ group: film.did }));
+    await settle();
+    expect(within(rowOf('Film club')).getByText(WAITING)).toBeTruthy();
+    expect(within(rowOf('Film club')).queryByText('Connected')).toBeNull();
+  });
+
+  it.each([
+    ['NotAMember', 'You’re not in Film club.', false],
+    ['GroupSignIn', 'You didn’t finish signing in to groups.grain.social, so Film club isn’t connected.', true],
+    ['GroupNotReady', 'Film club was created, but it isn’t ready yet.', true],
+    ['GroupFailed', 'Setting up the group did not work. Try again.', true]
+  ])('tells what went wrong in its row: %s', async (problem, text, retry) => {
+    const { calls } = serve();
+    render(<FoundGroups />);
+    await connectFilm();
+    await act(async () => tabs.tell({ group: film.did, problem }));
+    const row = rowOf('Film club');
+    expect(await within(row).findByText(text)).toBeTruthy();
+    expect(within(row).getByText(text).closest('[aria-live="polite"]')).toBeTruthy();
+    expect(within(row).queryByText(WAITING)).toBeNull();
     expect(button('Connect Band fund').disabled).toBe(false);
-
-    unmount();
-    const listeners = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([type]) => type === 'pageshow').map(([, fn]) => fn);
-    expect(listeners(add).length).toBeGreaterThan(0);
-    expect(listeners(remove)).toEqual(listeners(add));
-    add.mockRestore();
-    remove.mockRestore();
+    if (!retry) return expect(within(row).queryByRole('button', { name: /Try again/ })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Try again Film club' }));
+    await within(row).findByText(WAITING);
+    expect(calls.filter((c) => c.key === connectKey(film.did)).map((c) => c.body)).toEqual(
+      problem === 'GroupNotReady' ? [{}, { setup: true }] : [{}, {}]
+    );
   });
 
-  it('tells a connect that failed and lets the person try again', async () => {
-    mockApi({ [SEARCH]: search('on'), [FOUND]: found([film, band]), [connectKey(film.did)]: failure });
+  it('tells a connect that failed in its row, and tries again', async () => {
+    let fail = true;
+    serve({ [connectKey(film.did)]: () => (fail ? failure : { json: { url: HOST } }) });
     render(
       <StrictMode>
         <FoundGroups />
       </StrictMode>
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
-    expect((await screen.findByText(WENT_WRONG)).closest('[aria-live="polite"]')).toBeTruthy();
-    expect(button('Connect Film club').disabled).toBe(false);
+    const row = rowOf('Film club');
+    expect((await within(row).findByText(WENT_WRONG)).closest('[aria-live="polite"]')).toBeTruthy();
     expect(button('Connect Band fund').disabled).toBe(false);
+    fail = false;
+    fireEvent.click(within(row).getByRole('button', { name: 'Try again Film club' }));
+    expect(await within(row).findByText(WAITING)).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('Cancel brings Connect back', async () => {
+    serve();
+    render(<FoundGroups />);
+    await connectFilm();
+    fireEvent.click(button('Cancel Film club'));
+    expect(button('Connect Film club').disabled).toBe(false);
+    expect(within(rowOf('Film club')).queryByText(WAITING)).toBeNull();
+  });
+
+  it('goes to what replaced a button that is gone', async () => {
+    serve();
+    render(<FoundGroups />);
+    const connect = await screen.findByRole('button', { name: 'Connect Film club' });
+    connect.focus();
+    fireEvent.click(connect);
+    await focusOn(() => button('Open again Film club'));
+    button('Cancel Film club').focus();
+    fireEvent.click(button('Cancel Film club'));
+    await focusOn(() => button('Connect Film club'));
+  });
+
+  it('stays on anything else', async () => {
+    const { listed } = serve();
+    render(<FoundGroups />);
+    const other = await screen.findByRole('button', { name: 'Connect Band fund' });
+    other.focus();
+    // Pressed without taking the focus, as Safari does.
+    fireEvent.click(button('Connect Film club'));
+    await within(rowOf('Film club')).findByText(WAITING);
+    runEffects();
+    expect(document.activeElement).toBe(other);
+    listed.connected = [film.did];
+    await act(async () => tabs.tell({ group: film.did }));
+    await within(rowOf('Film club')).findByText('Connected');
+    runEffects();
+    expect(document.activeElement).toBe(other);
   });
 
   it('names each connect button for its group', async () => {
@@ -329,7 +441,7 @@ describe('found groups', () => {
 
   it('marks connected groups', () => {
     const ski = { did: 'did:plc:ski', displayName: 'Ski trip', connected: true };
-    render(<FoundList groups={[film, band]} connected={[ski]} from="welcome-find" />);
+    render(<FoundList groups={[film, band]} connected={[ski]} />);
     const rows = screen.getAllByRole('listitem');
     expect(rows.map((r) => r.querySelector('strong')!.textContent)).toEqual(['Ski trip', 'Film club', 'Band fund']);
     expect(within(rows[0]!).getByText('Connected')).toBeTruthy();
@@ -339,7 +451,7 @@ describe('found groups', () => {
   });
 
   it('shows 5 groups to connect however many are connected', () => {
-    render(<FoundList groups={many(6)} connected={[{ did: film.did, displayName: 'Film club' }]} from="groups" />);
+    render(<FoundList groups={many(6)} connected={[{ did: film.did, displayName: 'Film club' }]} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(6);
     expect(button('Show 1 more')).toBeTruthy();
   });

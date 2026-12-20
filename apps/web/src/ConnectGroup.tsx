@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { ApiError, type From, type GroupInfo, type GroupLookup, api } from './api.ts';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ApiError, type GroupInfo, type GroupLookup, api } from './api.ts';
+import { type Approval, useApprovals } from './approvals.tsx';
+import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Avatar, Button, Fold, Link } from './bits.tsx';
-import { useConnect } from './connect.ts';
+import { createdGroup } from './created-group.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { type RedirectError, errorText, useT } from './i18n/index.tsx';
@@ -23,9 +25,6 @@ function PreviewSkeleton({ label }: { label: string }) {
   );
 }
 
-/** What a redirect left to tell: the connect form, with what went wrong for which group. */
-export type TilesInitial = { open: 'connect'; error?: RedirectError; group?: string };
-
 export type Problem = 'NotAMember' | 'GroupSignIn' | 'GroupNotReady';
 
 /** The connect form for a sign-in that went wrong, if it is known for which group. */
@@ -41,32 +40,38 @@ export const connectInitial = (
  * How to connect a group: one that was created but not ready is also set up, however it is picked, and
  * never created again.
  */
-export const connectOptions = (group: string, initial?: TilesInitial): { setup?: true } =>
+export const connectOptions = (group: string, initial?: { open?: 'connect'; error?: RedirectError; group?: string }): { setup?: true } =>
   initial?.error === 'GroupNotReady' && initial.group === group ? { setup: true } : {};
 
-type Redirect = { error: Problem; group: string; ready: boolean };
-
-/** Looks a group up by its handle, DID or link, shows it, and connects it. */
-export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; from: From; initial?: TilesInitial }) {
+/**
+ * Looks a group up by its handle, DID or link, shows it, and connects it in a new tab, telling how that goes
+ * under it. `groups` are the person's, to tell one already connected. `offerOpen`: whether a group connected
+ * can be opened, which leaves the page. `onConnected` is called once for each group connected here.
+ */
+export function ConnectGroup({
+  groups,
+  offerOpen = false,
+  onConnected
+}: {
+  groups: GroupInfo[];
+  offerOpen?: boolean;
+  onConnected?: (g: GroupInfo) => void;
+}) {
   const t = useT();
+  const id = useId();
   const [input, setInput] = useState('');
   const [found, setFound] = useState<GroupLookup | null>(null);
   // The last preview, kept while it folds away.
   const [shown, setShown] = useState<GroupLookup | null>(null);
   const [problem, setProblem] = useState<{ error: unknown; input: string } | null>(null);
   const [looking, setLooking] = useState(false);
-  const [redirect, setRedirect] = useState<Redirect | null>(() =>
-    (initial?.error === 'NotAMember' || initial?.error === 'GroupSignIn' || initial?.error === 'GroupNotReady') && initial.group
-      ? { error: initial.error, group: initial.group, ready: false }
-      : null
-  );
-  const { busy: connectingTo, error: connectError, connect: signIn, clearError } = useConnect(from);
-  const connect = (group: string) => signIn(group, connectOptions(group, initial));
-  const busy = connectingTo !== null;
+  const { of, connect } = useApprovals();
   const [homeDomain, setHomeDomain] = useState('');
   // Only the latest lookup's answer counts.
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const approval = found ? of(found.did) : undefined;
+  const keep = useKeptFocus<HTMLDivElement>(approval?.kind);
 
   const show = (g: GroupLookup | null) => {
     setFound(g);
@@ -78,29 +83,17 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
     api.host().then((r) => setHomeDomain(r.handleDomain.replace(/^\./, '')), () => setHomeDomain(''));
   }, []);
 
-  // After a redirect, the group is looked up by its DID to name it and fill the preview.
-  const redirectGroup = redirect?.group;
+  // Told once for each group, also when the approvals are read again.
+  const told = useRef(new Set<string>());
+  const connected = approval?.kind === 'connected' ? approval.group : null;
   useEffect(() => {
-    if (!redirectGroup) return;
-    const n = ++seq.current;
-    const ready = () => setRedirect((r) => r && { ...r, ready: true });
-    api.lookupGroup(redirectGroup).then(
-      (g) => {
-        if (n !== seq.current) return;
-        show(g);
-        setInput((v) => v || g.handle || g.did);
-        ready();
-      },
-      () => {
-        if (n === seq.current) ready();
-      }
-    );
-  }, [redirectGroup]);
+    if (!connected || told.current.has(connected.did)) return;
+    told.current.add(connected.did);
+    onConnected?.(connected);
+  }, [connected]);
 
   const change = (value: string) => {
     setInput(value);
-    setRedirect(null);
-    clearError();
     setProblem(null);
     setLooking(false);
     show(null);
@@ -125,11 +118,9 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
     }, WAIT_MS);
   };
 
-  const known = redirect && (found?.did === redirect.group ? found : groups.find((g) => g.did === redirect.group));
-
   // Finishing a new group writes its first setup to it.
-  const target = redirect?.group ?? found?.did;
-  const settingUp = target !== undefined && connectOptions(target, initial).setup === true;
+  const settingUp = found !== null && createdGroup.find(found.did) !== undefined;
+  const listed = (g: GroupLookup) => g.connected || groups.some((x) => x.did === g.did && x.connected === true);
 
   return (
     <>
@@ -146,11 +137,24 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
           spellCheck={false}
         />
       </label>
-      {/* Read out as it changes: the lookup, the preview and what went wrong. */}
+      {/* Read out as it changes: the lookup, the preview, how its approval goes and what went wrong. */}
       <div className="add-live" aria-live="polite">
         {looking && <PreviewSkeleton label={t.tiles.looking} />}
         <Fold open={found !== null}>
-          {shown && <Preview group={shown} busy={busy} offerOpen={from === 'groups'} offerConnect={!redirect} onConnect={() => connect(shown.did)} />}
+          {shown && (
+            <div {...keep} tabIndex={-1} className="approval-place">
+              <Preview
+                group={shown}
+                nameId={`${id}-name`}
+                state={found === shown ? approval?.kind : undefined}
+                listed={listed(shown)}
+                offerOpen={offerOpen}
+                // In the press itself, or the browser blocks the new tab.
+                onConnect={() => connect(shown.did, { host: shown.host })}
+              />
+              {found && <ApprovalStatus group={found} nameId={`${id}-name`} />}
+            </div>
+          )}
         </Fold>
         {problem && (
           <p className="error">
@@ -159,10 +163,6 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
               : errorText(t, problem.error)}
           </p>
         )}
-        {redirect?.ready && (
-          <SignInProblem error={redirect.error} group={known ?? undefined} busy={busy} onRetry={() => connect(redirect.group)} />
-        )}
-        {connectError !== null && <p className="error">{errorText(t, connectError)}</p>}
       </div>
       <p className="small-note">
         {t.tiles.footnote}
@@ -204,37 +204,46 @@ export function SignInProblem({
 
 function Preview({
   group,
-  busy,
+  nameId,
+  state,
+  listed,
   offerOpen,
-  offerConnect,
   onConnect
 }: {
   group: GroupLookup;
-  busy: boolean;
+  nameId: string;
+  /** How far its approval is, if it was started. */
+  state?: Approval['kind'];
+  /** Whether it is among the person's groups already. */
+  listed: boolean;
   /** Whether a group already connected can be opened: not from the welcome screen, which would be left. */
   offerOpen: boolean;
-  offerConnect: boolean;
   onConnect: () => void;
 }) {
   const t = useT();
+  const connected = state === 'connected';
   return (
     <div className="group-preview">
       <Avatar did={group.did} people={{ [group.did]: group.handle ?? null }} index={2} size={40} src={group.avatar} />
       <span className="group-preview-text">
-        <strong>{groupName(group)}</strong>
+        <strong id={nameId}>{groupName(group)}</strong>
         <span className="small-note">{t.tiles.on(group.host)}</span>
-        {group.connected && <span className="small-note">{t.tiles.alreadyIn}</span>}
+        {connected ? (
+          <span className="small-note ok">{t.found.connected}</span>
+        ) : (
+          listed && <span className="small-note">{t.tiles.alreadyIn}</span>
+        )}
         {!group.isGroup && <span className="small-note">{t.tiles.notAGroup}</span>}
       </span>
-      {group.connected ? (
+      {connected || listed ? (
         offerOpen && (
           <Link to={paths.group(group.did)} className="btn btn-dark">
             {t.tiles.open}
           </Link>
         )
       ) : (
-        offerConnect && (
-          <Button type="button" className="btn btn-dark" busy={busy} onClick={onConnect}>
+        !state && (
+          <Button type="button" className="btn btn-dark" onClick={onConnect}>
             {t.tiles.connectButton}
           </Button>
         )

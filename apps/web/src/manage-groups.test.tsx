@@ -1,14 +1,17 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
-import { memoryStorage, mockApi } from './test-util.ts';
+import { createdGroup } from './created-group.ts';
+import { fakeTabs, memoryStorage, mockApi } from './test-util.ts';
 
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const flat = { did: 'did:plc:flat0000000000000000000', displayName: 'Flat', connected: true };
 const trip = { did: 'did:plc:trip0000000000000000000', displayName: 'Trip', connected: false };
 const connectKey = (did: string) => `POST /api/groups/${encodeURIComponent(did)}/connect`;
 const assign = vi.fn();
+const WAITING = 'Waiting for you to approve it in the other tab';
+let tabs: ReturnType<typeof fakeTabs>;
 
 /** Opens the address, as after a full page load. */
 const at = (address: string) => {
@@ -38,6 +41,7 @@ beforeEach(() => {
   memoryStorage();
   memoryStorage('sessionStorage');
   at('/groups');
+  tabs = fakeTabs();
 });
 afterEach(() => {
   cleanup();
@@ -73,7 +77,7 @@ describe('manage groups', () => {
     mock([flat], { 'GET /api/group-search': { json: { search: 'unavailable' } } });
     const { container } = render(<App />);
     expect(await row('Flat')).toBeTruthy();
-    await waitFor(() => expect(container.querySelector('main [aria-live="polite"]')).toBeNull());
+    await waitFor(() => expect(container.querySelector('main .add-live[aria-live="polite"]')).toBeNull());
     expect(screen.queryByRole('button', { name: 'Find my groups' })).toBeNull();
     expect(tile('Start a new group').getAttribute('aria-expanded')).toBe('false');
     expect(tile('Connect a group').getAttribute('aria-expanded')).toBe('false');
@@ -92,9 +96,11 @@ describe('manage groups', () => {
     expect(other.textContent).not.toContain('people');
     expect(within(other).queryByRole('link')).toBeNull();
     fireEvent.click(within(other).getByRole('button', { name: 'Connect Trip' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
-    expect(calls.find((c) => c.key === connectKey(trip.did))!.body).toEqual({ from: 'groups' });
-    expect(sessionStorage.getItem('afterm.connecting')).toBe(trip.did);
+    expect(await within(other).findByText(WAITING)).toBeTruthy();
+    expect(within(other).getByText(WAITING).closest('[aria-live="polite"]')).toBeTruthy();
+    expect(tabs.tabs.sent).toEqual(['https://pds.test/authorize']);
+    expect(calls.find((c) => c.key === connectKey(trip.did))!.body).toEqual({});
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('lists groups without their people when the summary fails', async () => {
@@ -122,60 +128,96 @@ describe('manage groups', () => {
 
     mock([trip], { [connectKey(trip.did)]: failure });
     render(<App />);
-    const connect = within(await row('Trip')).getByRole('button') as HTMLButtonElement;
-    fireEvent.click(connect);
-    expect((await screen.findByRole('alert')).textContent).toBe('The group host did not answer. Try again.');
-    expect(connect.disabled).toBe(false);
+    const listed = await row('Trip');
+    fireEvent.click(within(listed).getByRole('button'));
+    const told = await within(listed).findByText('The group host did not answer. Try again.');
+    expect(told.closest('[aria-live="polite"]')).toBeTruthy();
+    expect(within(listed).getByRole('button', { name: 'Try again Trip' })).toBeTruthy();
   });
 
-  it('marks a group just connected', async () => {
-    sessionStorage.setItem('afterm.connecting', trip.did);
-    at(`/groups?connected=${encodeURIComponent(trip.did)}`);
-    mock([flat, { ...trip, connected: true }]);
-    render(<App />);
-    expect(within(await row('Trip')).getByText('Connected')).toBeTruthy();
+  /** Trip and Flat, with /api/groups listing Trip as connected once `connected.trip` is set. */
+  const serveConnect = () => {
+    const connected = { trip: false };
+    const calls = mock([], { 'GET /api/groups': () => ({ json: { groups: [flat, { ...trip, connected: connected.trip }] } }) });
+    return { calls, connected };
+  };
+  const tell = (outcome: { group: string; problem?: string }) => act(async () => tabs.tell(outcome));
+
+  it('marks a group just connected, with its Settings link, and loads the groups again', async () => {
+    const { calls, connected } = serveConnect();
+    const { container } = render(<App />);
+    const listed = await row('Trip');
+    fireEvent.click(within(listed).getByRole('button', { name: 'Connect Trip' }));
+    await within(listed).findByText(WAITING);
+    const loads = calls.filter((c) => c.key === 'GET /api/groups').length;
+    const tile = screen.getByRole('button', { name: 'Start a new group' });
+    tile.focus();
+    connected.trip = true;
+    await tell({ group: trip.did });
+    await within(listed).findByText('Connected');
+    expect(listed.isConnected).toBe(true);
+    expect(listed.classList.contains('new')).toBe(true);
+    expect(within(listed).getByText('Connected').closest('[aria-live="polite"]')).toBeTruthy();
+    const settings = within(listed).getByRole('link', { name: 'Settings Trip' });
+    expect(settings.getAttribute('href')).toBe(`/groups/${encodeURIComponent(trip.did)}/settings`);
     expect(within(await row('Flat')).queryByText('Connected')).toBeNull();
-    expect(new URL(document.URL).pathname).toBe('/groups');
-    expect(new URL(document.URL).search).toBe('');
+    await waitFor(() => expect(calls.filter((c) => c.key === 'GET /api/groups').length).toBeGreaterThan(loads));
+    expect(container.querySelector('main [aria-busy]')).toBeNull();
+    expect(document.activeElement).toBe(tile);
+    expect(calls.filter((c) => c.key === 'GET /api/found-groups')).toHaveLength(0);
+  });
+
+  it('goes to the Settings link when Open again is gone', async () => {
+    const { connected } = serveConnect();
+    render(<App />);
+    const listed = await row('Trip');
+    const connect = within(listed).getByRole('button', { name: 'Connect Trip' });
+    connect.focus();
+    fireEvent.click(connect);
+    await waitFor(() => expect(document.activeElement).toBe(within(listed).getByRole('button', { name: 'Open again Trip' })));
+    connected.trip = true;
+    await tell({ group: trip.did });
+    await waitFor(() => expect(document.activeElement).toBe(within(listed).getByRole('link', { name: 'Settings Trip' })));
   });
 
   it('marks no group that is not connected', async () => {
-    sessionStorage.setItem('afterm.connecting', trip.did);
-    at(`/groups?connected=${encodeURIComponent(trip.did)}`);
-    mock([trip]);
+    serveConnect();
     render(<App />);
     const listed = await row('Trip');
+    fireEvent.click(within(listed).getByRole('button', { name: 'Connect Trip' }));
+    await within(listed).findByText(WAITING);
+    await tell({ group: trip.did });
     expect(within(listed).queryByText('Connected')).toBeNull();
     expect(listed.classList.contains('new')).toBe(false);
+    expect(within(listed).getByText(WAITING)).toBeTruthy();
+  });
+
+  it('marks no group it isn’t waiting for', async () => {
+    const { connected } = serveConnect();
+    render(<App />);
+    const listed = await row('Trip');
+    connected.trip = true;
+    await tell({ group: trip.did });
+    expect(within(listed).queryByText('Connected')).toBeNull();
     expect(within(listed).getByRole('button', { name: 'Connect Trip' })).toBeTruthy();
   });
 
-  it('marks no group this tab did not send to sign in', async () => {
-    at(`/groups?connected=${encodeURIComponent(trip.did)}`);
-    mock([{ ...trip, connected: true }]);
-    render(<App />);
-    expect(within(await row('Trip')).queryByText('Connected')).toBeNull();
-    expect(new URL(document.URL).search).toBe('');
-  });
-
   it.each([
-    ['notMember', 'You’re not in Trip.', null],
-    ['groupSignIn', 'You didn’t finish signing in to pds.test, so Trip isn’t connected.', { from: 'groups' }],
-    ['groupNotReady', 'Trip was created, but it isn’t ready yet.', { from: 'groups', setup: true }]
-  ])('opens the connect tile with what went wrong: %s', async (code, text, retry) => {
-    sessionStorage.setItem('afterm.connecting', trip.did);
-    at(`/groups?error=${code}&group=${encodeURIComponent(trip.did)}`);
-    const calls = mock([]);
+    ['NotAMember', 'You’re not in Trip.', null],
+    ['GroupSignIn', 'You didn’t finish signing in to the group’s host, so it isn’t connected.', {}],
+    ['GroupNotReady', 'Trip was created, but it isn’t ready yet.', { setup: true }]
+  ])('tells what went wrong in its row: %s', async (problem, text, retry) => {
+    const { calls } = serveConnect();
     render(<App />);
-    expect(await screen.findByText(text)).toBeTruthy();
-    expect(tile('Connect a group').getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(new URL(document.URL).search).toBe('');
-    expect(sessionStorage.getItem('afterm.connecting')).toBeNull();
-    if (!retry) return expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
-    expect(calls.filter((c) => c.key.startsWith('POST'))).toEqual([{ key: connectKey(trip.did), body: retry }]);
+    const listed = await row('Trip');
+    fireEvent.click(within(listed).getByRole('button', { name: 'Connect Trip' }));
+    await within(listed).findByText(WAITING);
+    await tell({ group: trip.did, problem });
+    expect(await within(listed).findByText(text)).toBeTruthy();
+    if (!retry) return expect(within(listed).queryByRole('button', { name: 'Try again Trip' })).toBeNull();
+    fireEvent.click(within(listed).getByRole('button', { name: 'Try again Trip' }));
+    await within(listed).findByText(WAITING);
+    expect(calls.filter((c) => c.key === connectKey(trip.did)).map((c) => c.body)).toEqual([{}, retry]);
   });
 
   it('offers to finish a group created here after a reload, without creating it twice', async () => {
@@ -199,64 +241,14 @@ describe('manage groups', () => {
     ]);
   });
 
-  it.each([`connected=${trip.did}`, `error=groupNotReady&group=${trip.did}`])(
-    'leaves the start tile closed once a sign-in named the group created: %s',
-    async (query) => {
-      sessionStorage.setItem('afterm.connecting', trip.did);
-      sessionStorage.setItem('afterm.createdGroup', JSON.stringify({ did: trip.did, name: 'Trip', from: 'groups' }));
-      at(`/groups?${query}`);
-      mock([trip]);
-      render(<App />);
-      await row('Trip');
-      expect(tile('Start a new group').getAttribute('aria-expanded')).toBe('false');
-      expect(sessionStorage.getItem('afterm.createdGroup')).toBeNull();
-    }
-  );
-
   it('sets up a new group that was not ready when it is connected from the list', async () => {
-    sessionStorage.setItem('afterm.connecting', trip.did);
-    at(`/groups?error=groupNotReady&group=${encodeURIComponent(trip.did)}`);
+    createdGroup.set({ did: trip.did, displayName: 'Trip' }, 'groups');
     const calls = mock([trip]);
     render(<App />);
-    fireEvent.click(within(await row('Trip')).getByRole('button', { name: 'Connect Trip' }));
-    await waitFor(() => expect(assign).toHaveBeenCalled());
-    expect(calls.find((c) => c.key === connectKey(trip.did))!.body).toEqual({ from: 'groups', setup: true });
-  });
-
-  it.each([
-    ['notMember', 'You are not a member of this group.', null],
-    ['groupSignIn', 'You didn’t finish signing in to the group’s host, so it isn’t connected.', null],
-    ['groupNotReady', 'Your new group was created, but it isn’t ready yet.', null],
-    ['groupSignIn', 'You didn’t finish signing in to the group’s host, so it isn’t connected.', trip.did]
-  ])('names no group this tab did not try to connect: %s', async (code, banner, tried) => {
-    if (tried) sessionStorage.setItem('afterm.connecting', tried);
-    at(`/groups?error=${code}&group=${encodeURIComponent('did:web:evil.example')}`);
-    const calls = mock([flat]);
-    render(<App />);
-    await row('Flat');
-    expect(screen.getByRole('alert').textContent).toBe(banner);
-    expect(document.body.textContent).not.toContain('evil.example');
-    expect(tile('Connect a group').getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    expect(calls.some((c) => c.key.includes('group-lookup'))).toBe(false);
-    expect(sessionStorage.getItem('afterm.connecting')).toBeNull();
-  });
-
-  it.each([
-    ['the mark', `connected=${encodeURIComponent(trip.did)}`, 'Connected'],
-    ['the error', `error=notMember&group=${encodeURIComponent(trip.did)}`, 'You’re not in Trip.']
-  ])('forgets the result on reload: %s', async (_, query, text) => {
-    sessionStorage.setItem('afterm.connecting', trip.did);
-    at(`/groups?${query}`);
-    mock([{ ...trip, connected: true }]);
-    render(<App />);
-    expect(await screen.findByText(text)).toBeTruthy();
-    cleanup();
-    at(document.URL);
-    render(<App />);
-    await row('Trip');
-    expect(screen.queryByText(text)).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(tile('Connect a group').getAttribute('aria-expanded')).toBe('false');
+    const listed = await row('Trip');
+    expect(await within(listed).findByText('Trip was created, but it isn’t ready yet.')).toBeTruthy();
+    fireEvent.click(within(listed).getByRole('button', { name: 'Try again Trip' }));
+    await within(listed).findByText(WAITING);
+    expect(calls.find((c) => c.key === connectKey(trip.did))!.body).toEqual({ setup: true });
   });
 });

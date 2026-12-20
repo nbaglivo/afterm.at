@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { monthStart } from './look.ts';
-import { memoryStorage, mockApi } from './test-util.ts';
+import { fakeTabs, memoryStorage, mockApi } from './test-util.ts';
 import { type Returned, type Step, readReturned, welcomeSteps } from './Welcome.tsx';
 
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -466,51 +466,21 @@ describe('finding groups in the dialog', () => {
     expect(await screen.findByRole('button', { name: new RegExp(FOUND_2) })).toBeTruthy();
   });
 
-  it('connects from the list', async () => {
+  it('connects from the list in a new tab, and stays open', async () => {
+    const tabs = fakeTabs();
     const calls = mock({ [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } } });
     render(<App />);
     await step(FIND);
     press('Find my groups');
     await step(FOUND_2);
     press('Connect Film club');
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://groups.grain.social/authorize'));
-    expect(posts(calls)).toEqual([{ key: connectKey(film.did), body: { from: 'welcome-find' } }]);
-    expect(sessionStorage.getItem('afterm.connecting')).toBe(film.did);
-    expect(marked(calls)).toBe(0);
-  });
-
-  it.each([
-    ['answers', { json: { url: 'https://groups.grain.social/authorize' } }],
-    ['fails', failure]
-  ])('doesn’t leave for a host once closed, when the connect %s late', async (_, answer) => {
-    mock({ [connectKey(film.did)]: answer });
-    render(<App />);
-    await step(FIND);
-    press('Find my groups');
-    await step(FOUND_2);
-    const release = hold(`/api/groups/${encodeURIComponent(film.did)}/connect`);
-    press('Connect Film club');
-    expect(sessionStorage.getItem('afterm.connecting')).toBe(film.did);
-    press('Close');
-    release();
-    await settle();
+    expect(await screen.findByText('Waiting for you to approve it in the other tab')).toBeTruthy();
+    expect(live('Waiting for you to approve it in the other tab')).toBeTruthy();
+    expect(tabs.tabs.sent).toEqual(['https://groups.grain.social/authorize']);
+    expect(posts(calls)).toEqual([{ key: connectKey(film.did), body: {} }]);
     expect(assign).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem('afterm.connecting')).toBeNull();
-  });
-
-  it('leaves another group on its way alone when one that was closed answers', async () => {
-    mock({ [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } } });
-    render(<App />);
-    await step(FIND);
-    press('Find my groups');
-    await step(FOUND_2);
-    const release = hold(`/api/groups/${encodeURIComponent(film.did)}/connect`);
-    press('Connect Film club');
-    press('Close');
-    sessionStorage.setItem('afterm.connecting', band.did);
-    release();
-    await settle();
-    expect(sessionStorage.getItem('afterm.connecting')).toBe(band.did);
+    expect(await dialog()).toBeTruthy();
+    expect(marked(calls)).toBe(0);
   });
 
   it('still leaves for the host of a group being created once closed', async () => {
@@ -627,22 +597,9 @@ describe('adding groups in the dialog', () => {
     expect(marked(calls)).toBe(1);
   });
 
-  it('retries a new group that was not approved', async () => {
-    comeBack(`welcome=add&error=groupNotReady&group=${ski.did}`, ski.did);
-    const calls = mock({ ...lookup(ski), [connectKey(ski.did)]: { json: { url: 'https://pds.test/authorize' } } });
-    render(<App />);
-    expect(await step('Connect a group')).toBeTruthy();
-    expect(await screen.findByText('Ski trip was created, but it isn’t ready yet.')).toBeTruthy();
-    press('Try again');
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/authorize'));
-    expect(posts(calls)).toEqual([{ key: connectKey(ski.did), body: { from: 'welcome-add', setup: true } }]);
-  });
-
   it.each([
     ['find', 'groupSignIn', 'You didn’t finish signing in to groups.grain.social, so Film club isn’t connected.'],
-    ['find', 'notMember', 'You’re not in Film club.'],
-    ['add', 'groupSignIn', 'You didn’t finish signing in to groups.grain.social, so Film club isn’t connected.'],
-    ['add', 'notMember', 'You’re not in Film club.']
+    ['find', 'notMember', 'You’re not in Film club.']
   ])('tells a cancelled sign-in and a group you’re not in: %s %s', async (from, code, text) => {
     comeBack(`welcome=${from}&error=${code}&group=${film.did}`, film.did);
     const calls = mock({
@@ -816,17 +773,19 @@ describe('adding groups in the dialog', () => {
       [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } },
       'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/authorize' } }
     };
+    fakeTabs();
     let calls = mock(answers);
     render(<App />);
     await step(FIND);
     press('Find my groups');
     await step(FOUND_2);
     press('Connect Film club');
-    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    await screen.findByText('Waiting for you to approve it in the other tab');
     expect(marked(calls)).toBe(0);
     cleanup();
 
-    comeBack(`welcome=find&connected=${film.did}`, null);
+    // As a sign-in started before the new tab would come back.
+    comeBack(`welcome=find&connected=${film.did}`, film.did);
     const on = { 'GET /api/group-search': { json: { search: 'on' } } };
     const connected = { ...film, connected: true };
     calls = mock({ ...answers, ...on, 'GET /api/groups': { json: { groups: [connected] } }, 'GET /api/found-groups': found([band]) });
@@ -838,7 +797,7 @@ describe('adding groups in the dialog', () => {
     press('Start a new group');
     type('Group name', 'Ski trip');
     press('Create a group');
-    await waitFor(() => expect(assign).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
     expect(marked(calls)).toBe(0);
     cleanup();
 

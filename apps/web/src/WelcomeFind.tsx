@@ -59,7 +59,7 @@ export function FindStep({
           returned?.error && <p className="error">{t.errors[returned.error]}</p>
         )}
         {view.kind === 'done' ? <SearchMark count={count} /> : view.kind !== 'failed' && <Hosts searching={searching} />}
-        {count > 0 && <FoundList groups={groups} connected={connected} from="welcome-find" />}
+        {count > 0 && <FoundList groups={groups} connected={connected} />}
         {view.kind === 'done' && view.incomplete && <p className="small-note">{t.found.incomplete}</p>}
         {view.kind === 'offer' && view.error !== null && <p className="error">{errorText(t, view.error)}</p>}
         {view.kind === 'failed' && (

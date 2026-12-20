@@ -1,7 +1,8 @@
-import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
-import type { FoundGroup, From, GroupInfo } from './api.ts';
+import { type CSSProperties, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import type { FoundGroup, GroupInfo } from './api.ts';
+import { useApprovals } from './approvals.tsx';
+import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Avatar, Button } from './bits.tsx';
-import { useConnect } from './connect.ts';
 import { type SearchView, useGroupSearch, usePressFocus } from './group-search.ts';
 import { groupName } from './names.ts';
 import { type Dict, errorText, useT } from './i18n/index.tsx';
@@ -44,7 +45,7 @@ export function FoundGroups() {
         <SearchStatus view={view} />
         {view.kind === 'done' && (
           <>
-            {view.groups.length > 0 && <FoundList groups={view.groups} connected={[]} from="groups" />}
+            {view.groups.length > 0 && <FoundList groups={view.groups} />}
             {view.incomplete && <p className="small-note">{t.found.incomplete}</p>}
           </>
         )}
@@ -107,15 +108,14 @@ export const Check = () => (
 );
 
 /**
- * The groups found, those already connected first. Goes in a live region, which reads out a connect
- * that failed.
+ * The groups found, those `connected` before first. One connected here stays where it was, marked. Goes in a
+ * live region, which reads out how each connect goes.
  */
-export function FoundList({ groups, connected, from }: { groups: FoundGroup[]; connected: GroupInfo[]; from: From }) {
+export function FoundList({ groups, connected = [] }: { groups: FoundGroup[]; connected?: GroupInfo[] }) {
   const t = useT();
   const id = useId();
   const [all, setAll] = useState(false);
   const firstHidden = useRef<HTMLLIElement>(null);
-  const { busy, error, connect } = useConnect(from);
 
   // The button that showed the rest is gone: the focus goes on to the first group it showed.
   useEffect(() => {
@@ -137,36 +137,80 @@ export function FoundList({ groups, connected, from }: { groups: FoundGroup[]; c
           </li>
         ))}
         {(all ? groups : groups.slice(0, FIRST)).map((g, i) => (
-          <li
+          <FoundRow
             key={g.did}
-            ref={i === FIRST ? firstHidden : undefined}
+            group={g}
+            id={`${id}-${i}`}
+            index={connected.length + i}
+            rowRef={i === FIRST ? firstHidden : undefined}
             {...(i < FIRST ? row(connected.length + i) : { className: 'group-preview' })}
-          >
-            <Avatar did={g.did} people={{ [g.did]: g.handle ?? null }} index={connected.length + i} size={40} />
-            <span className="group-preview-text">
-              <strong id={`${id}-name-${i}`}>{groupName(g)}</strong>
-              <span className="small-note">{t.tiles.on(g.host)}</span>
-            </span>
-            <Button
-              type="button"
-              id={`${id}-connect-${i}`}
-              className="btn btn-dark btn-sm"
-              aria-labelledby={`${id}-connect-${i} ${id}-name-${i}`}
-              busy={busy === g.did}
-              disabled={busy !== null}
-              onClick={() => connect(g.did)}
-            >
-              {t.tiles.connectButton}
-            </Button>
-          </li>
+          />
         ))}
       </ul>
       {!all && groups.length > FIRST && (
-        <Button type="button" className="btn btn-soft btn-sm found-action" disabled={busy !== null} onClick={() => setAll(true)}>
+        <Button type="button" className="btn btn-soft btn-sm found-action" onClick={() => setAll(true)}>
           {t.found.showMore(groups.length - FIRST)}
         </Button>
       )}
-      {error !== null && <p className="error">{errorText(t, error)}</p>}
     </>
+  );
+}
+
+/** A group found: Connect, then how its approval goes, then Connected in the same place. */
+function FoundRow({
+  group: g,
+  id,
+  index,
+  rowRef,
+  className,
+  style
+}: {
+  group: FoundGroup;
+  id: string;
+  index: number;
+  rowRef?: RefObject<HTMLLIElement | null>;
+  className: string;
+  style?: CSSProperties;
+}) {
+  const t = useT();
+  const { of, connect } = useApprovals();
+  const approval = of(g.did)?.kind;
+  const { ref, ...keep } = useKeptFocus<HTMLLIElement>(approval);
+  return (
+    <li
+      ref={(el) => {
+        ref.current = el;
+        if (rowRef) rowRef.current = el;
+      }}
+      tabIndex={-1}
+      className={`${className} approval-row`}
+      style={style}
+      {...keep}
+    >
+      <Avatar did={g.did} people={{ [g.did]: g.handle ?? null }} index={index} size={40} />
+      <span className="group-preview-text">
+        <strong id={`${id}-name`}>{groupName(g)}</strong>
+        <span className="small-note">{t.tiles.on(g.host)}</span>
+      </span>
+      {approval === 'connected' ? (
+        <span className="found-connected">{t.found.connected}</span>
+      ) : (
+        !approval && (
+          <Button
+            type="button"
+            id={`${id}-connect`}
+            className="btn btn-dark btn-sm"
+            aria-labelledby={`${id}-connect ${id}-name`}
+            // In the press itself, or the browser blocks the new tab.
+            onClick={() => connect(g.did, { host: g.host })}
+          >
+            {t.tiles.connectButton}
+          </Button>
+        )
+      )}
+      <div className="approval-slot">
+        <ApprovalStatus group={g} nameId={`${id}-name`} />
+      </div>
+    </li>
   );
 }
