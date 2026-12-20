@@ -1,5 +1,5 @@
 import { type ReactNode, createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { type GroupInfo, type Invite, api } from './api.ts';
+import { ApiError, type GroupInfo, type Invite, api } from './api.ts';
 import { type CreatedGroup, type Place, createdGroup } from './created-group.ts';
 import { paths } from './router.ts';
 
@@ -40,7 +40,7 @@ type Tracked = {
   problems: number;
   /** A new group: connecting it also runs its first-time setup. */
   setup?: true;
-  /** The new tab said its setup isn't done, which /api/groups can't tell. */
+  /** The new tab said its setup isn't done, which /api/groups can't tell: only the new tab can say it is. */
   unready?: true;
   host?: string;
   /** Not accepted yet, as far as we know. */
@@ -82,14 +82,16 @@ const unfinished = (created: CreatedGroup): Tracked => ({
   attempt: ++attempts,
   problems: 0,
   setup: true,
+  unready: created.unready,
   created
 });
 
 type Snapshot = { groups: ReadonlyMap<string, Tracked>; revision: number };
 
 function createApprovals() {
-  const created = createdGroup.any();
-  let snapshot: Snapshot = { groups: new Map(created ? [[created.did, unfinished(created)]] : []), revision: 0 };
+  let snapshot: Snapshot = { groups: new Map(createdGroup.list().map((g) => [g.did, unfinished(g)])), revision: 0 };
+  /** The invites accepted before, whatever came of it. */
+  const accepted = new Set<string>();
   const listeners = new Set<() => void>();
 
   const get = (group: string) => snapshot.groups.get(group);
@@ -113,7 +115,21 @@ function createApprovals() {
       return by === person && now?.attempt === attempt ? now : null;
     };
     const { invite, setup } = tracked;
-    (invite ? api.accept(group, invite.uri) : api.connect(group, setup && { setup })).then(
+    const ask = async () => {
+      if (!invite) return api.connect(group, setup && { setup });
+      const id = invite.uri ?? group;
+      const again = accepted.has(id);
+      accepted.add(id);
+      try {
+        return await api.accept(group, invite.uri);
+      } catch (e) {
+        // The first time may have worked, and its answer been lost: then they are a member, and only sign in.
+        const refused = e instanceof ApiError && e.status < 500;
+        if (!again || !refused || !current()) throw e;
+        return api.connect(group).catch(() => Promise.reject(e));
+      }
+    };
+    ask().then(
       ({ url }) => {
         const now = current();
         if (now) put(group, { ...now, invite: undefined, state: sendTab(tab, url) });
@@ -146,14 +162,24 @@ function createApprovals() {
   };
 
   let checking = false;
+  let again = false;
   /** The page is shown: an outcome may have been missed. */
   const shown = () => {
     const asked = [...snapshot.groups].filter(
-      ([, { state, unready }]) => state.kind === 'waiting' || (state.kind === 'failed' && !unready)
+      ([, { state, unready }]) => !unready && (state.kind === 'waiting' || state.kind === 'failed')
     );
-    if (checking || !asked.length) return;
+    if (!asked.length) return;
+    if (checking) {
+      again = true;
+      return;
+    }
     checking = true;
-    void check(asked).finally(() => (checking = false));
+    void check(asked).finally(() => {
+      checking = false;
+      if (!again) return;
+      again = false;
+      shown();
+    });
   };
 
   const told = (outcome: unknown) => {
@@ -165,9 +191,9 @@ function createApprovals() {
       if (now.state.kind !== 'connected') void check([[group, now]]);
       return;
     }
-    // It was forgotten when the server listed it as connected.
-    if (problem === 'GroupNotReady' && now.state.kind === 'connected' && now.created) {
-      createdGroup.set(now.created, now.created.place);
+    // Kept for a reload. It was forgotten if the server already listed it as connected.
+    if (problem === 'GroupNotReady' && now.created) {
+      createdGroup.set({ ...now.created, unready: true }, now.created.place);
     }
     put(group, {
       ...now,
@@ -195,6 +221,7 @@ function createApprovals() {
       // A group created before a reload may be connected by now.
       shown();
       return () => {
+        again = false;
         channel?.close();
         window.removeEventListener('focus', shown);
         document.removeEventListener('visibilitychange', visible);
@@ -203,7 +230,7 @@ function createApprovals() {
     /** Also opens the host again, and tries again. */
     connect: (group: string, { setup, host }: { setup?: true; host?: string } = {}) =>
       start(group, {
-        ...(setup || createdGroup.any()?.did === group ? { setup: true } : {}),
+        ...(setup || createdGroup.find(group) ? { setup: true } : {}),
         ...(host ? { host } : {})
       }),
     accept: (invite: Invite) => start(invite.group.did, { invite }),
@@ -220,17 +247,16 @@ function createApprovals() {
         tab?.close();
         return group;
       }
-      const created = { did: group, displayName: name.trim(), place };
-      createdGroup.set(created, place);
+      createdGroup.set({ did: group, displayName: name.trim() }, place);
       if (!url) tab?.close();
-      const tracked = unfinished(created);
+      const tracked = unfinished(createdGroup.find(group)!);
       put(group, url ? { ...tracked, state: sendTab(tab, url) } : tracked);
       return group;
     },
     /** Only stops waiting: approving it later still connects it. */
     cancel: (group: string) => {
-      const created = createdGroup.any();
-      put(group, created?.did === group ? { ...get(group), ...unfinished(created) } : undefined);
+      const created = createdGroup.find(group);
+      put(group, created ? { ...get(group), ...unfinished(created) } : undefined);
     }
   };
 }
