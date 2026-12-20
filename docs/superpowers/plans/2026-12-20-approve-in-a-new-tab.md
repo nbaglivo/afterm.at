@@ -100,7 +100,7 @@ export type Approval =
 export function ApprovalsProvider(p: { children: ReactNode }): ReactNode;
 export function useApprovals(): {
   of: (group: string) => Approval | undefined;
-  connect: (group: string, opts?: { setup?: true }) => void;            // also Open again and Try again
+  connect: (group: string, opts?: { setup?: true; host?: string }) => void;  // also Open again and Try again
   accept: (invite: Invite) => void;
   create: (name: string, handle: string, place: Place) => Promise<string>;  // the DID; rejects if not created
   cancel: (group: string) => void;
@@ -120,12 +120,15 @@ How it behaves:
 - An outcome counts for a tracked group in any state, and a problem replaces `connected`: the host may list the group just before refusing it.
 - `connected` without a problem asks `/api/groups`. If the group isn't connected there, or that fails, nothing changes.
 - When the page is shown or focused, and any group is waiting or failed, it asks `/api/groups` once. Only `connected: true` changes anything.
-- `cancel` stops tracking. Without `BroadcastChannel`, the check on focus is enough.
+- `cancel` stops tracking. A group in `createdGroup` goes back to `failed` with `GroupNotReady` instead, so it can still be finished. Approving later still connects the group on the server, so it shows the next time groups load.
+- Without `BroadcastChannel`, the check on focus is enough.
+- When the host is known, the tab opens on `/connecting?host=<host>`. The page shows it only if it is a plain host name, with an optional port.
 - Signing out, or a 401 from `/api/me`, forgets everything.
 
 English copy, under `approval`:
 
-- `taking`: Taking you to the group’s host…
+- `taking(host)`: Taking you to {host}…
+- `takingUnnamed`: Taking you to the group’s host…
 - `connected(name)`: {name} is connected
 - `connectedUnnamed`: Your group is connected
 - `notConnected`: The group isn’t connected
@@ -152,9 +155,10 @@ English copy, under `approval`:
     - `tries a new group again with setup`: after `GroupNotReady`, after Open again, and after a reload.
     - `a created group without a url is not ready`, and its tab closes.
     - `keeps what it knows when the page changes`: the same state after going from Home to Manage groups.
+    - `cancelling stops waiting`; for a group just created, it offers Try again.
     - `forgets everything on sign-out`
   - `group-tab.test.tsx`:
-    - `/connecting says where it goes`, with a link to Afterm.
+    - `/connecting says where it goes`, with a link to Afterm. Without a host, or with one that isn't a host name, it shows the general text.
     - `/connected announces and closes`: one message, then `window.close()`.
     - `names the group only from the person's list`; otherwise the text has no name.
     - `tells each problem`: the four codes; an unknown code or no parameters show the general text and announce nothing.
