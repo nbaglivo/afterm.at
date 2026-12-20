@@ -139,6 +139,17 @@ describe('manage groups', () => {
     expect(new URL(document.URL).search).toBe('');
   });
 
+  it('marks no group that is not connected', async () => {
+    sessionStorage.setItem('afterm.connecting', trip.did);
+    at(`/groups?connected=${encodeURIComponent(trip.did)}`);
+    mock([trip]);
+    render(<App />);
+    const listed = await row('Trip');
+    expect(within(listed).queryByText('Connected')).toBeNull();
+    expect(listed.classList.contains('new')).toBe(false);
+    expect(within(listed).getByRole('button', { name: 'Connect Trip' })).toBeTruthy();
+  });
+
   it('marks no group this tab did not send to sign in', async () => {
     at(`/groups?connected=${encodeURIComponent(trip.did)}`);
     mock([{ ...trip, connected: true }]);

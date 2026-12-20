@@ -81,14 +81,15 @@ function GroupRows({
       <ul className="card manage-list">
         {groups.map((g, i) => {
           const people = summary.find((s) => s.did === g.did)?.members;
+          const isNew = g.did === connected && g.connected !== false;
           const action = { id: `${id}-action-${i}`, 'aria-labelledby': `${id}-action-${i} ${id}-name-${i}` };
           return (
-            <li key={g.did} className={g.did === connected ? 'manage-row new card-rise' : 'manage-row'}>
+            <li key={g.did} className={isNew ? 'manage-row new card-rise' : 'manage-row'}>
               <span className="manage-swatch" style={{ background: pick(DOT, i) }} />
               <span className="group-preview-text">
                 <strong id={`${id}-name-${i}`}>{groupName(g)}</strong>
                 {people !== undefined && <span className="small-note">{t.home.people(people)}</span>}
-                {g.did === connected && <span className="small-note ok">{t.found.connected}</span>}
+                {isNew && <span className="small-note ok">{t.found.connected}</span>}
               </span>
               {g.connected === false ? (
                 <Button
