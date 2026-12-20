@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type CSSProperties, type ComponentPropsWithRef, type ReactNode, useState } from 'react';
+import { type CSSProperties, type ComponentPropsWithRef, type ReactNode, useState } from 'react';
 import { type IconName, iconParts } from './icons.ts';
 import { DOT, initials, pick } from './look.ts';
 import { navigate } from './router.ts';
@@ -23,7 +23,7 @@ export function Link({ to, ...rest }: { to: string } & ComponentPropsWithRef<'a'
  * A button that can show it is working. While busy its label rolls away and a spinner rolls in,
  * but the label keeps its place, so the button never changes size.
  */
-export function Button({ busy, disabled, children, ...rest }: { busy?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+export function Button({ busy, disabled, children, ...rest }: { busy?: boolean } & ComponentPropsWithRef<'button'>) {
   return (
     <button {...rest} disabled={disabled || busy} aria-busy={busy || undefined}>
       <span className="btn-face">{children}</span>
@@ -31,6 +31,17 @@ export function Button({ busy, disabled, children, ...rest }: { busy?: boolean }
         <span className="spinner" />
       </span>
     </button>
+  );
+}
+
+/** Unfolds its content: rows from 0fr to 1fr, the content fading in a little after. */
+export function Fold({ id, open, children }: { id?: string; open: boolean; children: ReactNode }) {
+  return (
+    <div id={id} className={open ? 'fold in' : 'fold'} inert={!open}>
+      <div>
+        <div className="fold-fade">{children}</div>
+      </div>
+    </div>
   );
 }
 

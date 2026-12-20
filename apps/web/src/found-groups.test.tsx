@@ -131,6 +131,22 @@ describe('found groups', () => {
     expect(calls.filter((c) => c.key === FOUND)).toHaveLength(1);
   });
 
+  it('has the live region in place, out of sight, before the search starts', async () => {
+    mockApi({ [SEARCH]: search('on'), [FOUND]: found([film]) });
+    const release = hold('/api/group-search');
+    const releaseFound = hold('/api/found-groups');
+    const { container } = render(<FoundGroups />);
+    const live = container.querySelector('[aria-live="polite"]')!;
+    expect(live.innerHTML).toBe('');
+    expect(container.textContent).toBe('');
+    expect(live.closest('.visually-hidden')).toBeTruthy();
+    release();
+    expect((await screen.findByText('Looking for your groups…')).closest('[aria-live="polite"]')).toBe(live);
+    expect(live.closest('.visually-hidden')).toBeNull();
+    releaseFound();
+    expect((await screen.findByText('Film club')).closest('[aria-live="polite"]')).toBe(live);
+  });
+
   it('keeps the offer when saving fails', async () => {
     const calls = mockApi({ [SEARCH]: search('ask'), [CHOOSE]: failure });
     render(<FoundGroups />);
@@ -138,6 +154,20 @@ describe('found groups', () => {
     expect((await screen.findByText(WENT_WRONG)).closest('[aria-live="polite"]')).toBeTruthy();
     expect(button('Find my groups').disabled).toBe(false);
     expect(calls.some((c) => c.key === FOUND)).toBe(false);
+  });
+
+  it.each([
+    ['fails', failure],
+    ['comes back off', search('off')]
+  ])('keeps the focus on the offer’s button when saving %s', async (_, answer) => {
+    mockApi({ [SEARCH]: search('ask'), [CHOOSE]: answer });
+    render(<FoundGroups />);
+    const find = await screen.findByRole('button', { name: 'Find my groups' });
+    // Like a browser, the click leaves the focus on nothing: the button is disabled while it saves.
+    fireEvent.click(find);
+    expect(document.activeElement).toBe(document.body);
+    await waitFor(() => expect(find.getAttribute('aria-busy')).toBeNull());
+    await focusOn(() => find);
   });
 
   it('says nothing was found, after a yes and on a later visit', async () => {

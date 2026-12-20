@@ -258,4 +258,27 @@ describe('group tiles', () => {
     expect(posts()).toEqual([{ key: connectKey, body: { from: 'welcome-add', setup: true } }]);
     expect(assign).toHaveBeenCalledWith('https://pds.test/authorize');
   });
+
+  it.each([
+    ['the new group typed again', flatmates, 'Flatmates', { from: 'groups', setup: true }],
+    ['another group', hikers, 'Hikers', { from: 'groups' }]
+  ])('sets up only the new group that was not ready: %s', async (_, did, name, body) => {
+    const handle = `${name.toLowerCase()}.groups.example.com`;
+    const key = `POST /api/groups/${encodeURIComponent(did)}/connect`;
+    fakeFetch({
+      [lookupKey(flatmates)]: found(flatmates, 'Flatmates'),
+      [lookupKey(handle)]: found(did, name),
+      [key]: { json: { url: 'https://pds.test/authorize' } }
+    });
+    render(<ConnectGroup groups={[]} from="groups" initial={{ open: 'connect', error: 'GroupNotReady', group: flatmates }} />);
+    await settle();
+    const field = screen.getByLabelText('Its handle or a link to it') as HTMLInputElement;
+    type(field, '');
+    type(field, handle);
+    await advance(400);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await settle();
+    expect(posts()).toEqual([{ key, body }]);
+  });
 });

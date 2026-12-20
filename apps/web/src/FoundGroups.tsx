@@ -11,37 +11,45 @@ const FIRST = 5;
 
 /**
  * A person's groups on other hosts: the offer to look for them, the search, then what was found. Takes
- * no room while that loads, nor when there is no search.
+ * no room while that loads, nor when there is no search. While it loads, the live region is already there,
+ * so the start of a search is read out.
  */
 export function FoundGroups() {
   const t = useT();
   const id = useId();
   const { view, start, retry } = useGroupSearch();
   const title = useRef<HTMLHeadingElement>(null);
+  const find = useRef<HTMLButtonElement>(null);
   const pressed = useRef(false);
+  const saving = view.kind === 'offer' && view.saving;
 
-  // The button just pressed is gone: the focus goes to the title of what replaced it. A focus the person
-  // moved elsewhere stays.
+  // The button just pressed is gone: the focus goes to the title of what replaced it, or back to the offer's
+  // button, which lost it while saving. A focus the person moved elsewhere stays.
   useEffect(() => {
-    if (!pressed.current || (document.activeElement && document.activeElement !== document.body)) return;
-    if (view.kind === 'searching') title.current?.focus();
-  }, [view.kind]);
+    if (!pressed.current || saving) return;
+    pressed.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (view.kind === 'offer' ? find : title).current?.focus();
+  }, [view.kind, saving]);
 
   const press = (action: () => void) => () => {
     pressed.current = true;
     action();
   };
 
-  if (view.kind === 'loading' || view.kind === 'unavailable') return null;
+  if (view.kind === 'unavailable') return null;
+  const loading = view.kind === 'loading';
   return (
-    <section className="card found" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`} ref={title} tabIndex={-1} className="setting-title">
-        {view.kind === 'offer' ? t.found.offerTitle : t.found.title}
-      </h3>
+    <section className={loading ? 'visually-hidden' : 'card found'} aria-labelledby={loading ? undefined : `${id}-title`}>
+      {!loading && (
+        <h3 id={`${id}-title`} ref={title} tabIndex={-1} className="setting-title">
+          {view.kind === 'offer' ? t.found.offerTitle : t.found.title}
+        </h3>
+      )}
       {view.kind === 'offer' && (
         <>
           <p className="small-note">{t.found.offerText}</p>
-          <Button type="button" className="btn btn-dark btn-sm found-action" busy={view.saving} onClick={press(start)}>
+          <Button ref={find} type="button" className="btn btn-dark btn-sm found-action" busy={view.saving} onClick={press(start)}>
             {t.found.find}
           </Button>
         </>
