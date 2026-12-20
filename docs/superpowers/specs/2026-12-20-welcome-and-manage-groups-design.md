@@ -72,8 +72,9 @@ That can't happen inside the dialog, so the browser goes there and comes back.
 - Cancelled or failed: the same step says which group isn't connected, with **Try again**.
 - Not a member: the step says so, as the Connect tile does today.
 - A new group already exists on its host when approval is asked for. If that is cancelled,
-  the step says it was created but isn't connected, and **Try again** connects that group
-  instead of creating a second one. Going Back from the host says the same, and never creates it again.
+  the step says it was created but isn't ready, and **Try again** finishes that group
+  instead of creating a second one. Going Back from the host, or a reload, says the same.
+  **Back** there gives that group up and shows an empty form, to start a different one.
 
 ### 3. Use an assistant
 
@@ -109,8 +110,10 @@ A new page at `/groups`, in one column:
 3. **Your groups**: name, number of people, and a link to its settings, or Connect if
    it isn't connected yet.
 
-Connecting from here returns here: the group is marked "Connected" in the list, only if this tab sent it to sign in, or the Connect tile
-opens and says what went wrong. A group started from here opens its own page, as today.
+Connecting a group from here returns here. If it worked, the list marks the group "Connected".
+If not, the Connect tile opens and says what went wrong. Both name the group only if this
+tab sent it to sign in. A group started from here opens its own page, as today. If it was
+created but not finished, the Start tile opens with **Try again**.
 
 `/groups/new` keeps working, for links people already have.
 
@@ -160,7 +163,8 @@ opens and says what went wrong. A group started from here opens its own page, as
 ## How it's built
 
 - **Database:** a `welcome_seen` table in `afterm.db`: DID and when. It joins schema
-  version 4, which hasn't shipped. Local databases already on version 4 must be reset.
+  version 4, which hasn't shipped. A local database already on version 4
+  doesn't get the table by itself: add it by hand, or reset the database.
 - **Routes,** signed-in only:
   - `GET /api/welcome` returns `{ seen: boolean }`.
   - `PUT /api/welcome` marks it seen. Repeating it changes nothing.
@@ -173,11 +177,15 @@ opens and says what went wrong. A group started from here opens its own page, as
   at that step, with the same outcomes Home has now. Only known values are accepted.
   `home` states already under way during the deploy return to `/groups`.
 - **New groups:** the `create` state also records the group, so a cancelled approval can be
-  retried. The group's first-time setup runs as today. If it fails, not only the sign-in, the
-  return carries `groupNotReady`.
+  retried. The group's first-time setup runs as today. The return carries `groupNotReady` when
+  the approval was cancelled, and also when the setup failed after it. If the approval can't
+  even start, the server still answers with the new group, and the form offers to finish it.
+- **Another group approved:** if the host signs in to a different group than the one asked for,
+  the sign-in fails and nothing is written or connected.
 - **What the browser keeps:** which group this tab sent to sign in, as today, so a
-  crafted link can't make the dialog name another group, and which groups this tab
-  connected from the welcome screen.
+  crafted link can't make the dialog name another group, which groups this tab
+  connected from the welcome screen, and a group it created but hasn't finished. All of it is
+  forgotten on sign-out.
 - **Reused parts:** the create form, the connect form and the found list are the same
   components in the dialog and on Manage groups.
 - **Search state:** one shared piece of web code runs the search for both the dialog and
