@@ -83,6 +83,45 @@ describe('Auth group sign-in state', () => {
     await auth.connectGroupUrl(user, group);
     expect(await finish()).toEqual({ group, created: false });
   });
+
+  describe('when the host signs in to another group', () => {
+    const other = 'did:plc:oooooooooooooooooooooooo';
+    const back = async (kind: 'create' | 'connect', { had = false, approver = user, asked = group } = {}) => {
+      const sessions = new MemoryStore<any>();
+      if (had) await sessions.set(`group:${user}:${other}`, {});
+      const auth = await Auth.create(config, { state: new MemoryStore(), sessions });
+      const { client, approvers } = (auth as any).groupClient(user);
+      const signOut = vi.fn(async () => {});
+      vi.spyOn(client, 'callback').mockImplementation(async () => {
+        approvers.set(other, approver);
+        return { session: { did: other, signOut }, state: JSON.stringify({ kind, user, group: asked, from: 'groups' }) };
+      });
+      return { finish: auth.finishGroup(user, new URLSearchParams()), signOut };
+    };
+
+    it.each(['create', 'connect'] as const)('signs out and fails: %s', async (kind) => {
+      const { finish, signOut } = await back(kind);
+      await expect(finish).rejects.toThrow('another group');
+      expect(signOut).toHaveBeenCalledOnce();
+    });
+
+    it.each(['create', 'connect'] as const)('fails but keeps a group that was already connected: %s', async (kind) => {
+      const { finish, signOut } = await back(kind, { had: true });
+      await expect(finish).rejects.toThrow('another group');
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('never keeps a session someone else approved', async () => {
+      const { finish, signOut } = await back('connect', { had: true, approver: 'did:plc:mallory' });
+      await expect(finish).rejects.toThrow('another account');
+      expect(signOut).toHaveBeenCalledOnce();
+    });
+
+    it('takes the group a handle leads to', async () => {
+      const { finish } = await back('connect', { asked: 'trip.groups.test' });
+      expect(await finish).toEqual({ group: other, created: false, from: 'groups' });
+    });
+  });
 });
 
 describe('Auth resolveIdentity', () => {
