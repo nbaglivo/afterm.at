@@ -12,8 +12,8 @@ export type AddForm = 'start' | 'connect';
 
 /**
  * Starts or connects a group: the two choices, or the form of the one picked. `added` are the groups added
- * from here and connected, the newest last. `onAdded` is called for a group connected from here, and
- * `onCreated` for one created here once it is connected. `children` goes above the choices.
+ * from here and connected, the newest last. `onStarted` is called when a connect starts here, and
+ * `onCreated` for a group created here once it is connected. `children` goes above the choices.
  */
 export function AddStep({
   title,
@@ -23,7 +23,7 @@ export function AddStep({
   onForm,
   groups,
   added,
-  onAdded,
+  onStarted,
   onCreated,
   children
 }: {
@@ -35,7 +35,7 @@ export function AddStep({
   onForm: (form: AddForm | null) => void;
   groups: GroupInfo[];
   added: GroupInfo[];
-  onAdded: (g: GroupInfo) => void;
+  onStarted: (did: string) => void;
   onCreated: (g: GroupInfo) => void;
   children?: ReactNode;
 }) {
@@ -57,7 +57,7 @@ export function AddStep({
           <CreateGroupForm className="add-form" place="welcome" onConnected={onCreated} note={t.welcome.approve} back={back} />
         ) : (
           <>
-            <ConnectGroup groups={groups} onConnected={onAdded} />
+            <ConnectGroup groups={groups} onStarted={onStarted} />
             <div className="welcome-actions">{back}</div>
           </>
         )}

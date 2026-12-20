@@ -129,6 +129,8 @@ export function CreateGroupForm({ place, onConnected, className = 'card card-pin
               }}
               placeholder={t.newGroup.namePlaceholder}
               maxLength={64}
+              // Kept as it is sent: creating it clears it into the title.
+              readOnly={busy}
               required
             />
           </label>
@@ -145,6 +147,7 @@ export function CreateGroupForm({ place, onConnected, className = 'card card-pin
                 placeholder={t.newGroup.handlePlaceholder}
                 pattern="[a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?"
                 title={t.newGroup.handleHint}
+                readOnly={busy}
                 required
               />
               {domain && <span className="suffix">{domain}</span>}

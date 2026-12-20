@@ -47,7 +47,7 @@ let listed: string[] = [];
 
 /** The tiles or the form, inside the approvals as in the app. */
 const tiles = () => render(<ApprovalsProvider><GroupTiles groups={[]} /></ApprovalsProvider>);
-const connectForm = (props: { groups?: GroupInfo[]; offerOpen?: boolean; onConnected?: (g: GroupInfo) => void } = {}) =>
+const connectForm = (props: { groups?: GroupInfo[]; offerOpen?: boolean; onStarted?: (did: string) => void } = {}) =>
   render(<ApprovalsProvider><ConnectGroup groups={props.groups ?? []} {...props} /></ApprovalsProvider>);
 
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -266,6 +266,29 @@ describe('group tiles', () => {
     expect(screen.queryByText(WAITING)).toBeNull();
   });
 
+  it('lets go of the group on Back: its approval later shows nothing', async () => {
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
+    const onConnected = vi.fn();
+    createForm({ onConnected });
+    await create();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    listed = [hikers];
+    await tell({ group: hikers });
+    await settle();
+    expect(screen.queryByText(CREATED)).toBeNull();
+    expect(screen.queryByText(WAITING)).toBeNull();
+    expect(screen.getByLabelText('Group name')).toBeTruthy();
+    expect(onConnected).not.toHaveBeenCalled();
+  });
+
+  it('keeps what is typed from changing while it is created', async () => {
+    fakeFetch({ 'POST /api/groups': new Promise<Answer>(() => {}) });
+    createForm();
+    await create();
+    expect((screen.getByLabelText('Group name') as HTMLInputElement).readOnly).toBe(true);
+    expect((screen.getByLabelText(/^Handle/) as HTMLInputElement).readOnly).toBe(true);
+  });
+
   it('keeps the form when creating fails', async () => {
     fakeFetch({ 'POST /api/groups': { status: 400, json: { error: 'HandleTaken', message: 'taken' } } });
     createForm();
@@ -469,12 +492,13 @@ describe('group tiles', () => {
     expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(`/groups/${encodeURIComponent(flatmates)}`);
   });
 
-  it('keeps the input, and calls onConnected once', async () => {
+  it('keeps the input, and tells onStarted when a connect starts', async () => {
     fakeFetch(lookups);
-    const onConnected = vi.fn();
-    connectForm({ onConnected });
+    const onStarted = vi.fn();
+    connectForm({ onStarted });
     const field = await lookUp('flatmates.groups.example.com');
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(onStarted).toHaveBeenCalledWith(flatmates);
     await settle();
     field.focus();
     listed = [flatmates];
@@ -484,17 +508,13 @@ describe('group tiles', () => {
     expect(screen.getByLabelText('Its handle or a link to it')).toBe(field);
     expect(field.value).toBe('flatmates.groups.example.com');
     expect(document.activeElement).toBe(field);
-    await tell({ group: flatmates });
-    await settle();
-    expect(onConnected).toHaveBeenCalledTimes(1);
-    expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ did: flatmates }));
     // No way out of the welcome screen.
     expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
   });
 
-  it('calls onConnected only for a connect started there', async () => {
+  it('tells onStarted for Connect, Open again and Try again there, not for Cancel', async () => {
     fakeFetch(lookups);
-    const onConnected = vi.fn();
+    const onStarted = vi.fn();
     /** Connects the group from another place on the page. */
     function Elsewhere() {
       const { connect } = useApprovals();
@@ -503,17 +523,21 @@ describe('group tiles', () => {
     render(
       <ApprovalsProvider>
         <Elsewhere />
-        <ConnectGroup groups={[]} onConnected={onConnected} />
+        <ConnectGroup groups={[]} onStarted={onStarted} />
       </ApprovalsProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
     await settle();
     await lookUp('flatmates.groups.example.com');
-    listed = [flatmates];
-    await tell({ group: flatmates });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Flatmates' }));
+    expect(onStarted).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await settle();
-    expect(screen.getByText('Connected')).toBeTruthy();
-    expect(onConnected).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open again Flatmates' }));
+    await settle();
+    await tell({ group: flatmates, problem: 'GroupSignIn' });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again Flatmates' }));
+    expect(onStarted.mock.calls).toEqual([[flatmates], [flatmates], [flatmates]]);
   });
 
   it('goes to what replaced Connect', async () => {
