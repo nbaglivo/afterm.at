@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type From, api, go } from './api.ts';
 import { Button } from './bits.tsx';
-import { connecting } from './connect.ts';
+import { connecting, useShownAgain } from './connect.ts';
 import { errorText, useT } from './i18n/index.tsx';
 
 /** A handle label from a name: lowercase ASCII letters and digits, joined by single hyphens. */
@@ -27,6 +27,7 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from }
   const [domain, setDomain] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  useShownAgain(() => setBusy(false));
 
   useEffect(() => {
     api.host().then((r) => setDomain(r.handleDomain), () => setDomain(''));

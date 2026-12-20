@@ -79,6 +79,17 @@ export const welcomeAdded = {
   }
 };
 
+/** Runs `again` when the page is shown from the page cache (Back). It only sets state, so the first one stays. */
+export function useShownAgain(again: () => void) {
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => {
+      if (e.persisted) again();
+    };
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, []);
+}
+
 /**
  * Sends the browser to a group's host to sign in, and back after to where `from` says. `busy` is the
  * group on its way; it stays set once the browser is leaving, until the page is shown again from the
@@ -101,13 +112,7 @@ export function useConnect(from: From): {
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
-    const back = (e: PageTransitionEvent) => {
-      if (e.persisted) setBusy(null);
-    };
-    window.addEventListener('pageshow', back);
-    return () => window.removeEventListener('pageshow', back);
-  }, []);
+  useShownAgain(() => setBusy(null));
   const connect = (group: string, opts: { setup?: true } = {}) => {
     setBusy(group);
     setError(null);
