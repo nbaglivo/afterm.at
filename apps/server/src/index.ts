@@ -7,6 +7,7 @@ import { HostDirectory } from './groups/directory.ts';
 import { GroupFinder } from './groups/finder.ts';
 import { GroupSearch } from './groups/search.ts';
 import { SqliteGroupSearch } from './storage/group-search.ts';
+import { SqliteWelcome } from './storage/welcome.ts';
 import { oauthFetch } from './auth/oauth-fetch.ts';
 import { outboundFetch } from './groups/outbound-fetch.ts';
 import { OAuthStore } from './oauth/store.ts';
@@ -75,6 +76,7 @@ const app = createApp({
   history,
   preferences: { getLanguage, setLanguage },
   config,
+  welcome: new SqliteWelcome(db),
   groupSearch,
   avatars: profiles.avatars,
   displayNames: profiles.displayNames,

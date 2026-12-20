@@ -7,6 +7,7 @@ import { createApp } from '../routes/app.ts';
 import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage, FakeFinder } from '../routes/fakes.test-util.ts';
 import { SqliteConfirmations } from '../storage/confirmations.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
+import { SqliteWelcome } from '../storage/welcome.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 
 const issuer = 'https://afterm.at';
@@ -42,6 +43,7 @@ beforeEach(async () => {
   app = createApp({
     auth,
     finder: new FakeFinder(),
+    welcome: new SqliteWelcome(openDatabase(':memory:')),
     storage,
     ledger,
     history,

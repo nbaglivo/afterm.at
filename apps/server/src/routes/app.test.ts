@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
+import { SqliteWelcome } from '../storage/welcome.ts';
 import { CachedDirectory } from '../storage/cached.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 import { HistoryService } from '../history/service.ts';
@@ -57,6 +58,7 @@ beforeEach(() => {
   app = createApp({
     auth,
     finder,
+    welcome: new SqliteWelcome(openDatabase(':memory:')),
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
     history: new HistoryService(confirmations, history),
@@ -196,6 +198,7 @@ describe('preferences', () => {
     app = createApp({
       auth,
       finder: new FakeFinder(),
+      welcome: new SqliteWelcome(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -274,6 +277,7 @@ describe('groups', () => {
     app = createApp({
       auth,
       finder: new FakeFinder(),
+      welcome: new SqliteWelcome(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
       history: new HistoryService(confirmations, history),
@@ -414,6 +418,7 @@ describe('invites', () => {
     app = createApp({
       auth,
       finder: new FakeFinder(),
+      welcome: new SqliteWelcome(openDatabase(':memory:')),
       storage: cached,
       ledger: new MigratingLedger(new SqliteLedger(db), cached),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -688,6 +693,7 @@ describe('ledger', () => {
     app = createApp({
       auth,
       finder: new FakeFinder(),
+      welcome: new SqliteWelcome(openDatabase(':memory:')),
       storage: cached,
       ledger: new MigratingLedger(new SqliteLedger(db), cached),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -780,6 +786,7 @@ describe('history', () => {
     app = createApp({
       auth,
       finder: new FakeFinder(),
+      welcome: new SqliteWelcome(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), stuck),
@@ -1131,6 +1138,20 @@ describe('past expenses', () => {
   });
 });
 
+describe('the welcome screen', () => {
+  it('remembers the welcome screen was seen', async () => {
+    expect(await (await as(alice).get('/api/welcome')).json()).toEqual({ seen: false });
+    expect(await (await as(alice).put('/api/welcome', {})).json()).toEqual({ seen: true });
+    expect(await (await as(alice).get('/api/welcome')).json()).toEqual({ seen: true });
+    expect(await (await as(bob).get('/api/welcome')).json()).toEqual({ seen: false });
+  });
+
+  it('needs a signed-in user for the welcome screen', async () => {
+    expect((await as(null).get('/api/welcome')).status).toBe(401);
+    expect((await as(null).put('/api/welcome', {})).status).toBe(401);
+  });
+});
+
 describe('searching other hosts for a person\'s groups', () => {
   const elsewhere = 'did:plc:else00000000000000000000';
   const found: Found = { groups: [{ did: elsewhere, handle: 'club.other.test', host: 'other.test' }, { did: group, host: 'host.test' }], incomplete: false };
@@ -1145,6 +1166,7 @@ describe('searching other hosts for a person\'s groups', () => {
     return createApp({
       auth,
       finder,
+      welcome: new SqliteWelcome(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), history),

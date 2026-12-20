@@ -26,6 +26,7 @@ import type { HistoryService } from '../history/service.ts';
 import type { GroupFinder } from '../groups/finder.ts';
 import { type GroupSearch, inTurns } from '../groups/search.ts';
 import type { SqliteGroupSearch } from '../storage/group-search.ts';
+import type { SqliteWelcome } from '../storage/welcome.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
@@ -71,6 +72,8 @@ type Deps = {
   oauth?: OAuthDeps;
   /** The MCP endpoint at /mcp; left out, it doesn't exist. */
   mcp?: McpDeps;
+  /** Who has seen the welcome screen. */
+  welcome: Pick<SqliteWelcome, 'seen' | 'markSeen'>;
   /** The person's choice and the search it allows; left out, there is no offer, switch or search. */
   groupSearch?: { choice: Pick<SqliteGroupSearch, 'get' | 'set'>; search: Pick<GroupSearch, 'find' | 'forget'> };
 };
@@ -121,6 +124,7 @@ export function createApp({
   historyTimeoutMs = 3000,
   oauth,
   mcp,
+  welcome,
   groupSearch
 }: Deps) {
   const app = new Hono<Env>();
@@ -384,6 +388,13 @@ export function createApp({
     if (!found) return c.json({ error: 'GroupNotFound' }, 404);
     const connected = (await auth.groupsOf(c.get('user'))).includes(found.did);
     return c.json({ ...found, connected });
+  });
+
+  app.get('/api/welcome', (c) => c.json({ seen: welcome.seen(c.get('user')) }));
+
+  app.put('/api/welcome', (c) => {
+    welcome.markSeen(c.get('user'));
+    return c.json({ seen: true });
   });
 
   app.get('/api/group-search', (c) =>
