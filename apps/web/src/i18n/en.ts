@@ -110,6 +110,18 @@ export const en = {
     manage: 'Manage groups',
     noGroups: 'No groups yet. Start one, or connect one you’re in.'
   },
+  welcome: {
+    title: 'Welcome',
+    close: 'Close',
+    skip: 'Skip',
+    continue: 'Continue',
+    done: 'Done',
+    steps: { find: 'Find your groups', add: 'Add a group', assistant: 'Use an assistant' },
+    assistantTitle: 'Add expenses by just saying so',
+    assistantText: 'Connect ChatGPT or Claude once, then tell it what you paid.',
+    assistantCan: 'It can add expenses and check balances. It can’t edit or delete anything.',
+    showMe: 'Show me how'
+  },
   manage: {
     title: 'Manage groups',
     settings: 'Settings'

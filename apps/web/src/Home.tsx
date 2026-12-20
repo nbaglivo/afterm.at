@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, api, go } from './api.ts';
 import { Arrow, Button, Link } from './bits.tsx';
+import { connecting } from './connect.ts';
 import { HeroBubbles } from './Flourish.tsx';
 import { CARD, byMagnitude, money, monthName, monthStart, pick, shortName } from './look.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { Bone, GroupCardsSkeleton } from './Skeleton.tsx';
+import { type Step, Welcome, readReturned, welcomeSteps } from './Welcome.tsx';
 import { type Dict, errorText, useI18n, useRedirectError } from './i18n/index.tsx';
 
 type Totals = { owed: Record<string, number>; owe: Record<string, number>; spent: Record<string, number> };
@@ -66,9 +68,17 @@ function GroupCard({ info, summary, index }: { info: GroupInfo; summary?: GroupS
   );
 }
 
+/** What a sign-in started from the welcome screen adds to the address, besides `?error=`. */
+const BACK = ['welcome', 'connected', 'group'] as const;
+
 export function Home({ me }: { me: string }) {
   const { t: dict, locale } = useI18n();
-  const failed = useRedirectError();
+  const failed = useRedirectError(BACK);
+  const [returned] = useState(() => readReturned(location.search ?? '', failed));
+  // The welcome screen's steps, once known: null when it doesn't show.
+  const [steps, setSteps] = useState<Step[] | null>();
+  const [closed, setClosed] = useState(false);
+  const groupsTitle = useRef<HTMLHeadingElement>(null);
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [loaded, setSummary] = useState<GroupSummary[] | null>(null);
   const summary = loaded ?? [];
@@ -77,10 +87,42 @@ export function Home({ me }: { me: string }) {
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    api.groups().then((r) => setGroups(r.groups), setError);
+    if (returned) connecting.clear();
+    const groups = api.groups();
+    const invites = api.invites();
+    groups.then((r) => setGroups(r.groups), setError);
     api.summary(monthStart()).then((r) => setSummary(r.groups), () => setSummary([]));
-    api.invites().then((r) => setInvites(r.invites), () => setInvites([]));
-  }, []);
+    invites.then((r) => setInvites(r.invites), () => setInvites([]));
+    // Decided once, beside the rest: if any of it fails, the welcome screen waits for another visit.
+    let gone = false;
+    Promise.all([api.welcome(), api.groupSearch(), api.connections(), groups, invites]).then(
+      ([{ seen }, { search }, { connections }, g, i]) => {
+        if (gone) return;
+        setSteps(
+          welcomeSteps({
+            seen,
+            search,
+            assistants: connections.length,
+            groups: g.groups.length,
+            invites: i.invites.length,
+            otherReturn: failed !== null && !returned,
+            returned
+          })
+        );
+      },
+      () => {
+        if (!gone) setSteps(null);
+      }
+    );
+    return () => {
+      gone = true;
+    };
+  }, [failed, returned]);
+
+  // Closing gives the focus back to what had it; if nothing did, it goes to the groups.
+  useEffect(() => {
+    if (closed && document.activeElement === document.body) groupsTitle.current?.focus({ preventScroll: true });
+  }, [closed]);
 
   const [accepting, setAccepting] = useState<string | null>(null);
   const accept = (i: Invite) => {
@@ -102,7 +144,8 @@ export function Home({ me }: { me: string }) {
 
   return (
     <div className="stack">
-      {failed && (
+      {/* The welcome screen tells its own returns, unless it doesn't show. */}
+      {failed && (!returned || steps === null) && (
         <p className="card banner error" role="alert">
           {dict.errors[failed]}
         </p>
@@ -172,7 +215,9 @@ export function Home({ me }: { me: string }) {
 
       <section className="stack-sm">
         <div className="section-head">
-          <h2 className="display md">{dict.home.yourGroups}</h2>
+          <h2 ref={groupsTitle} tabIndex={-1} className="display md">
+            {dict.home.yourGroups}
+          </h2>
           <Link to={paths.groups} className={groups?.length === 0 ? 'btn btn-dark' : 'btn btn-soft btn-sm'}>
             {dict.home.manage}
           </Link>
@@ -190,6 +235,7 @@ export function Home({ me }: { me: string }) {
         )}
       </section>
       {error !== null && <p className="error">{errorText(dict, error)}</p>}
+      {steps && !closed && <Welcome steps={steps} returned={returned} groups={groups ?? []} onClose={() => setClosed(true)} />}
     </div>
   );
 }
