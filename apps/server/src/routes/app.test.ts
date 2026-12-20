@@ -370,6 +370,17 @@ describe('groups', () => {
         expect(await auth.groupsOf(bob)).not.toContain(group);
       });
 
+      it.each([
+        ['its session is not restored', () => (auth.groupAgent = async () => null)],
+        ['the membership check fails', () => (storage.membership = down)]
+      ])('keeps the session of a retried new group when %s', async (_, fail) => {
+        auth.nextGroup = { group, created: false, from, setup: true };
+        fail();
+        expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
+        expect(await auth.groupsOf(alice)).toContain(group);
+        expect(storage.setUp).toEqual([]);
+      });
+
       it('still answers when dropping the group session after a failed check fails too', async () => {
         auth.nextGroup = { group, created: false, from };
         storage.membership = down;

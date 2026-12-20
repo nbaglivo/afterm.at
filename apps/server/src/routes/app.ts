@@ -242,17 +242,19 @@ export function createApp({
     if (!user) return c.redirect(`${config.webUrl}/?error=login`);
     // Set once the group session exists for a sign-in that says where it started.
     let started: { group: string; from: From } | undefined;
-    // While a connect's membership is unconfirmed, a failure drops the session again.
+    // While a connect's membership is unconfirmed, a failure drops the session again. Not for the retry of a
+    // new group: the person made it, and it still needs its setup.
     let unconfirmed = false;
     try {
       const { group, created, from, setup } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
       if (from) started = { group, from };
-      unconfirmed = Boolean(from) && !created;
+      unconfirmed = Boolean(from) && !created && !setup;
       if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
       // Connecting from a known place only checks membership: nothing is
       // written to the group, unless it is a new one still to be set up.
       if (from && !created) {
+        if (!agent && setup) return c.redirect(returnUrl(from, { error: 'groupNotReady', group }));
         const member = agent ? await storage.membership({ agent, user, group }) : null;
         if (!agent || !member) {
           await auth.dropGroup(user, group);
@@ -281,7 +283,7 @@ export function createApp({
         if (unconfirmed) {
           await auth.dropGroup(user, group).catch((err) => reportError('group.drop', err, { user }, 'warn'));
         }
-        // Past the membership check only the setup is left to fail: the group still needs it.
+        // Unconfirmed, the membership couldn't be checked. Otherwise it is a new group that still needs its setup.
         return c.redirect(returnUrl(from, { error: unconfirmed ? 'group' : 'groupNotReady', group }));
       }
       const failed = auth.failedGroupState(e);
