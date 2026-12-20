@@ -3,7 +3,8 @@ import { api, go } from "./api.ts";
 import { Button, Icon, Link } from "./bits.tsx";
 import { Footer, HeroBubbles } from "./Flourish.tsx";
 import { HandleInput } from "./HandleInput.tsx";
-import { LANGUAGES, errorText, useI18n, useRedirectError, useT } from "./i18n/index.tsx";
+import { errorText, useRedirectError, useT } from "./i18n/index.tsx";
+import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { Wordmark } from "./Wordmark.tsx";
 import type { IconName } from "./icons.ts";
 import { paths } from "./router.ts";
@@ -99,23 +100,6 @@ const PROMISES: { key: "noAds" | "noLimits" | "yours" | "assistants"; icon: Icon
   { key: "yours", icon: "home", bg: "var(--lav)" },
   { key: "assistants", icon: "person", bg: "var(--neg-bg)" },
 ];
-
-/** English · Español, for this visit only: nothing is saved, so a reload goes back to the browser's language. */
-export function LanguageSwitch() {
-  const { t, language, setLanguage } = useI18n();
-  return (
-    <span className="lang-switch" role="group" aria-label={t.language.label}>
-      {LANGUAGES.map((l, i) => (
-        <span key={l}>
-          {i > 0 && <span aria-hidden="true"> · </span>}
-          <button type="button" className="link" lang={l} aria-pressed={language === l} onClick={() => setLanguage(l)}>
-            {t.language[l]}
-          </button>
-        </span>
-      ))}
-    </span>
-  );
-}
 
 function SignIn({ returnTo }: { returnTo?: string }) {
   const t = useT();

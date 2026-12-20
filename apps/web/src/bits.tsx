@@ -1,17 +1,21 @@
-import { type CSSProperties, type ComponentPropsWithRef, Fragment, type ReactNode, useState } from 'react';
+import { type ButtonHTMLAttributes, type CSSProperties, type ComponentPropsWithRef, Fragment, type ReactNode, createContext, useContext, useState } from 'react';
 import { type IconName, iconParts } from './icons.ts';
 import { DOT, initials, pick } from './look.ts';
 import { navigate } from './router.ts';
 
+/** Set on pages without the app around them (StaticPage.tsx), where a link loads its page. */
+export const PlainLinks = createContext(false);
+
 /** An in-app link: a real href, navigated without a reload. */
 export function Link({ to, ...rest }: { to: string } & ComponentPropsWithRef<'a'>) {
+  const plain = useContext(PlainLinks);
   return (
     <a
       href={to}
       {...rest}
       onClick={(e) => {
         rest.onClick?.(e);
-        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        if (plain || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();
         navigate(to);
       }}

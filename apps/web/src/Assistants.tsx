@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Link } from './bits.tsx';
 import { Footer } from './Flourish.tsx';
 import { useT } from './i18n/index.tsx';
-import { LanguageSwitch } from './Login.tsx';
+import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { paths } from './router.ts';
 import { Wordmark } from './Wordmark.tsx';
 
@@ -69,6 +69,10 @@ function Steps({ steps, note, help }: { steps: string[]; note: string; help: str
   );
 }
 
+const noChange = () => () => {};
+/** This site's address; the page rendered at build time assumes the public one. */
+const useOrigin = () => useSyncExternalStore(noChange, () => location.origin, () => 'https://afterm.at');
+
 /** An example exchange with an assistant. */
 export function ChatSample() {
   const a = useT().assistants;
@@ -83,7 +87,7 @@ export function ChatSample() {
 /** The URL to paste, with a Copy button; without a clipboard it asks to copy by hand. */
 export function ConnectorUrl() {
   const t = useT();
-  const url = `${location.origin}/mcp`;
+  const url = `${useOrigin()}/mcp`;
   const [copied, setCopied] = useState<boolean | null>(null);
   const copy = () => {
     const write = navigator.clipboard?.writeText(url) ?? Promise.reject(new Error('no clipboard'));
