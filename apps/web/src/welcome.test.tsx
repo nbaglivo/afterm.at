@@ -459,6 +459,54 @@ describe('finding groups in the dialog', () => {
     expect(marked(calls)).toBe(0);
   });
 
+  it.each([
+    ['answers', { json: { url: 'https://groups.grain.social/authorize' } }],
+    ['fails', failure]
+  ])('doesn’t leave for a host once closed, when the connect %s late', async (_, answer) => {
+    mock({ [connectKey(film.did)]: answer });
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    await step(FOUND_2);
+    const release = hold(`/api/groups/${encodeURIComponent(film.did)}/connect`);
+    press('Connect Film club');
+    expect(sessionStorage.getItem('afterm.connecting')).toBe(film.did);
+    press('Close');
+    release();
+    await settle();
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('afterm.connecting')).toBeNull();
+  });
+
+  it('leaves another group on its way alone when one that was closed answers', async () => {
+    mock({ [connectKey(film.did)]: { json: { url: 'https://groups.grain.social/authorize' } } });
+    render(<App />);
+    await step(FIND);
+    press('Find my groups');
+    await step(FOUND_2);
+    const release = hold(`/api/groups/${encodeURIComponent(film.did)}/connect`);
+    press('Connect Film club');
+    press('Close');
+    sessionStorage.setItem('afterm.connecting', band.did);
+    release();
+    await settle();
+    expect(sessionStorage.getItem('afterm.connecting')).toBe(band.did);
+  });
+
+  it('still leaves for the host of a group being created once closed', async () => {
+    mock({ 'POST /api/groups': { json: { group: ski.did, url: 'https://pds.test/create' } } });
+    render(<App />);
+    await step(FIND);
+    press('Add a group');
+    press('Start a new group');
+    type('Group name', 'Ski trip');
+    const release = hold('/api/groups');
+    press('Create a group');
+    press('Close');
+    release();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pds.test/create'));
+  });
+
   it('marks every group connected here', async () => {
     comeBack(`welcome=find&connected=${band.did}`, band.did, [
       { did: film.did, step: 'find' },

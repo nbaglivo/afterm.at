@@ -135,7 +135,8 @@ export function useShownAgain(again: () => void) {
 
 /**
  * Sends the browser to a group's host to sign in, and back after to where `from` says, or to the group's
- * page without it. `busy` is the group on its way; it stays set once the browser is leaving, until the page is shown again from the
+ * page without it. Once the component is gone, as when the dialog is closed, the browser stays. `busy` is
+ * the group on its way; it stays set once the browser is leaving, until the page is shown again from the
  * page cache (Back).
  */
 export function useConnect(from?: From): {
@@ -160,10 +161,17 @@ export function useConnect(from?: From): {
     setBusy(group);
     setError(null);
     connecting.set(group);
+    const gone = () => {
+      if (mounted.current) return false;
+      if (connecting.get() === group) connecting.clear();
+      return true;
+    };
     api.connect(group, { from, ...opts }).then(
-      (r) => go(r.url),
+      (r) => {
+        if (!gone()) go(r.url);
+      },
       (e) => {
-        if (!mounted.current) return;
+        if (gone()) return;
         setError(e);
         setBusy(null);
       }
