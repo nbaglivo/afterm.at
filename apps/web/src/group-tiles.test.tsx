@@ -235,6 +235,21 @@ describe('group tiles', () => {
     expect(sessionStorage.getItem('afterm.connecting')).toBe(hikers);
   });
 
+  it('lets the person create the group again after coming back from the page cache', async () => {
+    fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
+    render(<CreateGroupForm from="groups" />);
+    const create = screen.getByRole('button', { name: 'Create a group' }) as HTMLButtonElement;
+    type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+    fireEvent.click(create);
+    await settle();
+    const show = (persisted: boolean) =>
+      act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
+    show(false);
+    expect(create.disabled).toBe(true);
+    show(true);
+    expect(create.disabled).toBe(false);
+  });
+
   it('starts a group from the tiles', async () => {
     fakeFetch({ 'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } } });
     render(<GroupTiles groups={[]} />);
