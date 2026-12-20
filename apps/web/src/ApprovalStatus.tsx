@@ -1,4 +1,4 @@
-import { type FocusEvent, type RefObject, useEffect, useRef } from 'react';
+import { type FocusEvent, type MouseEvent, type RefObject, useEffect, useRef } from 'react';
 import type { GroupInfo } from './api.ts';
 import { type Problem, useApprovals } from './approvals.tsx';
 import { Button } from './bits.tsx';
@@ -64,7 +64,12 @@ export function ApprovalStatus({ group, nameId }: { group: Group; nameId?: strin
   return (
     <div className="add-retry approval">
       <p className="error">{text}</p>
-      {!(approval.kind === 'failed' && approval.problem === 'NotAMember') && (
+      {approval.kind === 'failed' && approval.problem === 'NotAMember' ? (
+        // Trying again can't help: this only puts it away.
+        <Button type="button" className="btn btn-soft btn-sm" {...named(`${ids}-cancel`)} onClick={() => cancel(group.did)}>
+          {t.approval.cancel}
+        </Button>
+      ) : (
         <Button type="button" className="btn btn-dark btn-sm" {...named(`${ids}-retry`)} onClick={again}>
           {t.tiles.tryAgain}
         </Button>
@@ -80,7 +85,7 @@ export function ApprovalStatus({ group, nameId }: { group: Group; nameId?: strin
  */
 export function useKeptFocus<T extends HTMLElement>(state: unknown): {
   ref: RefObject<T | null>;
-  onClickCapture: () => void;
+  onClickCapture: (e: MouseEvent) => void;
   onFocus: () => void;
   onBlur: (e: FocusEvent) => void;
 } {
@@ -98,7 +103,10 @@ export function useKeptFocus<T extends HTMLElement>(state: unknown): {
   }, [state]);
   return {
     ref,
-    onClickCapture: () => void (pressed.current = true),
+    // Only a press on a button or link there: a click on its text is not one.
+    onClickCapture: (e) => {
+      if ((e.target as Element).closest('button, a[href]')) pressed.current = true;
+    },
     onFocus: () => void (inside.current = true),
     onBlur: (e) => {
       const to = e.relatedTarget as Node | null;

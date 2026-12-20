@@ -344,7 +344,13 @@ describe('found groups', () => {
     expect(within(row).getByText(text).closest('[aria-live="polite"]')).toBeTruthy();
     expect(within(row).queryByText(WAITING)).toBeNull();
     expect(button('Connect Band fund').disabled).toBe(false);
-    if (!retry) return expect(within(row).queryByRole('button', { name: /Try again/ })).toBeNull();
+    if (!retry) {
+      expect(within(row).queryByRole('button', { name: /Try again/ })).toBeNull();
+      // Dismissed, it can be connected again.
+      fireEvent.click(within(row).getByRole('button', { name: 'Cancel Film club' }));
+      expect(within(row).queryByText(text)).toBeNull();
+      return expect(button('Connect Film club').disabled).toBe(false);
+    }
     fireEvent.click(within(row).getByRole('button', { name: 'Try again Film club' }));
     await within(row).findByText(WAITING);
     expect(calls.filter((c) => c.key === connectKey(film.did)).map((c) => c.body)).toEqual(
@@ -389,6 +395,22 @@ describe('found groups', () => {
     button('Cancel Film club').focus();
     fireEvent.click(button('Cancel Film club'));
     await focusOn(() => button('Connect Film club'));
+  });
+
+  it('leaves the focus alone after a click on a row’s text', async () => {
+    const { listed } = serve();
+    render(<FoundGroups />);
+    await connectFilm();
+    // The person clicks the row's text, then the empty page.
+    fireEvent.click(screen.getByText('Film club', { selector: 'strong' }));
+    act(() => (document.activeElement as HTMLElement).blur());
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+    listed.connected = [film.did];
+    await act(async () => tabs.tell({ group: film.did }));
+    await within(rowOf('Film club')).findByText('Connected');
+    runEffects();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('stays on anything else', async () => {

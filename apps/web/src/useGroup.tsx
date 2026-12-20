@@ -42,7 +42,8 @@ function ConnectButton({ group }: { group: string }) {
   const keep = useKeptFocus<HTMLDivElement>(approval);
   return (
     <div {...keep} tabIndex={-1} className="approval-place" aria-live="polite">
-      {!approval && (
+      {/* Connected before, yet not now: its session was lost since. */}
+      {(!approval || approval === 'connected') && (
         // In the press itself, or the browser blocks the new tab.
         <Button className="btn btn-dark" onClick={() => connect(group)}>
           {t.group.connect}

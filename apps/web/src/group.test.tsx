@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
-import { fakeTabs, mockApi } from './test-util.ts';
+import { createdGroup } from './created-group.ts';
+import { fakeTabs, memoryStorage, mockApi } from './test-util.ts';
 
 const alice = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const bob = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -134,6 +135,42 @@ describe('a group not connected yet', () => {
     await act(async () => tabs.tell({ group }));
     expect(await screen.findByRole('complementary', { name: /balances/i })).toBeTruthy();
     expect(calls.filter((c) => c.key === `GET ${G}`)).toHaveLength(2);
+  });
+
+  it('offers Connect again when the group is no longer connected', async () => {
+    const tabs = fakeTabs();
+    let connected = false;
+    mockApi(
+      routes({
+        'GET /api/groups': () => ({ json: { groups: [{ did: group, displayName: 'Trip', connected }] } }),
+        // Its session is lost again before the page loads.
+        [`GET ${G}`]: { status: 403, json: { error: 'NotConnected' } },
+        [`POST ${G}/connect`]: { json: { url: 'https://pds.test/auth' } }
+      })
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    await screen.findByText('Waiting for you to approve it in the other tab');
+    connected = true;
+    await act(async () => tabs.tell({ group }));
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeTruthy();
+    expect(screen.queryByText('Waiting for you to approve it in the other tab')).toBeNull();
+  });
+});
+
+describe('a group created here', () => {
+  beforeEach(() => memoryStorage('sessionStorage'));
+
+  it.each([
+    ['keeps one whose setup isn’t done', true],
+    ['forgets one that is done', false]
+  ])('%s once it opens', async (_, unready) => {
+    createdGroup.set({ did: group, displayName: 'Trip', ...(unready ? { unready: true as const } : {}) }, 'groups');
+    const calls = mockApi(routes());
+    render(<App />);
+    await screen.findByRole('complementary', { name: /balances/i });
+    await waitFor(() => expect(calls.some((c) => c.key === `GET ${G}`)).toBe(true));
+    expect(createdGroup.find(group) !== undefined).toBe(unready);
   });
 });
 
