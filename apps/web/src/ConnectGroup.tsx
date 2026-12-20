@@ -26,8 +26,13 @@ function PreviewSkeleton({ label }: { label: string }) {
 /** What a redirect left to tell: the connect form, with what went wrong for which group. */
 export type TilesInitial = { open: 'connect'; error?: RedirectError; group?: string };
 
+export type Problem = 'NotAMember' | 'GroupSignIn' | 'GroupNotReady';
+
 /** The connect form for a sign-in that went wrong, if it is known for which group. */
-export const connectInitial = (error: RedirectError | null | undefined, group: string | undefined): TilesInitial | undefined =>
+export const connectInitial = (
+  error: RedirectError | null | undefined,
+  group: string | undefined
+): { open: 'connect'; error: Problem; group: string } | undefined =>
   group && (error === 'NotAMember' || error === 'GroupSignIn' || error === 'GroupNotReady')
     ? { open: 'connect', error, group }
     : undefined;
@@ -39,7 +44,7 @@ export const connectInitial = (error: RedirectError | null | undefined, group: s
 export const connectOptions = (group: string, initial?: TilesInitial): { setup?: true } =>
   initial?.error === 'GroupNotReady' && initial.group === group ? { setup: true } : {};
 
-type Redirect = { error: 'NotAMember' | 'GroupSignIn' | 'GroupNotReady'; group: string; ready: boolean };
+type Redirect = { error: Problem; group: string; ready: boolean };
 
 /** Looks a group up by its handle, DID or link, shows it, and connects it. */
 export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; from: From; initial?: TilesInitial }) {
@@ -141,7 +146,7 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
       <div className="add-live" aria-live="polite">
         {looking && <PreviewSkeleton label={t.tiles.looking} />}
         <Fold open={found !== null}>
-          {shown && <Preview group={shown} busy={busy} offerConnect={!redirect} onConnect={() => connect(shown.did)} />}
+          {shown && <Preview group={shown} busy={busy} offerOpen={from === 'groups'} offerConnect={!redirect} onConnect={() => connect(shown.did)} />}
         </Fold>
         {problem && (
           <p className="error">
@@ -150,24 +155,8 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
               : errorText(t, problem.error)}
           </p>
         )}
-        {redirect?.ready && redirect.error === 'NotAMember' && <p className="error">{t.tiles.notMember(known ? groupName(known) : redirect.group)}</p>}
-        {redirect?.ready && redirect.error === 'GroupSignIn' && (
-          <div className="add-retry">
-            <p className="error">
-              {found?.did === redirect.group ? t.tiles.unfinished(found.host, groupName(found)) : t.errors.GroupSignIn}
-            </p>
-            <Button type="button" className="btn btn-dark btn-sm" busy={busy} onClick={() => connect(redirect.group)}>
-              {t.tiles.tryAgain}
-            </Button>
-          </div>
-        )}
-        {redirect?.ready && redirect.error === 'GroupNotReady' && (
-          <div className="add-retry">
-            <p className="error">{known ? t.tiles.notReady(groupName(known)) : t.errors.GroupNotReady}</p>
-            <Button type="button" className="btn btn-dark btn-sm" busy={busy} onClick={() => connect(redirect.group)}>
-              {t.tiles.tryAgain}
-            </Button>
-          </div>
+        {redirect?.ready && (
+          <SignInProblem error={redirect.error} group={known ?? undefined} busy={busy} onRetry={() => connect(redirect.group)} />
         )}
         {connectError !== null && <p className="error">{errorText(t, connectError)}</p>}
       </div>
@@ -176,14 +165,47 @@ export function ConnectGroup({ groups, from, initial }: { groups: GroupInfo[]; f
   );
 }
 
+/** What went wrong signing in to a group's host, naming the group once it's known, with another try if that can help. */
+export function SignInProblem({
+  error,
+  group,
+  busy,
+  onRetry
+}: {
+  error: Problem;
+  group?: GroupInfo & { host?: string };
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const t = useT();
+  const text = {
+    NotAMember: group && t.tiles.notMember(groupName(group)),
+    GroupSignIn: group?.host && t.tiles.unfinished(group.host, groupName(group)),
+    GroupNotReady: group && t.tiles.notReady(groupName(group))
+  }[error];
+  return (
+    <div className="add-retry">
+      <p className="error">{text || t.errors[error]}</p>
+      {error !== 'NotAMember' && (
+        <Button type="button" className="btn btn-dark btn-sm" busy={busy} onClick={onRetry}>
+          {t.tiles.tryAgain}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function Preview({
   group,
   busy,
+  offerOpen,
   offerConnect,
   onConnect
 }: {
   group: GroupLookup;
   busy: boolean;
+  /** Whether a group already connected can be opened: not from the welcome screen, which would be left. */
+  offerOpen: boolean;
   offerConnect: boolean;
   onConnect: () => void;
 }) {
@@ -198,9 +220,11 @@ function Preview({
         {!group.isGroup && <span className="small-note">{t.tiles.notAGroup}</span>}
       </span>
       {group.connected ? (
-        <Link to={paths.group(group.did)} className="btn btn-dark">
-          {t.tiles.open}
-        </Link>
+        offerOpen && (
+          <Link to={paths.group(group.did)} className="btn btn-dark">
+            {t.tiles.open}
+          </Link>
+        )
       ) : (
         offerConnect && (
           <Button type="button" className="btn btn-dark" busy={busy} onClick={onConnect}>
