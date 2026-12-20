@@ -104,7 +104,7 @@ export function CreateGroupForm({ className = 'card card-pink form-card', from, 
               setHandle(e.target.value.toLowerCase());
             }}
             placeholder={t.newGroup.handlePlaceholder}
-            pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+            pattern="[a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?"
             title={t.newGroup.handleHint}
             required
           />

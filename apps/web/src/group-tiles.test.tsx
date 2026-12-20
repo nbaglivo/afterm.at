@@ -329,6 +329,15 @@ describe('group tiles', () => {
     expect(sessionStorage.getItem('afterm.createdGroup')).toBeNull();
   });
 
+  it('checks the handle with a pattern browsers accept', () => {
+    fakeFetch({});
+    render(<CreateGroupForm />);
+    // Browsers compile it with the v flag, and ignore a pattern that doesn't.
+    const pattern = new RegExp(`^(?:${(screen.getByLabelText(/^Handle/) as HTMLInputElement).pattern})$`, 'v');
+    for (const ok of ['a', 'ski', 'ski-trip-2']) expect(pattern.test(ok)).toBe(true);
+    for (const bad of ['-ski', 'ski-', 'Ski', 'ski.trip', 'ski\\trip']) expect(pattern.test(bad)).toBe(false);
+  });
+
   it('tells when the group it created can’t be connected', async () => {
     fakeFetch({
       'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },
