@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type GroupInfo, type SearchState, api } from './api.ts';
-import { connecting, welcomeAdded } from './connect.ts';
+import { readSignIn, welcomeAdded } from './connect.ts';
 import { AddStep, AssistantStep, FindStep } from './WelcomeSteps.tsx';
 import { type RedirectError, useT } from './i18n/index.tsx';
 
@@ -13,15 +13,9 @@ export type Returned = { step: 'find' | 'add'; connected?: string; error?: Redir
  * group only if this tab sent that group to sign in.
  */
 export function readReturned(search: string, error: RedirectError | null): Returned | null {
-  const query = new URLSearchParams(search);
-  const step = query.get('welcome');
+  const step = new URLSearchParams(search).get('welcome');
   if (step !== 'find' && step !== 'add') return null;
-  const tried = connecting.get();
-  const returned: Returned = { step };
-  if (error) returned.error = error;
-  if (tried && query.get('connected') === tried) returned.connected = tried;
-  if (tried && query.get('group') === tried) returned.group = tried;
-  return returned;
+  return { step, ...(error ? { error } : {}), ...readSignIn(search) };
 }
 
 /** The steps to offer, or null not to show the dialog. Coming back to a step always keeps it. */

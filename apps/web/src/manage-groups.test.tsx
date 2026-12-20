@@ -129,12 +129,21 @@ describe('manage groups', () => {
   });
 
   it('marks a group just connected', async () => {
+    sessionStorage.setItem('afterm.connecting', trip.did);
     at(`/groups?connected=${encodeURIComponent(trip.did)}`);
     mock([flat, { ...trip, connected: true }]);
     render(<App />);
     expect(within(await row('Trip')).getByText('Connected')).toBeTruthy();
     expect(within(await row('Flat')).queryByText('Connected')).toBeNull();
     expect(new URL(document.URL).pathname).toBe('/groups');
+    expect(new URL(document.URL).search).toBe('');
+  });
+
+  it('marks no group this tab did not send to sign in', async () => {
+    at(`/groups?connected=${encodeURIComponent(trip.did)}`);
+    mock([{ ...trip, connected: true }]);
+    render(<App />);
+    expect(within(await row('Trip')).queryByText('Connected')).toBeNull();
     expect(new URL(document.URL).search).toBe('');
   });
 

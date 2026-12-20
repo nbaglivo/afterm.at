@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { type GroupInfo, type GroupSummary, api } from './api.ts';
 import { Button, Link, PageHead } from './bits.tsx';
-import { connecting, useConnect } from './connect.ts';
-import { type TilesInitial, connectOptions } from './ConnectGroup.tsx';
+import { connecting, readSignIn, useConnect } from './connect.ts';
+import { type TilesInitial, connectInitial, connectOptions } from './ConnectGroup.tsx';
 import { FoundGroups } from './FoundGroups.tsx';
 import { GroupTiles } from './GroupTiles.tsx';
 import { DOT, monthStart, pick } from './look.ts';
@@ -18,17 +18,11 @@ const BACK = ['connected', 'group'] as const;
 export function ManageGroups() {
   const t = useT();
   const failed = useRedirectError(BACK);
-  const [back] = useState(() => {
-    const query = new URLSearchParams(location.search ?? '');
-    return { connected: query.get('connected'), group: query.get('group'), tried: connecting.get() };
-  });
+  const [back] = useState(() => readSignIn(location.search ?? ''));
   useEffect(connecting.clear, []);
   // A group sign-in that went wrong is told in the connect tile, not in a banner, when this tab started
   // it for that group; otherwise the banner names no group.
-  const initial: TilesInitial | undefined =
-    (failed === 'NotAMember' || failed === 'GroupSignIn' || failed === 'GroupNotReady') && back.group && back.group === back.tried
-      ? { open: 'connect', error: failed, group: back.group }
-      : undefined;
+  const initial = connectInitial(failed, back.group);
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [summary, setSummary] = useState<GroupSummary[]>([]);
   const [error, setError] = useState<unknown>(null);
@@ -76,7 +70,7 @@ function GroupRows({
 }: {
   groups: GroupInfo[];
   summary: GroupSummary[];
-  connected: string | null;
+  connected?: string;
   initial?: TilesInitial;
 }) {
   const t = useT();
