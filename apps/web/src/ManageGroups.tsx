@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { type GroupInfo, type GroupSummary, api } from './api.ts';
 import { useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
@@ -6,6 +6,7 @@ import { Button, Link, PageHead } from './bits.tsx';
 import { FoundGroups } from './FoundGroups.tsx';
 import { GroupTiles } from './GroupTiles.tsx';
 import { DOT, monthStart, pick } from './look.ts';
+import { animationsOn } from './motion.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
 import { Bone } from './Skeleton.tsx';
@@ -18,6 +19,8 @@ export function ManageGroups() {
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const [summary, setSummary] = useState<GroupSummary[]>([]);
   const [error, setError] = useState<unknown>(null);
+  // The group just started in the tile: its row is brought into view.
+  const [made, setMade] = useState<string | null>(null);
 
   // Again when a group connects, keeping what shows until the answer comes.
   useEffect(() => {
@@ -33,7 +36,7 @@ export function ManageGroups() {
     <div className="narrow stack">
       <PageHead crumbs={<><Link to={paths.home}>{t.common.overview}</Link> / {t.manage.title}</>} title={t.manage.title} />
       <FoundGroups />
-      <GroupTiles groups={groups ?? []} />
+      <GroupTiles groups={groups ?? []} onCreated={(g) => setMade(g.did)} />
       <section className="stack-sm">
         <h2 className="display md">{t.home.yourGroups}</h2>
         {error !== null && groups === null ? (
@@ -47,7 +50,13 @@ export function ManageGroups() {
         ) : (
           <ul className="card manage-list">
             {groups.map((g, i) => (
-              <GroupRow key={g.did} group={g} index={i} people={summary.find((s) => s.did === g.did)?.members} />
+              <GroupRow
+                key={g.did}
+                group={g}
+                index={i}
+                people={summary.find((s) => s.did === g.did)?.members}
+                reveal={made === g.did}
+              />
             ))}
           </ul>
         )}
@@ -56,14 +65,25 @@ export function ManageGroups() {
   );
 }
 
-/** A group with its settings, or Connect and how its approval goes. One connected here is marked in place. */
-function GroupRow({ group: g, index, people }: { group: GroupInfo; index: number; people?: number }) {
+/**
+ * A group with its settings, or Connect and how its approval goes. One connected here is marked in place; one
+ * to `reveal` is scrolled to and takes the focus, as soon as it shows.
+ */
+function GroupRow({ group: g, index, people, reveal }: { group: GroupInfo; index: number; people?: number; reveal?: boolean }) {
   const t = useT();
   const id = useId();
   const { of, connect } = useApprovals();
   const approval = of(g.did)?.kind;
   const keep = useKeptFocus<HTMLLIElement>(approval);
   const isNew = approval === 'connected';
+  const revealed = useRef(false);
+  useEffect(() => {
+    const row = keep.ref.current;
+    if (!reveal || revealed.current || !row) return;
+    revealed.current = true;
+    row.scrollIntoView({ block: 'center', behavior: animationsOn() ? 'smooth' : 'auto' });
+    row.focus({ preventScroll: true });
+  }, [reveal]);
   const action = { id: `${id}-action`, 'aria-labelledby': `${id}-action ${id}-name` };
   return (
     <li {...keep} tabIndex={-1} className={isNew ? 'manage-row approval-row new' : 'manage-row approval-row'}>

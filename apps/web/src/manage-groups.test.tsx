@@ -42,9 +42,13 @@ beforeEach(() => {
   memoryStorage('sessionStorage');
   at('/groups');
   tabs = fakeTabs();
+  // jsdom has no scrolling.
+  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
   vi.unstubAllGlobals();
   assign.mockReset();
 });
@@ -172,6 +176,33 @@ describe('manage groups', () => {
     expect(container.querySelector('main [aria-busy]')).toBeNull();
     expect(document.activeElement).toBe(tile);
     expect(calls.filter((c) => c.key === 'GET /api/found-groups')).toHaveLength(searches);
+  });
+
+  it('folds the start tile once its new group connects, and takes the focus to the group', async () => {
+    const hikers = { did: 'did:plc:hikers0000000000000000000', displayName: 'Hikers' };
+    const made = { connected: false };
+    mock([], {
+      'GET /api/groups': () => ({ json: { groups: made.connected ? [flat, { ...hikers, connected: true }] : [flat] } }),
+      'POST /api/groups': { json: { group: hikers.did, url: 'https://pds.test/create' } }
+    });
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    render(<App />);
+    await row('Flat');
+    fireEvent.click(tile('Start a new group'));
+    fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Hikers' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create a group' }));
+    await screen.findByText('Hikers was created');
+    made.connected = true;
+    await tell({ group: hikers.did });
+    const listed = await row('Hikers');
+    await waitFor(() => expect(tile('Start a new group').getAttribute('aria-expanded')).toBe('false'));
+    expect(listed.classList.contains('new')).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(listed));
+    expect(scrolled).toHaveBeenCalled();
+    fireEvent.click(tile('Start a new group'));
+    const name = screen.getByLabelText('Group name') as HTMLInputElement;
+    expect(name.value).toBe('');
+    expect(document.activeElement).toBe(listed);
   });
 
   it('keeps what is typed, and the focus, when a group connects', async () => {

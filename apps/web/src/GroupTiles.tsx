@@ -10,16 +10,23 @@ type Kind = 'create' | 'connect';
 
 /**
  * Two tiles side by side: start a new group, or connect one. Opening one folds the other away. A group
- * created here but not finished opens the first.
+ * created here but not finished opens the first; once it connects, the tile folds with a new form inside,
+ * and `onCreated` is called.
  */
-export function GroupTiles({ groups }: { groups: GroupInfo[] }) {
+export function GroupTiles({ groups, onCreated }: { groups: GroupInfo[]; onCreated?: (g: GroupInfo) => void }) {
   const t = useT();
   const [open, setOpen] = useState<Kind | null>(() => (createdGroup.get('groups') ? 'create' : null));
+  const [made, setMade] = useState(0);
   const toggle = (kind: Kind) => setOpen((o) => (o === kind ? null : kind));
+  const created = (g: GroupInfo) => {
+    setOpen((o) => (o === 'create' ? null : o));
+    setMade((n) => n + 1);
+    onCreated?.(g);
+  };
   return (
     <div className="tiles-row">
       <Tile label={t.tiles.start} tone="var(--pink)" open={open === 'create'} gone={open === 'connect'} onToggle={() => toggle('create')}>
-        <CreateGroupForm className="add-form" place="groups" />
+        <CreateGroupForm key={made} className="add-form" place="groups" onConnected={created} />
       </Tile>
       <Tile label={t.tiles.connect} hint={t.tiles.connectHint} tone="var(--lav)" open={open === 'connect'} gone={open === 'create'} onToggle={() => toggle('connect')}>
         <ConnectGroup groups={groups} offerOpen />
