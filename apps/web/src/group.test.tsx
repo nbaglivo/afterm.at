@@ -137,6 +137,50 @@ describe('a group not connected yet', () => {
     expect(calls.filter((c) => c.key === `GET ${G}`)).toHaveLength(2);
   });
 
+  const connectThenLoad = async (before?: () => void) => {
+    const tabs = fakeTabs();
+    let connected = false;
+    mockApi(
+      routes({
+        'GET /api/groups': () => ({ json: { groups: [{ did: group, displayName: 'Trip', connected }] } }),
+        [`GET ${G}`]: () => (connected ? { json: view } : { status: 403, json: { error: 'NotConnected' } }),
+        [`POST ${G}/connect`]: { json: { url: 'https://pds.test/auth' } }
+      })
+    );
+    render(<App />);
+    const connect = await screen.findByRole('button', { name: 'Connect' });
+    connect.focus();
+    fireEvent.click(connect);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open again' })));
+    before?.();
+    connected = true;
+    await act(async () => tabs.tell({ group }));
+    await screen.findByRole('complementary', { name: /balances/i });
+  };
+
+  it('takes the focus to its heading once it loads', async () => {
+    await connectThenLoad();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Trip' })));
+  });
+
+  it('leaves the focus where the person took it', async () => {
+    let elsewhere!: HTMLElement;
+    await connectThenLoad(() => {
+      elsewhere = screen.getAllByRole('link')[0]!;
+      elsewhere.focus();
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('doesn’t take the focus on an ordinary load', async () => {
+    mockApi(routes());
+    render(<App />);
+    await screen.findByRole('complementary', { name: /balances/i });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('offers Connect again when the group is no longer connected', async () => {
     const tabs = fakeTabs();
     let connected = false;

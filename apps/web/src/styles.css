@@ -391,7 +391,7 @@ td .chip.neg { background: var(--neg-bg); }
 
 /* A group being approved on its host, in its row: the status takes a line of its own under it. */
 .approval-row { flex-wrap: wrap; }
-.approval-row:focus:not(:focus-visible), .approval-place:focus:not(:focus-visible) { outline: none; }
+.approval-row:focus:not(:focus-visible), .approval-place:focus:not(:focus-visible), main h1:focus:not(:focus-visible) { outline: none; }
 .approval-slot { flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .approval-slot:empty { margin-top: -12px; }
 .manage-row > .approval-slot { padding-left: 54px; }
