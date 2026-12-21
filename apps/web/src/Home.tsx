@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { type GroupInfo, type GroupSummary, type Invite, type SearchState, api } from './api.ts';
 import { useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
@@ -255,10 +255,11 @@ function InviteRow({ invite: i, onAccept }: { invite: Invite; onAccept: () => vo
   const { of, accept } = useApprovals();
   const approval = of(i.group.did)?.kind;
   const keep = useKeptFocus<HTMLLIElement>(approval);
+  const nameId = `${useId()}-name`;
   return (
     <li {...keep} tabIndex={-1} className="card invite">
       <div>
-        <strong>{groupName(i.group)}</strong> {t.home.invitedYou}
+        <strong id={nameId}>{groupName(i.group)}</strong> {t.home.invitedYou}
         {i.message && <span className="muted"> — “{i.message}”</span>}
       </div>
       {/* Read out as it changes: how the group's approval goes. */}
@@ -275,7 +276,7 @@ function InviteRow({ invite: i, onAccept }: { invite: Invite; onAccept: () => vo
             {t.home.accept}
           </Button>
         )}
-        <ApprovalStatus group={i.group} />
+        <ApprovalStatus group={i.group} nameId={nameId} />
       </div>
     </li>
   );
