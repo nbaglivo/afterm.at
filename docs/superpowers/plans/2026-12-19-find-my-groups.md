@@ -392,15 +392,3 @@ English copy:
 - [ ] **Step 4: Run** `npm test && npm run typecheck`. Expected: PASS.
 
 - [ ] **Step 5: Commit** `feat: switch for finding groups in settings, and say so in privacy`
-
----
-
-### Task 9: Ship it
-
-Each step needs the owner's go-ahead.
-
-- [ ] **Step 1: gin.** Push gin's `main`, wait for its image build to pass, then run `./deploy.sh gin` in `~/devel/infra`. Check that `https://directory.nbaglivo.dev/xrpc/dev.nbaglivo.directory.listHosts` lists the hosts and that the sum of `groups` matches `getStats`.
-- [ ] **Step 2: Afterm, still off.** Push, wait for the images, and update `/opt/afterm` as `deploy/README.md` says. Check that Home shows no offer.
-- [ ] **Step 3: Turn it on.** Back up `/opt/afterm/.env`, add `DIRECTORY_URL=https://directory.nbaglivo.dev`, and run `docker compose up -d server`.
-- [ ] **Step 4: Check with the owner's account.** The offer shows, the yes finds the expected groups, one connects, and the Settings switch clears the results. `afterm_group_search_requests` shows up in Prometheus by host and outcome, and a Loki search for the owner's DID around that time finds nothing from the search.
-- [ ] **Step 5: If it goes wrong,** clear `DIRECTORY_URL` and run `docker compose up -d server` again.
