@@ -84,7 +84,9 @@ harbor.test (password `password`).
        host in the new tab. The step says the group is ready. Repeat, but reload
        Afterm before approving: the dialog opens at the same form, says the group
        was created but isn't ready, and "Try again" never makes a second one.
-       "Back" there shows an empty form, and forgets that group.
+       "Back" there shows an empty form, and forgets that group. Make the setup
+       fail once, press Back, then connect the group from Manage groups: it is
+       set up then ("invite only" at the host), without Try again.
     7. Finish: the dialog closes on Home with the new groups. Reload: it does
        not show again. Manage groups at `/groups` still lists them.
     8. Open `/connected` with no parameters, and `/connecting?host=<script>`: both

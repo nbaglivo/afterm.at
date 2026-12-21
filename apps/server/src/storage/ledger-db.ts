@@ -165,6 +165,22 @@ export function openDatabase(path: string): DatabaseSync {
       throw e;
     }
   }
+  if (version < 5) {
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+        CREATE TABLE groups_to_set_up (
+          group_did TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL
+        );
+      `);
+      db.exec('PRAGMA user_version = 5');
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
   return db;
 }
 
