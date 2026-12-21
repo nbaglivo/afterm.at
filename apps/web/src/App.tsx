@@ -6,7 +6,7 @@ import { ApiError, type Me, api } from './api.ts';
 import { ApprovalsProvider, forgetApprovals } from './approvals.tsx';
 import { GroupSettings } from './GroupSettings.tsx';
 import { GroupPage } from './GroupPage.tsx';
-import { Connected, Connecting, Frame } from './GroupTab.tsx';
+import { Connected, Connecting } from './GroupTab.tsx';
 import { Home } from './Home.tsx';
 import { I18nProvider, type Language, detectLanguage, pendingLanguage, useI18n } from './i18n/index.tsx';
 import { ItemPage } from './ItemPage.tsx';
@@ -79,11 +79,12 @@ function Root({ landing }: { landing?: Language }) {
   };
 
   const route = routeOf(path, location.search);
-  if (me === undefined) {
-    // It needs no one's data, and may leave for the host before there is an answer.
-    if (route.page === 'connecting') return <Connecting />;
-    return route.page === 'connected' ? <Frame /> : <Boot />;
-  }
+  // The new tab's pages need no one's data: /connecting may leave for the host before there is an
+  // answer, and /connected must tell its outcome even when /api/me fails. Signed out, the server
+  // sends a sign-in's return to /?error=login instead.
+  if (route.page === 'connecting') return <Connecting />;
+  if (route.page === 'connected') return <Connected />;
+  if (me === undefined) return <Boot />;
   if (route.page === 'privacy') return <Privacy />;
   if (route.page === 'support') return <Support />;
   if (route.page === 'assistants') return <Assistants />;
@@ -93,8 +94,6 @@ function Root({ landing }: { landing?: Language }) {
     return <Login signup={path === paths.signup} returnTo={returnTo} />;
   }
   if (route.page === 'authorize') return <Authorize request={route.request} />;
-  if (route.page === 'connecting') return <Connecting />;
-  if (route.page === 'connected') return <Connected />;
   return (
     <ApprovalsProvider>
       <Shell me={me} route={route} onSignOut={() => signOut()}>

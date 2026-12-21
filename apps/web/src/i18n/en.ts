@@ -176,7 +176,9 @@ export const en = {
     openAgain: 'Open again',
     cancel: 'Cancel',
     blocked: 'The new tab isn’t open.',
-    openHost: 'Open the group’s host'
+    openHost: 'Open the group’s host',
+    unsure: 'Check your group in Afterm.at',
+    unsureText: 'Afterm.at shows whether it is connected.'
   },
   found: {
     offerTitle: 'Find your groups on other hosts',

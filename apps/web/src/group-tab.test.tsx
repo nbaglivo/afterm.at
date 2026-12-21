@@ -72,13 +72,14 @@ describe('/connecting', () => {
 });
 
 describe('/connected', () => {
-  it('shows no sidebar while it finds out who is signed in', async () => {
+  it('doesn’t wait to know who is signed in, and shows no sidebar', async () => {
     at('/connected', `?connected=${encodeURIComponent(film)}`);
-    mockApi(groups());
+    mockApi(groups({ did: film, connected: true }));
     const { container } = render(<App />);
     expect(container.querySelector('.sidebar')).toBeNull();
-    expect(events).toEqual([]);
+    expect(events).toEqual([['afterm.groups', { group: film }], 'close']);
     expect(await screen.findByText('Your group is connected')).toBeTruthy();
+    expect(container.querySelector('.sidebar')).toBeNull();
   });
 
   it('announces and closes', async () => {
@@ -90,18 +91,32 @@ describe('/connected', () => {
     expect(events).toEqual([['afterm.groups', { group: film }], 'close']);
     expect(goTo()).toBe('/');
     noShell();
-    expect(calls.map((c) => c.key)).toEqual(['GET /api/me', 'GET /api/groups']);
+    expect(calls.map((c) => c.key).sort()).toEqual(['GET /api/groups', 'GET /api/me']);
+  });
+
+  it('names the group only from the person’s list', async () => {
+    at('/connected', `?connected=${encodeURIComponent(film)}&name=Film`);
+    mockApi(groups({ did: film, connected: true }));
+    render(<App />);
+    expect(await screen.findByText('Your group is connected')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('did:plc');
   });
 
   it.each([
     ['not in the list', groups({ did: 'did:plc:other', displayName: 'Other', connected: true })],
-    ['no name', groups({ did: film, connected: true })],
-    ['no list', me]
-  ])('names the group only from the person’s list: %s', async (_name, routes) => {
+    ['no list', me],
+    ['signed out', { 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } }, 'GET /api/groups': { status: 401, json: { error: 'AuthRequired' } } }]
+  ])('claims neither success nor failure for a group it can’t find: %s', async (_name, routes) => {
     at('/connected', `?connected=${encodeURIComponent(film)}&name=Film`);
     mockApi(routes);
     render(<App />);
-    expect(await screen.findByText('Your group is connected')).toBeTruthy();
+    const told = await screen.findByText('Check your group in Afterm.at');
+    expect(told.closest('[role=status]')).not.toBeNull();
+    expect(screen.getByText('Afterm.at shows whether it is connected.')).toBeTruthy();
+    expect(screen.queryByText(/is connected$/)).toBeNull();
+    expect(screen.queryByText('Your group is connected')).toBeNull();
+    expect(screen.queryByText('The group isn’t connected')).toBeNull();
+    expect(screen.queryByRole('button', { name: /sign in/i })).toBeNull();
     expect(document.body.textContent).not.toContain('did:plc');
   });
 
@@ -160,11 +175,76 @@ describe('/connected', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
-  it('asks to sign in when signed out', async () => {
-    at('/connected', `?connected=${encodeURIComponent(film)}`);
-    mockApi({ 'GET /api/me': { status: 401, json: { error: 'AuthRequired' } } });
+  it('tells the outcome when who is signed in can’t be had', async () => {
+    at('/connected', `?error=groupSignIn&group=${encodeURIComponent(film)}`);
+    mockApi({ 'GET /api/me': { status: 503, json: { error: 'Unavailable' } } });
     render(<App />);
-    expect(await screen.findByRole('button', { name: /sign in/i })).toBeTruthy();
-    expect(events).toEqual([]);
+    expect((await screen.findByRole('alert')).textContent).toContain('You didn’t finish signing in');
+    expect(events).toEqual([['afterm.groups', { group: film, problem: 'GroupSignIn' }]]);
+    noShell();
+  });
+
+  it('says it is connected when who is signed in can’t be had', async () => {
+    at('/connected', `?connected=${encodeURIComponent(film)}`);
+    mockApi({ ...groups({ did: film, displayName: 'Film club', connected: true }), 'GET /api/me': { status: 503, json: { error: 'Unavailable' } } });
+    render(<App />);
+    expect(await screen.findByText('Film club is connected')).toBeTruthy();
+    expect(events).toEqual([['afterm.groups', { group: film }], 'close']);
+  });
+
+  describe('reloaded', () => {
+    const reload = (search = '') => {
+      cleanup();
+      at('/connected', search);
+      render(<App />);
+    };
+
+    it('shows and announces the same success again', async () => {
+      at('/connected', `?connected=${encodeURIComponent(film)}`);
+      mockApi(groups({ did: film, displayName: 'Film club', connected: true }));
+      render(<App />);
+      expect(await screen.findByText('Film club is connected')).toBeTruthy();
+      await waitFor(() => expect(new URL(document.URL).search).toBe(''));
+      reload();
+      expect(await screen.findByText('Film club is connected')).toBeTruthy();
+      expect(screen.queryByText('The group isn’t connected')).toBeNull();
+      expect(events).toEqual([['afterm.groups', { group: film }], 'close', ['afterm.groups', { group: film }], 'close']);
+    });
+
+    it('shows and announces the same problem again', async () => {
+      at('/connected', `?error=notMember&group=${encodeURIComponent(film)}`);
+      mockApi(me);
+      render(<App />);
+      expect(await screen.findByText('You are not a member of this group.')).toBeTruthy();
+      reload();
+      expect(await screen.findByText('You are not a member of this group.')).toBeTruthy();
+      expect(events).toEqual([
+        ['afterm.groups', { group: film, problem: 'NotAMember' }],
+        ['afterm.groups', { group: film, problem: 'NotAMember' }]
+      ]);
+    });
+
+    it('takes a newer outcome over the one kept', async () => {
+      at('/connected', `?error=notMember&group=${encodeURIComponent(film)}`);
+      mockApi(groups({ did: film, displayName: 'Film club', connected: true }));
+      render(<App />);
+      expect(await screen.findByText('You are not a member of this group.')).toBeTruthy();
+      reload(`?connected=${encodeURIComponent(film)}`);
+      expect(await screen.findByText('Film club is connected')).toBeTruthy();
+      reload();
+      expect(await screen.findByText('Film club is connected')).toBeTruthy();
+    });
+
+    it('keeps nothing for another tab', async () => {
+      at('/connected', `?connected=${encodeURIComponent(film)}`);
+      mockApi(groups({ did: film, displayName: 'Film club', connected: true }));
+      render(<App />);
+      expect(await screen.findByText('Film club is connected')).toBeTruthy();
+      memoryStorage('sessionStorage');
+      events = [];
+      reload();
+      expect((await screen.findByRole('alert')).textContent).toBe('The group isn’t connectedGo back to Afterm.at to try again.');
+      expect(events).toEqual([]);
+    });
   });
 });
