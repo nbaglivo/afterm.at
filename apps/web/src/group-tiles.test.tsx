@@ -302,6 +302,42 @@ describe('group tiles', () => {
     expect(createdGroup.list()).toEqual([]);
   });
 
+  describe('the focus after a refused group', () => {
+    /** Presses Create as a browser does: the focus is on the button, which loses it while busy (not in jsdom). */
+    const refuse = async (error: string, then?: () => void) => {
+      let answer!: (a: Answer) => void;
+      fakeFetch({ 'POST /api/groups': new Promise<Answer>((r) => (answer = r)) });
+      createForm();
+      type(screen.getByLabelText('Group name') as HTMLInputElement, 'Hikers');
+      const press = screen.getByRole('button', { name: 'Create a group' });
+      press.focus();
+      fireEvent.click(press);
+      await settle();
+      press.blur();
+      then?.();
+      answer({ status: 400, json: { error, message: 'no' } });
+      await settle();
+    };
+
+    it.each(['HandleTaken', 'InvalidHandle'])('goes to the handle: %s', async (error) => {
+      await refuse(error);
+      expect(document.activeElement).toBe(screen.getByLabelText(/^Handle/));
+    });
+
+    it.each(['InvalidName', 'UpstreamFailure'])('goes to the name otherwise: %s', async (error) => {
+      await refuse(error);
+      expect(document.activeElement).toBe(screen.getByLabelText('Group name'));
+    });
+
+    it('stays where the person took it', async () => {
+      const elsewhere = document.createElement('button');
+      document.body.append(elsewhere);
+      await refuse('HandleTaken', () => elsewhere.focus());
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+  });
+
   it('never creates it twice', async () => {
     fakeFetch({
       'POST /api/groups': { json: { group: hikers, url: 'https://pds.test/create' } },
