@@ -424,9 +424,35 @@ describe('overview', () => {
     await screen.findByText('Waiting for you to approve it in the other tab');
     await act(async () => tabs.tell({ group: 'did:plc:other', problem: 'NotAMember' }));
     expect(await screen.findByText('You’re not in Hikers.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Hikers' }));
     expect(screen.queryByText('You’re not in Hikers.')).toBeNull();
     expect(screen.getByRole('button', { name: /accept/i })).toBeTruthy();
+  });
+
+  it('names the group in each failed invite’s buttons', async () => {
+    const tabs = fakeTabs();
+    mockApi({
+      'GET /api/me': { json: { did: alice, handle: 'alice.test' } },
+      'GET /api/groups': { json: { groups: [] } },
+      'GET /api/invites': {
+        json: {
+          invites: [
+            { group: { did: 'did:plc:hikers', displayName: 'Hikers' }, createdAt: '' },
+            { group: { did: 'did:plc:bikers', displayName: 'Bikers' }, createdAt: '' }
+          ]
+        }
+      },
+      'POST /api/invites/did%3Aplc%3Ahikers/accept': { json: { url: 'https://host.test/connect' } },
+      'POST /api/invites/did%3Aplc%3Abikers/accept': { json: { url: 'https://host.test/connect' } }
+    });
+    render(<App />);
+    await screen.findByText('Hikers');
+    for (const accept of screen.getAllByRole('button', { name: /accept/i })) fireEvent.click(accept);
+    await waitFor(() => expect(screen.getAllByText('Waiting for you to approve it in the other tab')).toHaveLength(2));
+    await act(async () => tabs.tell({ group: 'did:plc:hikers', problem: 'NotAMember' }));
+    await act(async () => tabs.tell({ group: 'did:plc:bikers', problem: 'GroupSignIn' }));
+    expect(await screen.findByRole('button', { name: 'Cancel Hikers' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again Bikers' })).toBeTruthy();
   });
 
   it('loads Home’s groups again when one connects, without deciding on the welcome screen again', async () => {
