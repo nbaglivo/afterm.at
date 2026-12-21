@@ -1,4 +1,4 @@
-import { type CSSProperties, type ComponentPropsWithRef, type ReactNode, useState } from 'react';
+import { type CSSProperties, type ComponentPropsWithRef, Fragment, type ReactNode, useState } from 'react';
 import { type IconName, iconParts } from './icons.ts';
 import { DOT, initials, pick } from './look.ts';
 import { navigate } from './router.ts';
@@ -16,6 +16,28 @@ export function Link({ to, ...rest }: { to: string } & ComponentPropsWithRef<'a'
         navigate(to);
       }}
     />
+  );
+}
+
+/** `text` with the host name in it wrapping only after its dots, never inside a label. */
+export function HostName({ text, host }: { text: string; host: string }) {
+  const at = host ? text.indexOf(host) : -1;
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      {host.split('.').map((label, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <>
+              .<wbr />
+            </>
+          )}
+          {label}
+        </Fragment>
+      ))}
+      {text.slice(at + host.length)}
+    </>
   );
 }
 

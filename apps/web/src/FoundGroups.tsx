@@ -2,7 +2,7 @@ import { type CSSProperties, type RefObject, useEffect, useId, useRef, useState 
 import type { FoundGroup } from './api.ts';
 import { useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
-import { Avatar, Button } from './bits.tsx';
+import { Avatar, Button, HostName } from './bits.tsx';
 import { type SearchView, useGroupSearch, usePressFocus } from './group-search.ts';
 import { groupName } from './names.ts';
 import { type Dict, errorText, useT } from './i18n/index.tsx';
@@ -181,7 +181,9 @@ function FoundRow({
       <Avatar did={g.did} people={{ [g.did]: g.handle ?? null }} index={index} size={40} />
       <span className="group-preview-text">
         <strong id={`${id}-name`}>{groupName(g)}</strong>
-        <span className="small-note">{t.tiles.on(g.host)}</span>
+        <span className="small-note">
+          <HostName text={t.tiles.on(g.host)} host={g.host} />
+        </span>
       </span>
       {approval === 'connected' ? (
         <span className="found-connected">{t.found.connected}</span>

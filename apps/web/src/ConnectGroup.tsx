@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type GroupInfo, type GroupLookup, api } from './api.ts';
 import { type Approval, useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
-import { Avatar, Button, Fold, Link } from './bits.tsx';
+import { Avatar, Button, Fold, HostName, Link } from './bits.tsx';
 import { createdGroup } from './created-group.ts';
 import { groupName } from './names.ts';
 import { paths } from './router.ts';
@@ -174,7 +174,9 @@ function Preview({
       <Avatar did={group.did} people={{ [group.did]: group.handle ?? null }} index={2} size={40} src={group.avatar} />
       <span className="group-preview-text">
         <strong id={nameId}>{groupName(group)}</strong>
-        <span className="small-note">{t.tiles.on(group.host)}</span>
+        <span className="small-note">
+          <HostName text={t.tiles.on(group.host)} host={group.host} />
+        </span>
         {connected ? (
           <span className="small-note ok">{t.found.connected}</span>
         ) : (
