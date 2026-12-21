@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { type GroupInfo, api } from './api.ts';
+import { ApiError, type GroupInfo, api } from './api.ts';
 import { useApprovals } from './approvals.tsx';
 import { ApprovalStatus, useKeptFocus } from './ApprovalStatus.tsx';
 import { Button } from './bits.tsx';
@@ -44,6 +44,8 @@ export function CreateGroupForm({ place, onConnected, className = 'card card-pin
   const approval = group ? of(group.did) : undefined;
 
   const nameField = useRef<HTMLInputElement>(null);
+  const handleField = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const title = useRef<HTMLParagraphElement>(null);
   // The group shown when the focus was last placed: a new one takes it to its title.
   const shown = useRef(group?.did);
@@ -94,6 +96,12 @@ export function CreateGroupForm({ place, onConnected, className = 'card card-pin
       (err) => {
         setError(err);
         setBusy(false);
+        // The busy button lost the focus, or holds it disabled: it goes to what to change, unless the person
+        // took it out of the form.
+        const now = document.activeElement;
+        if (now && now !== document.body && !form.current?.contains(now)) return;
+        const code = err instanceof ApiError ? err.error : '';
+        (code === 'HandleTaken' || code === 'InvalidHandle' ? handleField : nameField).current?.focus();
       }
     );
   }
@@ -116,7 +124,7 @@ export function CreateGroupForm({ place, onConnected, className = 'card card-pin
           </div>
         </div>
       ) : (
-        <form onSubmit={submit} className={className} aria-label={t.common.newGroup}>
+        <form ref={form} onSubmit={submit} className={className} aria-label={t.common.newGroup}>
           <label className="field">
             <span className="field-label">{t.newGroup.name}</span>
             <input
@@ -138,6 +146,7 @@ export function CreateGroupForm({ place, onConnected, className = 'card card-pin
             <span className="field-label">{t.newGroup.handle}</span>
             <span className="input-with-suffix">
               <input
+                ref={handleField}
                 className="input"
                 value={handle}
                 onChange={(e) => {
