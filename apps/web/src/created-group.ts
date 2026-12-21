@@ -21,11 +21,25 @@ const isCreated = (v: Partial<CreatedGroup> | null): v is CreatedGroup =>
 let kept: CreatedGroup[] | null = null;
 let last = 0;
 
+/** The one group kept before this list, as `{ did, name, from? }`: without `from`, from the new group page. */
+const PLACES = new Map<unknown, Place>([
+  ['groups', 'groups'],
+  ['welcome-add', 'welcome'],
+  [undefined, 'new']
+]);
+function fromBefore(v: { did?: unknown; name?: unknown; from?: unknown }): CreatedGroup[] {
+  const place = PLACES.get(v.from);
+  return typeof v.did === 'string' && typeof v.name === 'string' && place
+    ? [{ did: v.did, displayName: v.name, place, at: 0 }]
+    : [];
+}
+
 function read(): CreatedGroup[] {
   if (kept) return kept;
   try {
     const v = JSON.parse(sessionStorage.getItem(CREATED) ?? '[]');
-    return Array.isArray(v) ? v.filter(isCreated) : [];
+    if (Array.isArray(v)) return v.filter(isCreated);
+    return v && typeof v === 'object' ? fromBefore(v) : [];
   } catch {
     return [];
   }

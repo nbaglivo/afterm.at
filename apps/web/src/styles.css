@@ -46,6 +46,8 @@ h1.display:not(.xl):not(.small) { font-size: clamp(34px, 4.5vw, 48px); letter-sp
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }
 .small-note { font-size: 13px; color: var(--muted); }
+.inline-link { background: none; border: 0; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.inline-link:hover { color: var(--rose); }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
 .error { color: #B42318; }

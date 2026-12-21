@@ -171,22 +171,22 @@ describe('opening', () => {
     expect(calls.some((c) => c.key === 'GET /api/groups')).toBe(false);
   });
 
-  it('shows a link when the tab is blocked', async () => {
+  it('says the tab is blocked, keeping no address', async () => {
     blocked = true;
     serve();
     start();
     await connect(film);
-    expect(approvals.of(film)).toEqual({ kind: 'waiting', link: HOST });
+    expect(approvals.of(film)).toEqual({ kind: 'waiting', blocked: true });
     await create();
-    expect(approvals.of(trip)).toEqual({ kind: 'waiting', link: HOST });
+    expect(approvals.of(trip)).toEqual({ kind: 'waiting', blocked: true });
   });
 
-  it('shows a link when the tab was closed before it left', async () => {
+  it('says the tab is blocked when it was closed before it left', async () => {
     serve();
     start();
     act(() => approvals.connect(film));
     tabs[0]!.closed = true;
-    await waitFor(() => expect(approvals.of(film)).toEqual({ kind: 'waiting', link: HOST }));
+    await waitFor(() => expect(approvals.of(film)).toEqual({ kind: 'waiting', blocked: true }));
     expect(log).toEqual(['open /connecting']);
   });
 
@@ -208,6 +208,21 @@ describe('opening', () => {
       expect(approvals.of(film)).toEqual({ kind: 'waiting' });
       expect(calls.map((c) => c.key)).toEqual([key, key, `POST ${path(film)}`]);
       expect(tabs.map((t) => t.closed)).toEqual([true, false]);
+    });
+
+    it.each([
+      [401, 'AuthRequired'],
+      [403, 'Forbidden'],
+      [404, 'NotFound'],
+      [409, 'NotAdmitted']
+    ])('doesn’t sign in when the refusal is not about the invite: %s', async (status, error) => {
+      const calls = serve({ [key]: { status, json: { error } }, [`POST ${path(film)}`]: { json: { url: HOST } } });
+      start();
+      await act(async () => approvals.accept(invite));
+      await connect(film);
+      expect(approvals.of(film)).toMatchObject({ kind: 'error', error: { error } });
+      expect(calls.map((c) => c.key)).toEqual([key, key]);
+      expect(tabs.map((t) => t.closed)).toEqual([true, true]);
     });
 
     it('tells why it was refused when signing in fails too', async () => {
@@ -481,12 +496,12 @@ describe('a new group', () => {
     expect(createdGroup.list()).toEqual([]);
   });
 
-  it('ignores a group stored by the version before', () => {
+  it('offers Try again for a group stored by the version before', () => {
     sessionStorage.setItem('afterm.createdGroup', JSON.stringify({ did: trip, name: 'Trip', from: 'groups' }));
     serve();
     start();
-    expect(createdGroup.list()).toEqual([]);
-    expect(approvals.of(trip)).toBeUndefined();
+    expect(createdGroup.get('groups')).toMatchObject({ did: trip, displayName: 'Trip' });
+    expect(approvals.of(trip)).toEqual({ kind: 'failed', problem: 'GroupNotReady' });
   });
 
   it('is remembered without storage, until the page is loaded again', () => {

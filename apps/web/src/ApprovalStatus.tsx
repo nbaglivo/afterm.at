@@ -18,8 +18,8 @@ function problemText(t: Dict, problem: Problem, group: Group): string {
 }
 
 /**
- * Where a group being approved on its host stands: waiting, with Open again and Cancel; the link to its host
- * when the new tab isn't open; or what went wrong, with Try again. Nothing when it isn't tracked or is
+ * Where a group being approved on its host stands: waiting, with Open again and Cancel; a button opening its
+ * host again when the new tab isn't open; or what went wrong, with Try again. Nothing when it isn't tracked or is
  * connected. It has no live region: the caller has one that stays in place. `nameId` is the element naming
  * the group, which the buttons add to their names. `onAgain` is called when Open again or Try again starts
  * another try.
@@ -37,15 +37,15 @@ export function ApprovalStatus({ group, nameId, onAgain }: { group: Group; nameI
   const ids = `${nameId ?? group.did}-approval`;
 
   if (approval.kind === 'opening' || approval.kind === 'waiting') {
-    const link = approval.kind === 'waiting' ? approval.link : undefined;
     return (
       <div className="approval">
-        {link ? (
+        {approval.kind === 'waiting' && approval.blocked ? (
           <p className="small-note">
             {t.approval.blocked}{' '}
-            <a href={link} target="_blank" rel="noopener">
+            {/* A fresh sign-in, as Open again: the one the blocked tab was given expires within minutes. */}
+            <button type="button" className="inline-link" {...named(`${ids}-open`)} onClick={again}>
               {t.approval.openHost}
-            </a>
+            </button>
           </p>
         ) : (
           <p className="approval-wait">
