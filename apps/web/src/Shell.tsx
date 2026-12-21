@@ -172,10 +172,13 @@ const sidebarStartsOpen = () => !narrow() && storedOpen();
  */
 function useSidebar(route: Route): [boolean, (open: boolean) => void] {
   const [open, setOpenState] = useState(sidebarStartsOpen);
+  // Folds on a change of route, not on mount: an effect there could undo a click made before it ran.
   const where = JSON.stringify(route);
-  useEffect(() => {
+  const [seen, setSeen] = useState(where);
+  if (seen !== where) {
+    setSeen(where);
     if (narrow()) setOpenState(false);
-  }, [where]);
+  }
   const setOpen = (next: boolean) => {
     setOpenState(next);
     if (narrow()) return;
