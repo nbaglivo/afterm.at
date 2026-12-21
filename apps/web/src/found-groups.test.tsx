@@ -291,16 +291,22 @@ describe('found groups', () => {
     expect(tabs.tabs.opened).toHaveLength(2);
   });
 
-  it('offers a link to the host when the new tab was blocked', async () => {
-    serve();
+  it('offers to open the host when the new tab was blocked, with a fresh sign-in', async () => {
+    const { calls } = serve();
     tabs.tabs.blocked = true;
     render(<FoundGroups />);
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Film club' }));
-    const link = await within(rowOf('Film club')).findByRole('link', { name: 'Open the group’s host' });
-    expect(link.getAttribute('href')).toBe(HOST);
-    expect(link.getAttribute('target')).toBe('_blank');
-    expect(link.getAttribute('rel')).toBe('noopener');
-    expect(within(rowOf('Film club')).getByText(/The new tab isn’t open./)).toBeTruthy();
+    const row = rowOf('Film club');
+    await within(row).findByText(/The new tab isn’t open./);
+    // The sign-in address it was given expires within minutes: it is never kept on the page.
+    expect(row.querySelector(`a[href="${HOST}"]`)).toBeNull();
+    expect(document.body.innerHTML).not.toContain(HOST);
+    tabs.tabs.blocked = false;
+    fireEvent.click(within(row).getByRole('button', { name: 'Open the group’s host Film club' }));
+    await within(row).findByText(WAITING);
+    expect(tabs.tabs.opened).toEqual(['/connecting?host=groups.grain.social', '/connecting?host=groups.grain.social']);
+    expect(tabs.tabs.sent).toEqual([HOST]);
+    expect(calls.filter((c) => c.key === connectKey(film.did))).toHaveLength(2);
   });
 
   it('turns to Connected in place', async () => {

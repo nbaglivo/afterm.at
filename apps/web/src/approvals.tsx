@@ -11,8 +11,8 @@ export type Problem = (typeof PROBLEMS)[number];
 /** How far a group is from being connected. */
 export type Approval =
   | { kind: 'opening' }
-  /** `link`: the new tab was blocked or closed, so the host is opened from here. */
-  | { kind: 'waiting'; link?: string }
+  /** `blocked`: the new tab was blocked or closed, so the host is opened again from here. */
+  | { kind: 'waiting'; blocked?: true }
   | { kind: 'connected'; group: GroupInfo }
   | { kind: 'failed'; problem: Problem }
   /** Our own request failed. */
@@ -63,7 +63,10 @@ const openTab = (host?: string) =>
   // Not `noopener`, which gives no tab back: sendTab cuts the link.
   window.open(host ? `${paths.connecting}?host=${encodeURIComponent(host)}` : paths.connecting, '_blank');
 
-/** Sends the tab to the host, which can't reach back to this one. Without a tab, there is a link to press. */
+/**
+ * Sends the tab to the host, which can't reach back to this one. Without a tab, the person is asked to open
+ * it again: the address expires within minutes, so it isn't kept.
+ */
 function sendTab(tab: Window | null, url: string): Approval {
   try {
     if (tab && !tab.closed) {
@@ -74,7 +77,7 @@ function sendTab(tab: Window | null, url: string): Approval {
   } catch {
     // The person took the tab to another site.
   }
-  return { kind: 'waiting', link: url };
+  return { kind: 'waiting', blocked: true };
 }
 
 const unfinished = (created: CreatedGroup): Tracked => ({
@@ -124,7 +127,10 @@ function createApprovals() {
         return await api.accept(group, invite.uri);
       } catch (e) {
         // The first time may have worked, and its answer been lost: then they are a member, and only sign in.
-        const refused = e instanceof ApiError && e.status < 500;
+        // Only a refusal of the invite itself, which the host answers with 400 (an invite no longer waiting).
+        // A member asking again is answered admitted. Not 409, still waiting to be admitted, which signing in
+        // can't change, nor 401 or 403, about the session.
+        const refused = e instanceof ApiError && e.status === 400;
         if (!again || !refused || !current()) throw e;
         return api.connect(group).catch(() => Promise.reject(e));
       }
