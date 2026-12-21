@@ -66,6 +66,20 @@ export function GroupGate({
 }) {
   const t = useT();
   const { view, error } = state;
+  // Once it loads after waiting to be connected, the place that waited is gone: its heading takes the focus,
+  // unless the person took it elsewhere meanwhile.
+  const waited = useRef(false);
+  useEffect(() => {
+    if (error?.error === 'NotConnected') waited.current = true;
+    if (!view || !waited.current) return;
+    waited.current = false;
+    const now = document.activeElement;
+    if (now && now !== document.body) return;
+    const heading = document.querySelector<HTMLElement>('main h1');
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus();
+  }, [view, error]);
   if (error?.error === 'NotConnected')
     return (
       <section className="card card-pink notice">
