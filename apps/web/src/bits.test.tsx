@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Avatar, Button } from './bits.tsx';
+import { Avatar, Button, HostName } from './bits.tsx';
 
 afterEach(cleanup);
 
@@ -44,5 +44,18 @@ describe('avatar', () => {
     const { container } = render(<Avatar did="did:plc:a" people={people} index={0} />);
     expect(container.querySelector('.avatar img')).toBeNull();
     expect(container.querySelector('.avatar')!.textContent).toBe('AL');
+  });
+});
+
+describe('a host name', () => {
+  it('wraps only after its dots, and reads as it is written', () => {
+    const { container } = render(<span>{<HostName text="on groups.example.com" host="groups.example.com" />}</span>);
+    expect(container.textContent).toBe('on groups.example.com');
+    expect(container.innerHTML).toBe('<span>on groups.<wbr>example.<wbr>com</span>');
+  });
+
+  it('shows the text as it is when the host isn’t in it', () => {
+    const { container } = render(<span>{<HostName text="elsewhere" host="a.test" />}</span>);
+    expect(container.innerHTML).toBe('<span>elsewhere</span>');
   });
 });

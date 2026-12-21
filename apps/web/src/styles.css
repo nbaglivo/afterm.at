@@ -320,7 +320,9 @@ td .chip.neg { background: var(--neg-bg); }
 .fold > div { min-height: 0; overflow: hidden; }
 .fold-fade { opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .3s cubic-bezier(.3, .7, .3, 1); }
 .fold.in > div > .fold-fade { opacity: 1; transform: none; transition-delay: .1s; }
-.group-preview { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; background: #F8F5FF; }
+.group-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; background: #F8F5FF; }
+/* Narrow, the button goes under the text rather than squeezing it. */
+.group-preview > .btn { margin-left: auto; }
 .group-preview-skeleton { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; border: 1px dashed #D7CCFF; }
 .sk {
   display: block; background: linear-gradient(90deg, var(--line-2) 0%, #F8F5FF 40%, var(--lav) 50%, #F8F5FF 60%, var(--line-2) 100%);
@@ -332,7 +334,8 @@ td .chip.neg { background: var(--neg-bg); }
 .sk-line.short { width: 30%; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.group-preview-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* A host wraps after its dots (HostName); any word only when it is wider than the line. */
+.group-preview-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 9rem; min-width: 0; overflow-wrap: break-word; }
 .card-rise { animation: card-rise .45s cubic-bezier(.3, .7, .3, 1) both; }
 @keyframes card-rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 @media (max-width: 520px) {
