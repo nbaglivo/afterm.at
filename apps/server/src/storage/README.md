@@ -6,6 +6,8 @@ The ledger is in the backend's own SQLite file, `$DATA_DIR/afterm.db`
 (`ledger-db.ts`): `ledger_entries(seq, group_did, uri, cid, collection,
 created_by, created_at, record)` holds every expense, payment and revision, and
 `migrated_groups(group_did, migrated_at)` lists the groups already carried over.
+`groups_to_set_up(group_did, created_at)` lists the groups created here whose
+first setup hasn't worked yet.
 `backup.ts` writes a `VACUUM INTO` snapshot daily to
 `$DATA_DIR/backups/afterm-YYYY-MM-DD.db` (through a `.tmp` file, then renamed)
 and keeps 14.
@@ -171,7 +173,10 @@ group: its handle, its DID, or a link that contains either.
   the group or to the person's repo.
 - With `setup: true`, connecting finishes a new group: an admin's sign-in also
   sets the group up. Until that works the code is `groupNotReady`, and the
-  session is kept.
+  session is kept. The server also remembers a group made through
+  `POST /api/groups` until its setup works (`groups_to_set_up`,
+  `pending-setup.ts`): any admin's connect sets such a group up, from any tab
+  or device, with or without `setup`. Other groups still get nothing written.
 - A group that never had the old `at.afterm.ledger` space opens with an empty
   ledger (`isMissingSpace` in `ledger.ts`): the host has to answer
   `SpaceNotFound` or `RecordNotFound`; any other refusal, a bare 404 included,

@@ -8,6 +8,7 @@ import { FakeAuth, MemoryHistory, MemoryPreferences, MemoryStorage, FakeFinder }
 import { SqliteConfirmations } from '../storage/confirmations.ts'
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts'
 import { SqliteWelcome } from '../storage/welcome.ts'
+import { SqlitePendingSetup } from '../storage/pending-setup.ts'
 import { MigratingLedger } from '../storage/ledger.ts'
 import { captureLogs, setupTestTelemetry } from './testing.test-util.ts'
 
@@ -48,6 +49,7 @@ beforeEach(async () => {
     auth,
     finder: new FakeFinder(),
     welcome: new SqliteWelcome(openDatabase(':memory:')),
+    pendingSetup: new SqlitePendingSetup(openDatabase(':memory:')),
     storage,
     ledger,
     history,

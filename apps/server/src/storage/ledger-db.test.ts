@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -110,6 +111,23 @@ describe('SqliteLedger', () => {
     db.close();
     const again = new SqliteLedger(openDatabase(path), () => at);
     expect(again.list(group)).toHaveLength(1);
+  });
+
+  it('adds the groups still to be set up to a version 4 database, keeping its data', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'ledger-')), 'app.db');
+    const db = openDatabase(path);
+    new SqliteLedger(db, () => at).append(group, alice, expense);
+    db.prepare('INSERT INTO welcome_seen (user_did, seen_at) VALUES (?, ?)').run(alice, at);
+    db.exec('DROP TABLE groups_to_set_up; PRAGMA user_version = 4');
+    db.close();
+    const old = new DatabaseSync(path);
+    expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+    old.close();
+    const again = openDatabase(path);
+    expect(again.prepare('PRAGMA user_version').get()).toEqual({ user_version: 5 });
+    expect(new SqliteLedger(again, () => at).list(group)).toHaveLength(1);
+    expect(again.prepare('SELECT user_did FROM welcome_seen').all()).toEqual([{ user_did: alice }]);
+    expect(again.prepare('SELECT group_did FROM groups_to_set_up').all()).toEqual([]);
   });
 
   it('creates the data directory on a fresh install', () => {

@@ -27,6 +27,7 @@ import type { GroupFinder } from '../groups/finder.ts';
 import { type GroupSearch, inTurns } from '../groups/search.ts';
 import type { SqliteGroupSearch } from '../storage/group-search.ts';
 import type { SqliteWelcome } from '../storage/welcome.ts';
+import type { SqlitePendingSetup } from '../storage/pending-setup.ts';
 import { StorageError } from '../storage/errors.ts';
 import type { LedgerStore } from '../storage/ledger.ts';
 import { isLanguage } from '../storage/preferences.ts';
@@ -74,6 +75,8 @@ type Deps = {
   mcp?: McpDeps;
   /** Who has seen the welcome screen. */
   welcome: Pick<SqliteWelcome, 'seen' | 'markSeen'>;
+  /** The groups created here whose first setup isn't done yet: any admin's connect sets them up. */
+  pendingSetup: Pick<SqlitePendingSetup, 'has' | 'mark' | 'done'>;
   /** The person's choice and the search it allows; left out, there is no offer, switch or search. */
   groupSearch?: { choice: Pick<SqliteGroupSearch, 'get' | 'set'>; search: Pick<GroupSearch, 'find' | 'forget'> };
 };
@@ -125,6 +128,7 @@ export function createApp({
   oauth,
   mcp,
   welcome,
+  pendingSetup,
   groupSearch
 }: Deps) {
   const app = new Hono<Env>();
@@ -239,14 +243,17 @@ export function createApp({
     // group or its retry: the person made it, and it still needs its setup.
     let unconfirmed = false;
     try {
-      const { group, created, setup } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
+      const { group, created, setup: asked } = await auth.finishGroup(user, new URL(c.req.url).searchParams);
       started = group;
+      // A retry asks for the setup; a group made here and not set up yet still needs it, whoever's tab connects.
+      const setup = asked || pendingSetup.has(group);
       unconfirmed = !created && !setup;
       if (created) ledger.markNew(group);
       const agent = await auth.groupAgent(user, group);
       if (created) {
         if (!agent) return c.redirect(returnUrl({ error: 'groupNotReady', group }));
         await storage.setupGroup({ agent, group, user });
+        pendingSetup.done(group);
         return c.redirect(returnUrl({ connected: group }));
       }
       // Connecting only checks membership: nothing is written to the group, unless it is a new one still to be set up.
@@ -257,7 +264,10 @@ export function createApp({
         return c.redirect(returnUrl({ error: 'notMember', group }));
       }
       unconfirmed = false;
-      if (setup && member.roles.includes('admin')) await storage.setupGroup({ agent, group, user });
+      if (setup && member.roles.includes('admin')) {
+        await storage.setupGroup({ agent, group, user });
+        pendingSetup.done(group);
+      }
       return c.redirect(returnUrl({ connected: group }));
     } catch (e) {
       reportError('group.setup', e, { user });
@@ -361,6 +371,7 @@ export function createApp({
     if (!personal) return c.json({ error: 'AuthRequired' }, 401);
     const { did } = await storage.createGroup({ agent: personal, user }, { name: name.trim(), label: handle });
     ledger.markNew(did);
+    pendingSetup.mark(did);
     // The group exists by now: a sign-in that can't start must not look like a group that wasn't created.
     const url = await auth.createdGroupUrl(user, did).catch((e) => {
       reportError('group.sign-in', e, { user });

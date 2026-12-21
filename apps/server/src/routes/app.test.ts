@@ -3,6 +3,7 @@ import { signSession } from '../auth/cookie.ts';
 import { createApp } from './app.ts';
 import { openDatabase, SqliteLedger } from '../storage/ledger-db.ts';
 import { SqliteWelcome } from '../storage/welcome.ts';
+import { SqlitePendingSetup } from '../storage/pending-setup.ts';
 import { CachedDirectory } from '../storage/cached.ts';
 import { MigratingLedger } from '../storage/ledger.ts';
 import { HistoryService } from '../history/service.ts';
@@ -26,6 +27,7 @@ let finder: FakeFinder;
 let preferences: MemoryPreferences;
 let history: MemoryHistory;
 let confirmations: SqliteConfirmations;
+let pendingSetup: SqlitePendingSetup;
 let app: ReturnType<typeof createApp>;
 
 const as = (user: string | null) => {
@@ -55,10 +57,12 @@ beforeEach(() => {
   history = new MemoryHistory();
   const db = openDatabase(':memory:');
   confirmations = new SqliteConfirmations(db);
+  pendingSetup = new SqlitePendingSetup(db);
   app = createApp({
     auth,
     finder,
     welcome: new SqliteWelcome(openDatabase(':memory:')),
+    pendingSetup,
     storage,
     ledger: new MigratingLedger(new SqliteLedger(db), storage),
     history: new HistoryService(confirmations, history),
@@ -199,6 +203,7 @@ describe('preferences', () => {
       auth,
       finder: new FakeFinder(),
       welcome: new SqliteWelcome(openDatabase(':memory:')),
+      pendingSetup: new SqlitePendingSetup(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -242,12 +247,14 @@ describe('groups', () => {
     const created = storage.created.at(-1)!;
     expect(created).toEqual({ user: alice, name: 'Ski trip', label: 'ski-trip', did: created.did });
     expect((await res.json()).url).toBe(`https://host.test/authorize?created=${created.did}&user=${alice}`);
+    expect(pendingSetup.has(created.did)).toBe(true);
     auth.nextGroup = { group: created.did, created: true };
     const cb = await app.request('/oauth/group-callback?code=x&state=y', {
       headers: { cookie: `afterm_session=${signSession(alice, secret)}` }
     });
     expect(cb.status).toBe(302);
     expect(storage.setUp).toEqual([created.did]);
+    expect(pendingSetup.has(created.did)).toBe(false);
   });
 
   it('refuses a group without a name or with a handle that is not one plain label', async () => {
@@ -291,6 +298,7 @@ describe('groups', () => {
       auth,
       finder: new FakeFinder(),
       welcome: new SqliteWelcome(openDatabase(':memory:')),
+      pendingSetup: new SqlitePendingSetup(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(openDatabase(':memory:')), storage),
       history: new HistoryService(confirmations, history),
@@ -363,6 +371,56 @@ describe('groups', () => {
       expect(storage.setUp).toEqual([]);
       expect(await callback(alice)).toBe(`${base}connected=${did}`);
       expect(storage.setUp).toEqual([group]);
+    });
+
+    describe('a group created through Afterm and not set up yet', () => {
+      beforeEach(() => pendingSetup.mark(group));
+
+      it('is set up by its admin connecting without setup, and is then forgotten', async () => {
+        auth.nextGroup = { group, created: false };
+        expect(await callback(alice)).toBe(`${base}connected=${did}`);
+        expect(storage.setUp).toEqual([group]);
+        expect(pendingSetup.has(group)).toBe(false);
+        expect(await callback(alice)).toBe(`${base}connected=${did}`);
+        expect(storage.setUp).toEqual([group]);
+      });
+
+      it('is not set up by a member who is not an admin, and stays marked', async () => {
+        auth.nextGroup = { group, created: false };
+        expect(await callback(bob)).toBe(`${base}connected=${did}`);
+        expect(storage.setUp).toEqual([]);
+        expect(pendingSetup.has(group)).toBe(true);
+      });
+
+      it('says it still needs its setup when that fails, keeps the session and stays marked', async () => {
+        auth.nextGroup = { group, created: false };
+        storage.setupGroup = down;
+        expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
+        expect(await auth.groupsOf(alice)).toContain(group);
+        expect(pendingSetup.has(group)).toBe(true);
+      });
+
+      it('says it still needs its setup when its session is not restored, and stays marked', async () => {
+        auth.nextGroup = { group, created: false };
+        auth.groupAgent = async () => null;
+        expect(await callback(alice)).toBe(`${base}error=groupNotReady&group=${did}`);
+        expect(await auth.groupsOf(alice)).toContain(group);
+        expect(pendingSetup.has(group)).toBe(true);
+      });
+
+      it('drops the session of someone who is not a member', async () => {
+        auth.nextGroup = { group, created: false };
+        expect(await callback(dave)).toBe(`${base}error=notMember&group=${did}`);
+        expect(await auth.groupsOf(dave)).not.toContain(group);
+        expect(storage.setUp).toEqual([]);
+        expect(pendingSetup.has(group)).toBe(true);
+      });
+
+      it('is forgotten after a retry with setup', async () => {
+        auth.nextGroup = { group, created: false, setup: true };
+        expect(await callback(alice)).toBe(`${base}connected=${did}`);
+        expect(pendingSetup.has(group)).toBe(false);
+      });
     });
 
     it.each([undefined, true] as const)('drops the session of someone who is not a member (setup: %s)', async (setup) => {
@@ -531,6 +589,7 @@ describe('invites', () => {
       auth,
       finder: new FakeFinder(),
       welcome: new SqliteWelcome(openDatabase(':memory:')),
+      pendingSetup: new SqlitePendingSetup(openDatabase(':memory:')),
       storage: cached,
       ledger: new MigratingLedger(new SqliteLedger(db), cached),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -806,6 +865,7 @@ describe('ledger', () => {
       auth,
       finder: new FakeFinder(),
       welcome: new SqliteWelcome(openDatabase(':memory:')),
+      pendingSetup: new SqlitePendingSetup(openDatabase(':memory:')),
       storage: cached,
       ledger: new MigratingLedger(new SqliteLedger(db), cached),
       history: new HistoryService(new SqliteConfirmations(db), history),
@@ -899,6 +959,7 @@ describe('history', () => {
       auth,
       finder: new FakeFinder(),
       welcome: new SqliteWelcome(openDatabase(':memory:')),
+      pendingSetup: new SqlitePendingSetup(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), stuck),
@@ -1279,6 +1340,7 @@ describe('searching other hosts for a person\'s groups', () => {
       auth,
       finder,
       welcome: new SqliteWelcome(openDatabase(':memory:')),
+      pendingSetup: new SqlitePendingSetup(openDatabase(':memory:')),
       storage,
       ledger: new MigratingLedger(new SqliteLedger(db), storage),
       history: new HistoryService(new SqliteConfirmations(db), history),
