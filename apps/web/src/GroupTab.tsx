@@ -65,10 +65,24 @@ function readOutcome(search: string): Partial<Outcome> {
   return problem ? { group: did('group'), problem } : {};
 }
 
+const KEPT = 'afterm.connected';
+
+/** The server's redirect, kept for this tab only: a reload, once the address is clean, shows it again. */
+function outcomeQuery(): string {
+  const query = new URLSearchParams(location.search);
+  try {
+    if (query.has('connected') || query.has('error')) sessionStorage.setItem(KEPT, location.search);
+    else return sessionStorage.getItem(KEPT) ?? location.search;
+  } catch {
+    // Storage may be off: a reload then shows the general text.
+  }
+  return location.search;
+}
+
 /** Where every group sign-in ends: tells the other tabs, and closes itself once connected. */
 export function Connected() {
   const t = useT();
-  const [{ group, problem }] = useState(() => readOutcome(location.search));
+  const [{ group, problem }] = useState(() => readOutcome(outcomeQuery()));
   // The person's own list, to name the group from. Empty when it can't be had.
   const [groups, setGroups] = useState<GroupInfo[] | null>(null);
   const done = useRef(false);
@@ -107,10 +121,16 @@ export function Connected() {
             <span className="spinner" aria-hidden="true" />
             <span className="visually-hidden">{t.common.loading}</span>
           </span>
-        ) : (
+        ) : listed?.connected === true ? (
           <>
             <h1 className="display sm">{named ? t.approval.connected(named) : t.approval.connectedUnnamed}</h1>
             <p className="muted">{t.approval.closeTab}</p>
+          </>
+        ) : (
+          // Not in the person's list, or no list: anyone can make this link, so it claims nothing.
+          <>
+            <h1 className="display sm">{t.approval.unsure}</h1>
+            <p className="muted">{t.approval.unsureText}</p>
           </>
         )}
       </div>

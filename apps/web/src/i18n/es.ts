@@ -171,7 +171,9 @@ export const es: Dict = {
     openAgain: 'Abrir de nuevo',
     cancel: 'Cancelar',
     blocked: 'La pestaña nueva no está abierta.',
-    openHost: 'Abrir el servidor del grupo'
+    openHost: 'Abrir el servidor del grupo',
+    unsure: 'Revisá tu grupo en Afterm.at',
+    unsureText: 'Afterm.at te muestra si quedó conectado.'
   },
   found: {
     offerTitle: 'Encontrá tus grupos en otros servidores',
